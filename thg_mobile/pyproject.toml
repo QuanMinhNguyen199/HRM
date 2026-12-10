@@ -1,0 +1,19 @@
+[project]
+name = "thg_mobile"
+authors = [{ name = "THG" }]
+description = "App di động nội bộ của THG (PWA) chạy trên Frappe HR"
+requires-python = ">=3.10"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = [
+    # pypdf đã có sẵn trong Frappe. PyMuPDF chỉ cần khi muốn render PDF dạng scan thành ảnh trang.
+    # "pymupdf>=1.24",
+]
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<17.0.0"
+hrms = ">=15.0.0,<17.0.0"

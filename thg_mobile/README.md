@@ -1,0 +1,71 @@
+# thg_mobile
+
+**Xem thử:** [khung điện thoại trên máy tính](https://quanminhnguyen199.github.io/HRM/m/) · [mở trên điện thoại](https://quanminhnguyen199.github.io/HRM/)
+
+Mã nguồn của app nhân sự nội bộ chạy dạng PWA trên Frappe HR. Gồm hai phần: giao diện viết bằng Vue 3 + Vite, và một custom app Frappe cung cấp API cho giao diện.
+
+## Cấu trúc
+
+```
+thg_mobile/
+├── frontend/              giao diện (PWA)
+│   ├── src/api/           mock.js: dữ liệu giả lưu trong trình duyệt · frappe.js: gọi API thật
+│   ├── src/views/         các màn hình
+│   ├── src/lib/icons.js   icon Phosphor; mọi màn import icon từ đây
+│   ├── src/styles/        token màu, chữ và component dùng chung
+│   └── scripts/           script tiện ích (đẩy bản xem thử lên GitHub Pages)
+└── thg_mobile/            custom app Frappe: API, doctype, xử lý PDF bản tin
+```
+
+## Chạy trên máy
+
+```sh
+cd frontend
+npm install
+npm run dev          # http://localhost:5180, khung điện thoại ở /m
+```
+
+Bản chạy trên máy dùng dữ liệu giả. Màn đăng nhập có sẵn tài khoản thử cho ba vai trò: nhân viên, trưởng bộ phận và Phòng Nhân sự. Mật khẩu nào cũng vào được. Muốn làm lại từ đầu thì vào Cá nhân → Đặt lại dữ liệu minh họa.
+
+| Lệnh | Kết quả |
+|---|---|
+| `npm run build` | Bản giả lập, build vào `dist/` |
+| `npm run build:pages` | Bản giả lập cho GitHub Pages, build vào `dist-pages/` |
+| `npm run build:frappe` | Bản chạy với Frappe thật, build vào `thg_mobile/public/frontend/` |
+
+## Đưa bản xem thử lên GitHub Pages
+
+Bản xem thử chỉ có dữ liệu giả, không gọi Frappe.
+
+- **Tự động:** bật Settings → Pages → Source: GitHub Actions trong repo. Sau đó mỗi lần push vào `main` có sửa `thg_mobile/frontend/`, workflow ở `.github/workflows/` tự build và deploy.
+- **Thủ công:** chạy `scripts/deploy-pages.sh <địa-chỉ-repo-GitHub>` trong thư mục `frontend`. Script chỉ đẩy bản build sang nhánh `gh-pages`, mã nguồn không lên GitHub. Sau đó chọn Settings → Pages → Deploy from a branch → `gh-pages`.
+
+Trang GitHub Pages ai có link cũng xem được, kể cả khi repo để riêng tư. Đừng đưa dữ liệu thật vào bản xem thử.
+
+Nếu build tay trong Git Bash, thêm `MSYS_NO_PATHCONV=1` trước `PAGES_BASE=/<tên-repo>/`. Thiếu biến này, Git Bash sẽ đổi đường dẫn sang dạng Windows.
+
+## Cài lên Frappe HR
+
+> Phần backend chưa chạy thử trên hệ thống thật. Cài lên bản dev trước.
+
+```sh
+cd frontend && npm run build:frappe
+cd ~/frappe-bench
+bench get-app /đường/dẫn/thg_mobile
+bench --site <site> install-app thg_mobile
+bench --site <site> migrate
+```
+
+App chạy tại `https://<site>/thg`. Khi phát triển cùng Frappe thật: `FRAPPE_URL=http://localhost:8000 npm run dev -- --mode frappe`.
+
+Sau khi cài:
+
+- **Phân quyền:** app không tạo role riêng.
+  - Tài khoản có HR User hoặc HR Manager được coi là Phòng Nhân sự.
+  - Trưởng bộ phận là người có quyền Leave Approver, hoặc có nhân viên báo cáo trực tiếp.
+- **Người duyệt đơn:** app lấy từ Leave Approver của từng nhân viên. Kiểm tra cấu hình này trước khi dùng.
+- **Bản tin:** ngoài tải PDF lên trong app, có thể nhập bằng JSON qua doctype THG Newsletter Issue, theo định dạng các file trong `frontend/src/data/`.
+- **PDF bản tin dạng ảnh scan:** cần `bench pip install pymupdf` để chuyển trang thành ảnh. Không có gói này thì server báo lỗi cho người đăng.
+- **Service worker:** phục vụ qua `/api/method/thg_mobile.api.service_worker`, vì file tĩnh của Frappe nằm dưới `/assets/`.
+
+Những điểm backend còn đang giả định được ghi ở [PRODUCT.md](../PRODUCT.md), mục "Chưa quyết định".

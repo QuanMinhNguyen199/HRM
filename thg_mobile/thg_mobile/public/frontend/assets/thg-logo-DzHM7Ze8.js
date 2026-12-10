@@ -1,0 +1,1 @@
+var e=`/assets/thg_mobile/frontend/assets/thg-logo-B307P3XL.png`;export{e as t};

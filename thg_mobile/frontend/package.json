@@ -1,0 +1,25 @@
+{
+  "name": "thg-mobile-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:pages": "vite build --mode pages",
+    "build:frappe": "vite build --mode frappe",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@phosphor-icons/vue": "^2.2.1",
+    "pdfjs-dist": "^6.5.438",
+    "temporal-polyfill": "^1.0.9",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite": "^8.4.2"
+  }
+}

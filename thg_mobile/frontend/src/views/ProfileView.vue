@@ -1,0 +1,113 @@
+<script setup>
+import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { ChevronRight, IdCard, Award, Smartphone, RotateCcw, LogOut, LoaderCircle } from '@/lib/icons.js'
+import AppBar from '@/components/AppBar.vue'
+import BottomSheet from '@/components/BottomSheet.vue'
+import { api } from '@/api/index.js'
+import { session, toast } from '@/stores/session.js'
+import { initials } from '@/lib/format.js'
+
+const router = useRouter()
+const me = computed(() => session.me)
+const installSheet = ref(null)
+const loggingOut = ref(false)
+
+const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+const isIOS = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1)
+const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
+
+const ROLE_LABEL = { employee: 'Nhân viên', manager: 'Trưởng bộ phận', hr: 'Phòng Nhân sự' }
+
+async function logout() {
+  loggingOut.value = true
+  try {
+    await api.logout()
+    session.me = null
+    router.replace({ name: 'login' })
+  } catch (e) {
+    toast(e.message, 'error')
+  } finally {
+    loggingOut.value = false
+  }
+}
+async function resetDemo() {
+  api.resetDemo()
+  session.me = await api.getSession()
+  toast('Đã đặt lại dữ liệu minh họa', 'success')
+  router.replace({ name: 'home' })
+}
+</script>
+
+<template>
+  <AppBar title="Cá nhân" large />
+  <main id="main" class="page page--with-tabs">
+    <section v-if="me" class="me" aria-label="Thông tin của bạn">
+      <span class="avatar avatar--lg" aria-hidden="true">{{ initials(me.name) }}</span>
+      <div class="me__body">
+        <h1 class="me__name">{{ me.name }}</h1>
+        <p class="me__sub">{{ me.designation }} · {{ me.department }}</p>
+        <p class="meta num">{{ me.id }} · {{ me.roles.map((r) => ROLE_LABEL[r]).join(', ') }}</p>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Thông tin">
+      <div class="group">
+        <RouterLink :to="{ name: 'employee' }" class="row row--has-icon">
+          <span class="row__icon" aria-hidden="true"><IdCard :size="20" /></span>
+          <span class="row__body"><span class="row__title">Hồ sơ nhân viên</span></span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </RouterLink>
+        <!-- Chấm công và Số dư phép đã có ở Trang chủ và tab Đơn từ nên không lặp lại ở đây. -->
+        <RouterLink :to="{ name: 'appraisal' }" class="row row--has-icon">
+          <span class="row__icon" aria-hidden="true"><Award :size="20" /></span>
+          <span class="row__body"><span class="row__title">Đánh giá của tôi</span></span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </RouterLink>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Ứng dụng">
+      <div class="group">
+        <button v-if="!standalone" type="button" class="row row--has-icon row--btn" @click="installSheet.open()">
+          <span class="row__icon" aria-hidden="true"><Smartphone :size="20" /></span>
+          <span class="row__body"><span class="row__title">Cài app vào màn hình chính</span><span class="row__sub">Mở như app, không cần trình duyệt</span></span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </button>
+        <button v-if="api.isDemo" type="button" class="row row--has-icon row--btn" @click="resetDemo">
+          <span class="row__icon" aria-hidden="true"><RotateCcw :size="20" /></span>
+          <span class="row__body"><span class="row__title">Đặt lại dữ liệu minh họa</span><span class="row__sub">Xóa các đơn, nhận xét và tin bạn đã tạo trong bản demo</span></span>
+        </button>
+        <button type="button" class="row row--has-icon row--btn" :disabled="loggingOut" @click="logout">
+          <span class="row__icon" aria-hidden="true"><LoaderCircle v-if="loggingOut" :size="20" class="spin" /><LogOut v-else :size="20" /></span>
+          <span class="row__body"><span class="row__title">Đăng xuất</span></span>
+        </button>
+      </div>
+    </section>
+    <p class="meta foot">THG Nội bộ · bản {{ api.isDemo ? 'minh họa' : 'kết nối Frappe HR' }}</p>
+  </main>
+
+  <BottomSheet ref="installSheet" title="Cài app vào màn hình chính">
+    <ol v-if="isIOS" class="how">
+      <li>Mở trang này bằng <strong>Safari</strong>.</li>
+      <li>Chạm nút <strong>Chia sẻ</strong> (hình vuông có mũi tên lên) ở thanh dưới.</li>
+      <li>Chọn <strong>Thêm vào MH chính</strong>, rồi chạm <strong>Thêm</strong>.</li>
+    </ol>
+    <ol v-else class="how">
+      <li>Mở trang này bằng <strong>Chrome</strong>.</li>
+      <li>Chạm nút <strong>⋮</strong> ở góc trên bên phải.</li>
+      <li>Chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</li>
+    </ol>
+    <p class="meta">Sau khi cài, mở app từ biểu tượng THG trên màn hình chính.</p>
+  </BottomSheet>
+</template>
+
+<style scoped>
+.me { display: flex; gap: 14px; align-items: center; padding: 4px 4px 20px; }
+.me__body { min-inline-size: 0; display: grid; gap: 2px; }
+.me__name { font-size: var(--fs-entity); font-weight: 600; line-height: var(--lh-entity); }
+.me__sub { color: var(--text-2); font-weight: 500; }
+.row--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.foot { text-align: center; padding-block: 8px; }
+.how { padding-inline-start: 1.3em; display: grid; gap: 10px; font-size: var(--fs-body); line-height: var(--lh-body); margin-block-end: 12px; }
+</style>

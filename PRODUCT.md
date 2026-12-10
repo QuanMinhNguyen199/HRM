@@ -1,0 +1,169 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+PWA cài vào màn hình chính, phải chạy tốt trên cả Android và iOS. Theo quy ước của impeccable, PWA vẫn là `web`, nhưng app phải giữ các đảm bảo của hệ điều hành trên từng máy: safe area, nút/cử chỉ Back, bàn phím ảo, cỡ chữ hệ thống.
+
+## Stack
+
+PWA trên Frappe. Backend là **Frappe HR mà THG đang chạy với dữ liệu nhân sự thật** (người dùng xác nhận ngày 10/12/2026).
+
+Chưa xác định: phiên bản Frappe/Frappe HR, nơi đặt repo client.
+
+**Viết app riêng** (người dùng chốt ngày 10/12/2026): một custom Frappe app của THG, có frontend riêng, đọc và ghi dữ liệu Frappe HR qua API. Không sửa trực tiếp PWA đi kèm Frappe HR. Lý do: tin tuyển dụng và bản tin là tính năng riêng của THG, và giữ nguyên Frappe HR thì cập nhật phiên bản sau dễ hơn.
+
+## Users
+
+- **Nhân viên THG:** xem thông tin cá nhân, số dư phép, gửi đơn nghỉ và các đơn chấm công, đọc bản tin hàng tuần, xem vị trí đang tuyển. Chủ yếu dùng trên điện thoại, trong lúc làm việc hoặc di chuyển.
+- **Quản lý / lãnh đạo bộ phận:** thẩm định và phê duyệt đơn của cấp dưới, theo dõi chấm công và quỹ phép bộ phận.
+- **Người soạn bản tin:** hiện là một dev của THG, soạn và gửi bản tin nội bộ mỗi tuần.
+
+Chưa xác định: số người dùng, tỉ lệ dùng Android/iOS, vai trò nào được thẩm định và vai trò nào được phê duyệt.
+
+## Product Purpose
+
+App nội bộ di động của THG, gom vào một chỗ các việc nhân sự hằng ngày (thông tin nhân viên, nghỉ phép, chấm công, duyệt đơn) và thông tin chung của công ty (vị trí đang tuyển, bản tin hàng tuần).
+
+Thành công nghĩa là nhân viên gửi và theo dõi đơn trên điện thoại mà không cần mở Frappe HR trên máy tính, quản lý duyệt đơn kịp thời, và bản tin có chỗ đọc lại cố định. Chưa có chỉ số đo cụ thể.
+
+## Positioning
+
+App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ, cấp duyệt) và nội dung riêng của công ty (tin tuyển dụng nội bộ dạng PDF, bản tin hàng tuần). Đây là công cụ nội bộ, không phải sản phẩm bán ra ngoài.
+
+## Operating Context
+
+- **App tham chiếu:** `Moodboard/1` (`Moodboard/2` hiện trùng hoàn toàn) là ảnh chụp app HR của một đơn vị khác trên Android. Ảnh chỉ dùng để tham khảo phạm vi tính năng và bố cục, không phải hệ thống của THG.
+- **Luồng đơn trong app tham chiếu:** Yêu cầu → Thẩm định → Phê duyệt. Luồng duyệt thật của THG phải theo cấu hình Frappe HR của THG (cần xác nhận).
+- **Tin tuyển dụng trong nội bộ** (người dùng đổi quyết định ngày 10/12/2026):
+  - Trưởng bộ phận gửi đề nghị tuyển dụng trong app (doctype chuẩn Job Requisition của Frappe HR).
+  - Phòng Nhân sự duyệt hoặc từ chối đề nghị. Từ chối phải ghi lý do.
+  - Từ đề nghị đã duyệt, Phòng Nhân sự tạo tin tuyển dụng bằng form trong app. Phòng Nhân sự cũng tạo tin không qua đề nghị, và sửa hoặc gỡ tin ngay trong app.
+  - Nhân viên thường chỉ xem tin, đọc ngay trong app.
+  - Tin tuyển dụng không còn đăng từ PDF. **PDF chỉ dùng cho bản tin hằng ngày**: Phòng Nhân sự tải PDF lên, server tách mỗi mục thành một bài, nhân viên đọc trong app mà không tải file.
+- **Tin tuyển dụng trên website** (tham khảo, không phải nguồn dữ liệu của app): https://thehegeo.com/vi/careers (có bản EN tại `/en/careers`). Ngày 10/12/2026 trang có 6 vị trí. Mỗi tin có tiêu đề, mã ngắn, bộ phận, địa điểm, tóm tắt, "Trọng tâm công việc", "Kỹ năng chính", và trang chi tiết `/vi/careers/<slug>`. Trang chi tiết có 7 mục: Giới thiệu, Mô tả công việc, Yêu cầu, Điểm cộng, Quyền lợi, Địa điểm làm việc, Cách ứng tuyển. Trang có form ứng tuyển. Trang dựng HTML phía server, sau Cloudflare. Không thấy API, RSS hay sitemap công khai. Tin không có hạn nộp, ngày đăng hay mức lương.
+- **Bản tin hàng tuần** (mẫu: `Moodboard/Docs/News/AI_LLM_Intelligence_Watch_W49_2026.pdf`). Một dev soạn và gửi nội bộ.
+  - Tên: "AI/LLM Intelligence Watch", của GEO Intelligence. Ghi rõ "Tài liệu nội bộ".
+  - Phát hành mỗi tuần. Ví dụ số tuần 49 (30/11–06/12/2026) xuất bản ngày 09/12/2026.
+  - Hình thức: deck 14 slide ngang 16:9 (960×540pt), xuất từ HTML bằng Chromium. Có lớp chữ và 166 liên kết (nguồn bài, mục lục).
+  - Cấu trúc:
+    - bìa;
+    - mục lục chia khoảng 10 chuyên mục, mỗi chuyên mục có số bài: Tin nổi bật trong nước, Quốc tế, AI Lab & Foundation Model, Inference & AI Infrastructure, AI Governance, GitHub Trending, GitHub Releases…;
+    - mỗi bài gồm nhãn chủ đề, tiêu đề, nguồn và ngày, "Điểm đáng chú ý", 2–3 gạch đầu dòng số liệu;
+    - trang cuối.
+  - Mục lục ghi "APPROVED: 33", cho thấy bản tin đi qua một bước duyệt bài trước khi xuất. Đây là diễn giải, cần hỏi lại dev.
+  - Chưa rõ kênh gửi hiện tại và nơi lưu các số cũ.
+- **Frappe HR của THG** (từ tài liệu `Moodboard/Docs/EAKRA/`):
+  - Môi trường dev: `dev-hrm.thehegeo.com`. Đường dẫn Desk có dạng `/desk/...`.
+  - Công ty `THG`, múi giờ `Asia/Ho_Chi_Minh`. Mã nhân viên dạng `GEO000xxx`.
+- **Đánh giá nhân viên (phân hệ Performance của Frappe HR).** THG đã cấu hình và chạy thử kỳ "Đánh giá quá trình thử việc 8/10/2026 – 8/12/2026":
+  - **KRA thử việc:** 4 mảng việc có trọng số. Hòa nhập văn hóa 15%, Nắm bắt JD và kế hoạch thử việc 15%, Tham gia dự án 35%, Đóng góp độc lập và báo cáo cuối kỳ 35%.
+  - **Tiêu chí nhận xét:** 10 tiêu chí, mỗi tiêu chí 10%, chấm từ 1★ đến 5★.
+  - **Mẫu đánh giá theo cấp bậc** (người dùng xác nhận ngày 10/12/2026): đánh giá chia theo nhiều cấp, gồm Nhân viên (Staff), Team Lead, Quản lý (Manager), Giám đốc (Director), Ban Giám đốc (BoD) và có thể thêm cấp khác. Mỗi cấp có một **Appraisal Template** riêng (KRA và tiêu chí riêng). Khi mở kỳ đánh giá (Appraisal Cycle), Phòng Nhân sự gán mẫu tương ứng cho từng nhân viên (tài liệu EAKRA mục 2.4). Hiện mới có mẫu thử việc và mẫu Team Lead; mẫu cấp Nhân viên trong bản demo là minh họa.
+  - **Trên app:** nhân viên thấy mẫu của mình. Trưởng bộ phận có tab **Quản lý → Đánh giá** xem cả nhóm trong kỳ đang mở, gồm: cấp bậc (tên mẫu) của từng người, đã tự đánh giá chưa, mình đã nhận xét chưa, điểm mình chấm. Danh sách nhóm theo việc cần làm: cần nhận xét, đã nhận xét, chưa có trong kỳ.
+  - **Phiếu đánh giá:** gồm Mục tiêu (Goal), Tự đánh giá, và nhiều phiếu nhận xét từ quản lý, đồng nghiệp hoặc cấp dưới. Mỗi phiếu nhận xét có chấm sao và nhận xét chữ bắt buộc.
+  - **Quy tắc:** không được tự đánh giá mình; kỳ `Completed` thì khóa mọi phiếu nhận xét; người nhận xét phải có hồ sơ Employee Active và gắn User.
+  - **Công thức điểm cuối kỳ:** có thể đặt riêng. Ví dụ trong tài liệu: `goal*0.6 + feedback*0.3 + self*0.1`. Đây là ví dụ, chưa phải công thức đã chốt.
+
+## Capabilities and Constraints
+
+**Phạm vi bản đầu (đã xác nhận):** các tính năng tương đương app tham chiếu, cộng thêm tin tuyển dụng và bản tin.
+
+| Nhóm | Tính năng | Mức hiểu hiện tại |
+|---|---|---|
+| Nhân viên | Thông tin nhân viên | Chỉ có tên tính năng |
+| Nghỉ phép | Đăng ký nghỉ (cả ngày/theo giờ, nhiều kỳ), số dư phép, loại nghỉ | Có ảnh màn hình tham chiếu |
+| Chấm công | Đăng ký công tác/WFH, thay đổi phân ca, sửa giờ vào–ra, đăng ký OT | Có ảnh màn tab và màn OT |
+| Duyệt đơn | Quản lý yêu cầu: tab Yêu cầu / Thẩm định / Phê duyệt, bộ lọc, danh sách | Có ảnh màn hình tham chiếu |
+| Quản lý bộ phận | Thông tin CBNV cấp dưới, chấm công bộ phận, quỹ phép bộ phận | Chỉ có tên mục trong menu |
+| Đánh giá nhân viên | Nhân viên tự đánh giá và xem kết quả. Người được giao nhận xét chấm sao và viết nhận xét. Quản lý theo dõi kỳ đánh giá | Có tài liệu cấu hình Frappe HR của THG. Đây có thể là phần tương ứng "Quản lý Đánh giá hợp đồng" của app tham chiếu (diễn giải, cần xác nhận) |
+| Khác (theo menu tham chiếu) | Tạo đề xuất, Hỗ trợ chuẩn bị nhận việc | Chỉ có tên mục trong menu, chưa rõ nghiệp vụ |
+| Tin tuyển dụng | Trưởng bộ phận gửi đề nghị → Phòng Nhân sự duyệt → Phòng Nhân sự tạo tin bằng form → nhân viên đọc trong app. Phòng Nhân sự sửa hoặc gỡ tin bất kỳ lúc nào | Đã chốt ngày 10/12/2026 |
+| Bản tin hằng ngày | Phòng Nhân sự tải PDF lên → server tách mỗi mục thành một bài → nhân viên đọc trong app | Chưa có PDF bản tin hằng ngày mẫu |
+| Bản tin | Danh sách các số theo tuần. Mỗi số đọc theo chuyên mục và từng bài trong app, có link tới nguồn gốc | Có một số mẫu (W49). Chưa chốt cách đưa dữ liệu vào app |
+
+**Ràng buộc:**
+
+- Dữ liệu, loại nghỉ, cách tính số dư và cấp duyệt lấy từ Frappe HR của THG. Không lấy từ app tham chiếu, không tự đặt ra.
+- Thuật ngữ hiển thị (CBNV, CBQL, CBLĐ, thẩm định…) lấy từ app tham chiếu. Phải đối chiếu với cách gọi trong nội bộ THG trước khi dùng.
+- Số dư phép có số lẻ (ví dụ `2.81` trong app tham chiếu). Giữ độ chính xác và đơn vị.
+
+**Chưa quyết định:**
+
+1. Phiên bản Frappe/Frappe HR của THG, cần người quản trị Frappe xác nhận. Có thể xem trong Frappe Desk ở menu tài khoản → About, hoặc chạy `bench version` trên server. Phiên bản quyết định API và thư viện frontend được dùng.
+2. Ánh xạ từng tính năng sang doctype Frappe HR, ví dụ Leave Application, Attendance Request, Shift Request, Employee Checkin. Cần đối chiếu trên instance của THG. Đánh giá nhân viên đã rõ, dùng Appraisal, Appraisal Cycle, Employee Performance Feedback và Goal. OT, đề xuất và chuẩn bị nhận việc chưa rõ dùng doctype chuẩn hay doctype riêng.
+3. Cách server đọc PDF.
+   - **Bằng chứng từ bản tin W49:** PDF có lớp chữ nhưng là slide nhiều cột. Khi tách chữ, tiêu đề bị ngắt dòng, và gạch đầu dòng của nhiều bài nằm chung một khối sau phần tiêu đề. Ví dụ trang 4 có 4 bài, phần chữ liệt kê hết 4 tiêu đề rồi mới đến các gạch đầu dòng, nên không biết chắc gạch đầu dòng nào thuộc bài nào. Đọc theo thứ tự chữ là không đủ, phải đọc theo vị trí trên trang hoặc dùng bước phân tích cấu trúc, và vẫn có thể sai.
+   - **Đề xuất cho bản tin:** bản tin được xuất từ HTML, nên nguồn có cấu trúc đã có sẵn trước khi thành PDF. Nhờ dev xuất thêm một file JSON (số tuần, chuyên mục, bài, nguồn, link) cùng lúc với PDF. Người phụ trách tải cả hai lên, hoặc pipeline gửi thẳng vào Frappe. App đọc JSON nên chính xác, và PDF vẫn giữ làm bản gốc. Nếu dev không làm được, quay về đọc PDF theo vị trí với mẫu cố định, chấp nhận phải sửa tay khi sai.
+   - **Bản tin hằng ngày:** chưa có PDF mẫu. Server tạm tách theo tiêu đề mục (dòng chữ lớn hoặc khớp tên mục quen thuộc), mỗi mục thành một bài. Bản scan hiện dạng ảnh trang. Cần file thật để chỉnh quy tắc. (Tin tuyển dụng không còn đọc từ PDF.)
+
+   Dù chọn cách nào, phải giữ file gốc. Khi không đọc được nội dung, app hiển thị từng trang PDF thành ảnh ngay trong app, vẫn không bắt người dùng tải file. Slide ngang 16:9 đọc rất khó trên điện thoại dọc, nên với bản tin, cách hiển thị bằng ảnh trang chỉ là phương án dự phòng.
+4. ~~Có cần bước xem trước khi đăng bản tin từ PDF không.~~ **Đã chốt ngày 10/12/2026: có.** Sau khi tách bài, app lưu bản nháp chưa đăng. Phòng Nhân sự xem trước: sửa tên, bỏ chọn mục không phải bài (lời mở đầu, mục lục), đọc thử từng bài, rồi bấm Đăng bản tin và xác nhận lần nữa. Hủy hoặc rời màn thì bản nháp bị xóa.
+   Các việc còn mở khác:
+   - ai có quyền tải lên;
+   - tin hết hạn thì gỡ tay hay tự ẩn;
+   - có gửi thông báo khi có tin mới không.
+
+   Lưu bằng một doctype riêng, file để ở chế độ private để chỉ người đã đăng nhập mới xem được.
+5. Ứng tuyển và giới thiệu ứng viên từ app: chưa nằm trong phạm vi đã xác nhận.
+6. Bản tin:
+   - Dev có xuất thêm được JSON không (xem mục 3).
+   - Kênh gửi hiện tại là gì, và có đưa các số cũ vào app không.
+   - Có gửi thông báo khi có số mới không.
+   - Bản tin chỉ dành cho bộ phận kỹ thuật hay cho toàn công ty.
+7. Đánh giá nhân viên trên app:
+   - Bản đầu có những vai trò nào: nhân viên tự đánh giá, người nhận xét chấm sao, quản lý xem tổng hợp.
+   - Nhân viên có được xem điểm và nhận xét của người khác về mình không. Frappe Desk hiện hiển thị tên người nhận xét. Đây là câu hỏi chính sách nhân sự, không phải câu hỏi giao diện.
+   - Mục "Quản lý Đánh giá hợp đồng" của app tham chiếu có phải chính là phần này không.
+8. Thông báo đẩy (đơn chờ duyệt, bản tin mới). Trên iOS, PWA chỉ nhận được thông báo đẩy khi đã cài vào màn hình chính. Cần tra lại trước khi hứa.
+9. Nghỉ theo giờ. Leave Application chuẩn của Frappe HR chỉ có nghỉ cả ngày và nửa ngày. App tham chiếu có nghỉ theo giờ. Bản dựng đầu tạm ghi đơn theo giờ thành nghỉ nửa ngày, kèm khung giờ trong phần mô tả. THG cần chọn: bỏ nghỉ theo giờ, quy đổi giờ ra ngày theo quy tắc riêng, hay thêm trường tùy chỉnh vào Leave Application.
+10. Người duyệt đơn Công tác/WFH. Attendance Request của Frappe HR không có trường người duyệt và không có trạng thái chờ duyệt: đơn lưu nháp, nộp là có hiệu lực. Bản dựng đầu coi quản lý trực tiếp (Reports To) là người duyệt; duyệt là nộp đơn, từ chối là xóa nháp kèm ghi chú. Nếu THG đã có Workflow cho doctype này thì cần đổi theo Workflow.
+11. Loại nghỉ nào là "phép năm" trên Trang chủ và trong quỹ phép bộ phận. Bản dựng đầu lấy loại nghỉ có số ngày được cấp nhiều nhất. Cần THG cho biết tên loại nghỉ chính xác.
+
+### Phương án mặc định cho bản dựng đầu (đề xuất, chờ THG xác nhận)
+
+Người dùng yêu cầu dựng app hoàn chỉnh ngày 10/12/2026. Những chỗ trên chưa có quyết định thì bản dựng dùng phương án dưới đây. Mỗi dòng có thể đổi mà không phải làm lại cấu trúc app.
+
+| Chủ đề | Phương án trong bản dựng | Lý do |
+|---|---|---|
+| Điều hướng | 5 tab: Trang chủ, Đơn từ, Quản lý (chỉ hiện với quản lý), Tin tức, Cá nhân | Thao tác nhân viên dùng nhiều nhất nằm ở tab thứ hai. Phần duyệt đơn tách riêng nên nhân viên không thấy mục thừa |
+| Vai trò | Nhân viên (chỉ xem tin), Trưởng bộ phận (duyệt đơn, xem bộ phận, đánh giá nhân viên trong nhóm, gửi đề nghị tuyển dụng), Phòng Nhân sự (đăng bản tin từ PDF, duyệt đề nghị tuyển dụng, tạo/sửa/gỡ tin tuyển dụng). Một người có thể giữ nhiều vai trò. Phòng Nhân sự ánh xạ sang vai trò chuẩn HR User / HR Manager của Frappe HR, không tạo vai trò riêng | Người dùng chốt ngày 10/12/2026: chỉ HR được đăng, nhân viên chỉ xem |
+| Loại đơn | Nghỉ phép, Công tác/WFH, Đổi ca, Sửa giờ vào–ra, Làm thêm giờ (OT) | Theo app tham chiếu. Danh sách loại nghỉ trong dữ liệu minh họa không phải danh sách thật của THG |
+| Luồng duyệt | Một cấp: người duyệt nghỉ phép của nhân viên trong Frappe HR (Leave Approver) | Frappe HR mặc định một cấp. App tham chiếu có hai cấp (thẩm định → phê duyệt), THG cần cho biết có dùng không |
+| Đánh giá | Nhân viên xem kỳ đánh giá của mình, làm tự đánh giá, xem điểm tổng hợp. Người được giao nhận xét thì chấm sao và viết nhận xét. **Nhân viên không thấy tên người nhận xét mình**, chỉ thấy điểm trung bình và nội dung nhận xét | Đây là phương án an toàn hơn, chờ HR quyết định chính sách |
+| Bản tin | App đọc dữ liệu có cấu trúc (JSON) của từng số. PDF giữ làm bản gốc. Bản dựng dùng nội dung thật của số W49 | Tách chữ PDF bản tin lẫn gạch đầu dòng giữa các bài (xem mục 3) |
+| Tin tuyển dụng | Form tạo/sửa tin trong app (tên vị trí, bộ phận, địa điểm, số lượng, hạn nhận hồ sơ, tóm tắt, các mục nội dung). Nội dung minh họa lấy từ 6 vị trí trên thehegeo.com | Theo quyết định của người dùng ngày 10/12/2026 |
+| Đề nghị tuyển dụng | Job Requisition chuẩn, đủ sáu trạng thái: Pending ↔ Chờ duyệt, On Hold ↔ Tạm hoãn, Open & Approved ↔ Đã duyệt, Filled ↔ Đã tuyển đủ, Rejected ↔ Từ chối, Cancelled ↔ Đã hủy. Phòng Nhân sự duyệt, tạm hoãn hoặc từ chối (từ chối bắt buộc ghi lý do); đề nghị tạm hoãn vẫn duyệt hoặc từ chối được sau. Đánh dấu Đã tuyển đủ thì mặc định gỡ luôn tin tuyển dụng đang đăng (bỏ chọn được). Mức lương nhập bằng ô số (lương tháng, đơn vị đồng), lưu vào `expected_compensation` | Người dùng chốt ngày 10/12/2026. Việc tự gỡ tin khi tuyển đủ là đề xuất, cần THG xác nhận |
+| Thông báo | Trung tâm thông báo trong app (đơn được duyệt hoặc bị từ chối, đơn chờ mình duyệt, bản tin mới, tin tuyển dụng mới). Chưa làm thông báo đẩy | Thông báo đẩy trên iOS cần cài PWA và cần cấu hình server riêng |
+| Ngôn ngữ | Chỉ tiếng Việt | Chưa có yêu cầu song ngữ |
+| Chưa làm | Tạo đề xuất, Hỗ trợ chuẩn bị nhận việc, chấm công vào–ra bằng app (check-in) | Chưa có mô tả nghiệp vụ. Không tự đặt ra |
+
+## Brand Commitments
+
+- Tên công ty: THG / THEHEGEO.
+- **App dùng bộ màu của THG** (người dùng chốt ngày 10/12/2026, thay cho quyết định dùng màu `Moodboard/2`). Màu lấy từ CSS của thehegeo.com: màu thương hiệu chính là đỏ `--brand-red #c1152b`. Font của website là Manrope. Chi tiết token thuộc về DESIGN.md.
+- Chưa có file logo hay hướng dẫn nhận diện chính thức của THG trong dự án.
+
+## Evidence on Hand
+
+- `Moodboard/1/`: 9 ảnh app tham chiếu (menu quản lý, quản lý yêu cầu, đăng ký nghỉ, danh sách loại nghỉ, đăng ký OT). Các ảnh có tên nhân viên thật của đơn vị khác. Không chép vào sản phẩm.
+- Trang tuyển dụng thehegeo.com: nội dung thật, đã đọc ngày 10/12/2026.
+- CSS của thehegeo.com (đọc ngày 10/12/2026): biến màu thương hiệu, font Manrope (có bộ ký tự tiếng Việt), `--radius: .625rem`.
+- `Moodboard/Docs/News/`: một số bản tin thật (W49/2026). Dùng làm nội dung mẫu cho màn bản tin.
+- `Moodboard/Docs/EAKRA/`: tài liệu cấu hình phân hệ Performance (`employee-performance-feedback.md`), danh sách KRA và tiêu chí nhận xét (`KRA.xlsx`, `Employee Feedback Criteria.xlsx`), 15 ảnh chụp Frappe Desk. Ảnh có tên, mã nhân viên và email thật. Không chép vào sản phẩm.
+- **Chưa có, không được bịa:** số liệu sử dụng, khảo sát hay phản hồi nhân viên, PDF tin tuyển dụng mẫu, ảnh chụp Frappe HR của THG, danh sách loại nghỉ thật của THG, file logo THG.
+
+## Product Principles
+
+1. **Dữ liệu Frappe HR là nguồn đúng duy nhất.** App hiển thị và ghi dữ liệu Frappe HR, không giữ bản sao số dư hay trạng thái đơn tự tính.
+2. **Việc nhân viên làm nhiều nhất phải nhanh nhất.** Xem số dư phép và gửi đơn nghỉ là tác vụ chính, các mục khác không được chen lên trước. Đây là giả định, cần kiểm chứng bằng cách hỏi nhân viên.
+3. **Người duyệt thấy ngay việc của mình.** Đơn đang chờ mình thẩm định hoặc phê duyệt hiện rõ, có trạng thái, không phải dò trong danh sách dài.
+4. **Tin tức là phần phụ, không che tác vụ nhân sự.** Tin tuyển dụng và bản tin có chỗ riêng, đọc thoải mái trên điện thoại.
+5. **Mượn tính năng từ app tham chiếu, không mượn cách gọi hay dữ liệu.** Mọi nhãn, loại nghỉ và cấp duyệt phải khớp cách THG đang dùng.
+
+## Accessibility & Inclusion
+
+Tiếng Việt có dấu là ngôn ngữ chính. Trang tuyển dụng có bản EN, nhưng chưa rõ app có cần song ngữ không. Ngoài mức tối thiểu trong CLAUDE.md, chưa có yêu cầu riêng.

@@ -1,0 +1,62 @@
+# Đưa bản giả lập (chỉ dữ liệu minh họa, không gọi Frappe) lên GitHub Pages.
+# File phải nằm ở .github/workflows của thư mục gốc repo thì GitHub mới chạy.
+# Bật một lần: Settings → Pages → Build and deployment → Source: GitHub Actions.
+# Link sau khi chạy: https://<user>.github.io/<tên-repo>/m/ (khung điện thoại) và https://<user>.github.io/<tên-repo>/ (app).
+name: Deploy giả lập lên GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'thg_mobile/frontend/**'
+      - '.github/workflows/deploy-demo-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: thg_mobile/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: thg_mobile/frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Build bản giả lập
+        env:
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          # Repo <user>.github.io chạy ở gốc "/", repo thường chạy ở "/<tên-repo>/".
+          if [[ "$REPO" == *.github.io ]]; then export PAGES_BASE=/; else export PAGES_BASE="/$REPO/"; fi
+          echo "PAGES_BASE=$PAGES_BASE"
+          npm run build:pages
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: thg_mobile/frontend/dist-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

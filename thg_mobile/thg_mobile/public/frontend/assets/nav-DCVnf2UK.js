@@ -1,0 +1,1 @@
+function e(e){let t=new Promise(t=>{let n=e.afterEach(()=>{n(),t()})});return e.back(),t}async function t(t,n){let r=window.history.state?.back;return typeof r==`string`&&r.startsWith(`/don-tu/tao-moi`)&&(await e(t),window.history.state?.back===t.resolve(n).fullPath)?e(t):t.replace(n)}export{t};

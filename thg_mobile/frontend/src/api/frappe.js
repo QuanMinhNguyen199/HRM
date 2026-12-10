@@ -1,0 +1,117 @@
+// Adapter nối Frappe HR thật qua các API whitelisted trong thg_mobile/api.py.
+// Mỗi hàm trả về đúng hình dạng dữ liệu như mock.js, nên giao diện không phải đổi.
+// CHƯA chạy thử với instance của THG: cần kiểm tra trên dev-hrm trước khi dùng.
+
+class ApiError extends Error {
+  constructor(message, status) { super(message); this.name = status === 0 ? 'NetworkError' : 'ApiError'; this.status = status }
+}
+
+function csrfToken() {
+  return window.csrf_token && window.csrf_token !== '{{ csrf_token }}' ? window.csrf_token : ''
+}
+
+function serverMessage(body) {
+  try {
+    if (body?._server_messages) {
+      const msgs = JSON.parse(body._server_messages).map((m) => JSON.parse(m).message)
+      return msgs.join(' ').replace(/<[^>]+>/g, '')
+    }
+  } catch {}
+  return body?.exception?.split(':').slice(1).join(':').trim() || ''
+}
+
+async function request(path, { method = 'POST', body, form } = {}) {
+  let res
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(form ? {} : { 'Content-Type': 'application/json' }),
+        'X-Frappe-CSRF-Token': csrfToken(),
+      },
+      body: form ?? (body ? JSON.stringify(body) : undefined),
+    })
+  } catch {
+    throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0)
+  }
+  let data = null
+  try { data = await res.json() } catch {}
+  if (res.status === 401 || res.status === 403) {
+    const err = new ApiError(serverMessage(data) || 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.', res.status)
+    err.auth = true
+    throw err
+  }
+  if (!res.ok) throw new ApiError(serverMessage(data) || 'Máy chủ gặp lỗi. Thử lại sau ít phút.', res.status)
+  return data?.message
+}
+
+const call = (fn, args) => request(`/api/method/thg_mobile.api.${fn}`, { body: args ?? {} })
+
+export async function getSession() {
+  try { return await call('get_session') } catch (e) { if (e.auth) return null; throw e }
+}
+export const login = (usr, pwd) => request('/api/method/login', { body: { usr, pwd } }).then(() => call('get_session'))
+export const logout = () => request('/api/method/logout', { method: 'GET' })
+export const resetDemo = () => {}
+
+export const getHome = () => call('get_home')
+export const getLeaveBalances = () => call('get_leave_balances')
+export const getFormOptions = () => call('get_form_options')
+export const listMyRequests = () => call('list_my_requests')
+export const getRequest = (id) => call('get_request', { name: id })
+export const createRequest = (kind, fields) => call('create_request', { kind, fields })
+export const cancelRequest = (id) => call('cancel_request', { name: id })
+
+export const listApprovals = () => call('list_approvals')
+export const decideRequest = (id, decision, note) => call('decide_request', { name: id, decision, note })
+export const getTeam = () => call('get_team')
+
+export const getEmployee = () => call('get_employee')
+export const getAttendance = () => call('get_attendance')
+
+export const getTeamAppraisals = () => call('get_team_appraisals')
+export const getAppraisal = () => call('get_appraisal')
+export const saveSelfAppraisal = (ratings, reflection) => call('save_self_appraisal', { ratings, reflection })
+export const getFeedbackTask = (id) => call('get_feedback_task', { name: id })
+export const submitFeedback = (id, ratings, comment) => call('submit_feedback', { name: id, ratings, comment })
+
+export const listIssues = () => call('list_issues')
+export const getIssue = (id) => call('get_issue', { name: id })
+// Bản tin: Phòng Nhân sự tải PDF lên, server tách thành từng bài (thg_mobile.api.create_issue_from_pdf).
+export async function uploadIssuePdf(file, { title, onStage } = {}) {
+  if (file.type && file.type !== 'application/pdf') throw new Error('Chỉ nhận file PDF.')
+  onStage?.('uploading')
+  const form = new FormData()
+  form.append('file', file, file.name)
+  form.append('is_private', '1')
+  form.append('folder', 'Home/Attachments')
+  const uploaded = await request('/api/method/upload_file', { form })
+  onStage?.('structuring')
+  return call('create_issue_from_pdf', { file_url: uploaded.file_url, title: title ?? '' })
+}
+export const publishIssue = (id, { title, exclude = [] } = {}) => call('publish_issue', { name: id, title: title ?? '', exclude })
+export const discardIssue = (id) => call('discard_issue', { name: id })
+
+// Tin tuyển dụng: Phòng Nhân sự tạo và sửa bằng form, không đọc từ PDF.
+export const listJobs = () => call('list_jobs')
+export const getJob = (id) => call('get_job', { name: id })
+export const getJobFormOptions = () => call('get_job_form_options')
+export const createJob = (data) => call('create_job', { data })
+export const updateJob = (id, data) => call('update_job', { name: id, data })
+export const unpublishJob = (id) => call('unpublish_job', { name: id })
+
+// Đề nghị tuyển dụng (Job Requisition của Frappe HR).
+export const listRequisitions = () => call('list_requisitions')
+export const getRequisition = (id) => call('get_requisition', { name: id })
+export const createRequisition = (fields) => call('create_requisition', { fields })
+export const decideRequisition = (id, decision, note) => call('decide_requisition', { name: id, decision, note })
+export const cancelRequisition = (id) => call('cancel_requisition', { name: id })
+export const markRequisitionFilled = (id, { unpublish = true } = {}) => call('mark_requisition_filled', { name: id, unpublish: unpublish ? 1 : 0 })
+
+export const listNotifications = () => call('list_notifications')
+export const markNotificationRead = (id) => call('mark_notification_read', { name: id })
+export const markAllRead = () => call('mark_all_read')
+
+export const isDemo = false

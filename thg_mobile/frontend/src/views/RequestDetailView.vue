@@ -1,0 +1,249 @@
+<script setup>
+// Chi tiết một đơn. Dùng chung cho người gửi (route "request") và người duyệt (route "approval-detail").
+import { computed, ref, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import { LoaderCircle, CircleAlert, Send, Check, X, Ban } from '@/lib/icons.js'
+import AppBar from '@/components/AppBar.vue'
+import States from '@/components/States.vue'
+import StatusChip from '@/components/StatusChip.vue'
+import BottomSheet from '@/components/BottomSheet.vue'
+import { api } from '@/api/index.js'
+import { toast } from '@/stores/session.js'
+import { useAsync } from '@/composables/useAsync.js'
+import { REQUEST_KINDS } from '@/lib/requests.js'
+import { fmtDate, fmtRange, fmtDateTime, relativeTime, workingDaysBetween } from '@/lib/dates.js'
+import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
+import { markSeen } from '@/lib/seen.js'
+
+const route = useRoute()
+const asApprover = route.name === 'approval-detail'
+const backTo = asApprover ? { name: 'manage' } : { name: 'requests' }
+const { data: r, error, loading, run } = useAsync(() => api.getRequest(route.params.id))
+// Người duyệt đã mở đơn này: bỏ dấu "chưa xem" ở màn Quản lý.
+if (asApprover) markSeen('approval', route.params.id)
+
+const kind = computed(() => (r.value ? REQUEST_KINDS[r.value.kind] : null))
+
+// Các dòng nhãn – giá trị theo từng loại đơn.
+const details = computed(() => {
+  const x = r.value
+  if (!x) return []
+  const f = x.fields
+  switch (x.kind) {
+    case 'leave':
+      return f.mode === 'hours'
+        ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
+        : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to) + (f.halfDay ? ' (nửa ngày)' : '')], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+    case 'wfh':
+      return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
+    case 'shift':
+      return [['Đổi sang', f.shiftType], ['Thời gian', fmtRange(f.from, f.to)]]
+    case 'checkin':
+      return [['Ngày', fmtDate(f.date)], ['Giờ vào đúng', f.timeIn || 'Không sửa'], ['Giờ ra đúng', f.timeOut || 'Không sửa']]
+    case 'ot':
+      return [['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Tổng', fmtDuration(f.minutes)]]
+    default:
+      return []
+  }
+})
+
+const ACTION = {
+  submitted: { label: 'Gửi đơn', icon: Send, tone: 'info' },
+  approved: { label: 'Đã duyệt', icon: Check, tone: 'approved' },
+  rejected: { label: 'Từ chối', icon: X, tone: 'rejected' },
+  cancelled: { label: 'Hủy đơn', icon: Ban, tone: 'neutral' },
+}
+const timeline = computed(() => {
+  const x = r.value
+  if (!x) return []
+  const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
+  if (x.status === 'open') items.push({ pending: true, label: `Chờ ${x.approver} duyệt` })
+  return items
+})
+
+// ----- Hủy đơn (người gửi) -----
+const cancelSheet = ref(null)
+const cancelling = ref(false)
+async function confirmCancel() {
+  cancelling.value = true
+  try {
+    r.value = await api.cancelRequest(r.value.id).then((x) => ({ ...x, mine: true, canDecide: false }))
+    cancelSheet.value.close()
+    toast('Đã hủy đơn', 'success')
+  } catch (e) {
+    cancelSheet.value.close()
+    toast(e.message, 'error')
+  } finally {
+    cancelling.value = false
+  }
+}
+
+// ----- Duyệt / từ chối (người duyệt) -----
+const decideSheet = ref(null)
+const decision = ref('approved')
+const note = ref('')
+const noteError = ref('')
+const deciding = ref(false)
+function openDecide(d) {
+  decision.value = d
+  noteError.value = ''
+  decideSheet.value.open()
+}
+async function confirmDecide() {
+  if (decision.value === 'rejected' && !note.value.trim()) {
+    noteError.value = 'Nhập lý do từ chối để người gửi biết cần sửa gì.'
+    await nextTick()
+    document.getElementById('decide-note')?.focus()
+    return
+  }
+  deciding.value = true
+  try {
+    const updated = await api.decideRequest(r.value.id, decision.value, note.value)
+    r.value = { ...updated, mine: false, canDecide: false }
+    decideSheet.value.close()
+    note.value = ''
+    toast(decision.value === 'approved' ? 'Đã duyệt đơn' : 'Đã từ chối đơn', 'success')
+  } catch (e) {
+    noteError.value = e.message
+  } finally {
+    deciding.value = false
+  }
+}
+</script>
+
+<template>
+  <AppBar :title="kind ? kind.title : 'Chi tiết đơn'" :back="backTo" />
+  <main id="main" class="page" :class="{ 'page--with-action': r && (r.canDecide || (r.mine && r.status === 'open')) }">
+    <States v-if="loading && !r" kind="loading" :rows="3" />
+    <States v-else-if="error && !r" kind="error" :error="error" @retry="run" />
+
+    <template v-else-if="r">
+      <!-- Đầu đơn: một khối trắng gom loại đơn, trạng thái, mã và người gửi (khi xem với tư cách người duyệt). -->
+      <section class="card head" aria-labelledby="req-title">
+        <div class="head__top">
+          <span class="head__icon" aria-hidden="true"><component :is="kind.icon" :size="22" /></span>
+          <StatusChip :status="r.status" />
+        </div>
+        <h1 id="req-title" class="head__title">{{ kind.label }}</h1>
+        <p class="meta">Gửi {{ relativeTime(r.createdAt) }} · <span class="num">{{ r.id }}</span></p>
+        <div v-if="!r.mine" class="head__person">
+          <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
+          <span class="row__body">
+            <span class="row__title"><span class="visually-hidden">Người gửi: </span>{{ r.employeeName }}</span>
+            <span class="row__sub">{{ r.designation }}</span>
+          </span>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="d-title">
+        <h2 id="d-title" class="section__title">Nội dung</h2>
+        <div class="group">
+          <dl class="kv kv--card">
+            <template v-for="[k, v] in details" :key="k">
+              <dt>{{ k }}</dt>
+              <dd class="num">{{ v }}</dd>
+            </template>
+            <dt>Lý do</dt>
+            <dd class="pre">{{ r.fields.reason }}</dd>
+            <dt>Người duyệt</dt>
+            <dd>{{ r.approver }}</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="t-title">
+        <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
+        <ol class="card timeline">
+          <li v-for="(h, i) in timeline" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
+            <span class="tl__dot" aria-hidden="true"><component :is="h.icon" v-if="h.icon" :size="14" /></span>
+            <div class="tl__body">
+              <p class="tl__title">{{ h.label }}<template v-if="h.by"> · {{ h.by }}</template></p>
+              <p v-if="h.at" class="meta num">{{ fmtDateTime(h.at) }}</p>
+              <p v-if="h.note" class="tl__note">“{{ h.note }}”</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </template>
+  </main>
+
+  <!-- Người duyệt: một nút chính (Duyệt), Từ chối là nút phụ. -->
+  <div v-if="r?.canDecide" class="action-bar" v-bar-height="'--action-space'">
+    <div class="btn-row">
+      <button type="button" class="btn btn--secondary" @click="openDecide('rejected')"><X :size="18" aria-hidden="true" /> Từ chối</button>
+      <button type="button" class="btn btn--primary" @click="openDecide('approved')"><Check :size="18" aria-hidden="true" /> Duyệt</button>
+    </div>
+  </div>
+  <div v-else-if="r?.mine && r.status === 'open'" class="action-bar" v-bar-height="'--action-space'">
+    <button type="button" class="btn btn--secondary btn--block" @click="cancelSheet.open()">Hủy đơn</button>
+  </div>
+
+  <BottomSheet ref="cancelSheet" title="Hủy đơn này?">
+    <p class="lead">Đơn sẽ chuyển sang “Đã hủy” và người duyệt không cần xử lý nữa. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
+    <template #footer>
+      <div class="btn-row">
+        <button type="button" class="btn btn--secondary" autofocus @click="cancelSheet.close()">Giữ đơn</button>
+        <button type="button" class="btn btn--danger" :disabled="cancelling" @click="confirmCancel">
+          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> Hủy đơn
+        </button>
+      </div>
+    </template>
+  </BottomSheet>
+
+  <BottomSheet ref="decideSheet" :title="decision === 'approved' ? 'Duyệt đơn' : 'Từ chối đơn'">
+    <p v-if="r" class="lead sheet-lead">{{ r.employeeName }} · {{ kind?.label }}</p>
+    <div class="field">
+      <label class="field__label" for="decide-note">
+        {{ decision === 'approved' ? 'Ghi chú (không bắt buộc)' : 'Lý do từ chối' }}
+        <span v-if="decision === 'rejected'" class="field__req" aria-hidden="true">*</span>
+      </label>
+      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
+      <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
+    </div>
+    <template #footer>
+      <button type="button" class="btn btn--block" :class="decision === 'approved' ? 'btn--primary' : 'btn--danger'" :disabled="deciding" @click="confirmDecide">
+        <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />
+        {{ decision === 'approved' ? 'Xác nhận duyệt' : 'Xác nhận từ chối' }}
+      </button>
+    </template>
+  </BottomSheet>
+</template>
+
+<style scoped>
+.card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); }
+.head { padding: 16px; margin-block-end: 8px; }
+.head__top { display: flex; align-items: center; justify-content: space-between; margin-block-end: 10px; }
+.head__icon {
+  display: grid; place-items: center; inline-size: 44px; block-size: 44px;
+  border-radius: var(--r-md); background: var(--neutral-bg); color: var(--text-2);
+}
+.head__person {
+  display: flex; align-items: center; gap: 12px;
+  margin-block-start: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--hairline);
+}
+.head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; margin-block-end: 4px; line-height: var(--lh-entity); }
+.kv--card { padding: 14px 16px; }
+.pre { white-space: pre-wrap; }
+.sheet-lead { margin-block-end: 14px; }
+
+.timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
+.tl { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding-block-end: 18px; }
+.tl:not(:last-child)::before {
+  content: ''; position: absolute; inset-inline-start: 11px; inset-block: 26px 0;
+  inline-size: 2px; background: var(--hairline);
+}
+.tl__dot {
+  display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%;
+  background: var(--neutral-bg); color: var(--neutral-text);
+}
+.tl--info .tl__dot { background: var(--info-bg); color: var(--info-text); }
+.tl--approved .tl__dot { background: var(--approved-bg); color: var(--approved-text); }
+.tl--rejected .tl__dot { background: var(--rejected-bg); color: var(--rejected-text); }
+.tl--pending .tl__dot { background: var(--surface); border: 2px dashed var(--pending-text); }
+.tl__title { font-weight: 600; padding-block-start: 1px; }
+.tl--pending .tl__title { color: var(--pending-text); }
+.tl__note {
+  margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+</style>

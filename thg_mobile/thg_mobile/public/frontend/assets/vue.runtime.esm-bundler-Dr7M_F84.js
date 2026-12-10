@@ -1,0 +1,1 @@
+export{n as createApp}from"./vue.runtime.esm-bundler-C_RU45y9.js";
