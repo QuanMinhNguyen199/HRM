@@ -14,12 +14,18 @@ import { useFormGuard } from '@/composables/useFormGuard.js'
 import { todayStr, addDays, workingDaysBetween, compareDates, isWeekend, fmtDate, fmtRange, nextWorkingDay } from '@/lib/dates.js'
 import { planLeave, suddenDeadline, needsCertificate, POLICY } from '@/lib/leavePolicy.js'
 import { fmtNumber } from '@/lib/format.js'
+import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
+import { leaveWhen } from '@/lib/requests.js'
 
 const router = useRouter()
 const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFormOptions())
 
 // Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
-const blankPeriod = () => ({ from: '', to: '', date: '' })
+// session: buổi nghỉ của kỳ nửa ngày, 'am' (08:00–12:00) hoặc 'pm' (13:30–18:30). Bắt buộc khi nghỉ nửa ngày.
+const blankPeriod = () => ({ from: '', to: '', date: '', session: '' })
+const SESSION_OPTIONS = Object.entries(HALF_SESSIONS).map(([value, s]) => ({ value, label: s.label, frame: halfFrame(value) }))
+// Một kỳ nửa ngày dạng chữ: "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày".
+const halfLabel = (p) => leaveWhen({ halfDay: true, halfDaySession: p.session || null, from: p.date, totalDays: 0.5 })
 // choice: cách xử lý khi thiếu phép năm ('advance' tạm ứng | 'unpaid' nghỉ không lương). handover: người nhận việc gấp.
 const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '', handover: '', choice: '' })
 const isDirty = () => !!(form.leaveType || form.reason || form.periods.some((p) => p.from || p.date))
@@ -133,8 +139,9 @@ function validate() {
     } else {
       if (!p.date) errors[`p${i}-date`] = 'Chọn ngày nghỉ.'
       else if (isWeekend(p.date)) errors[`p${i}-date`] = 'Ngày này là cuối tuần.'
-      else if (dates.includes(p.date)) errors[`p${i}-date`] = 'Ngày này đã có trong một kỳ nghỉ khác.'
+      else if (dates.includes(p.date)) errors[`p${i}-date`] = 'Ngày này đã có trong một kỳ nghỉ khác. Nghỉ cả hai buổi thì chọn hình thức Cả ngày.'
       dates.push(p.date)
+      if (!HALF_SESSIONS[p.session]) errors[`p${i}-session`] = 'Chọn nghỉ buổi sáng hay buổi chiều.'
     }
   })
   // Các kỳ nghỉ không được chồng nhau.
@@ -156,7 +163,11 @@ function validate() {
 const sentPeriods = ref([])
 let batchId = ''
 let uploaded = null
-const periodLabel = (p) => (form.mode === 'full' ? fmtRange(p.from, p.to || p.from) : `${fmtDate(p.date)} (nửa ngày)`)
+const periodLabel = (p) => (form.mode === 'full' ? fmtRange(p.from, p.to || p.from) : halfLabel(p))
+// Các kỳ đã chọn ngày, cho phần "Trước khi gửi".
+const recapPeriods = computed(() => form.periods
+  .filter((p) => (form.mode === 'full' ? p.from : p.date))
+  .map((p) => (form.mode === 'full' ? `${fmtRange(p.from, p.to || p.from)} · ${fmtNumber(periodDays(p))} ngày` : halfLabel(p))))
 
 async function submit() {
   submitted.value = true
@@ -178,7 +189,7 @@ async function submit() {
       const row = rowOf(i)
       const base = form.mode === 'full'
         ? { mode: 'full', from: p.from, to: p.to || p.from, halfDay: false, totalDays: periodDays(p) }
-        : { mode: 'full', from: p.date, to: p.date, halfDay: true, totalDays: 0.5 }
+        : { mode: 'full', from: p.date, to: p.date, halfDay: true, halfDaySession: p.session, totalDays: 0.5 }
       const policy = row?.unpaid
         ? { leaveType: unpaidType.value, convertedFrom: form.leaveType, deductDays: base.totalDays }
         : { leaveType: form.leaveType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
@@ -282,11 +293,24 @@ function clearErr(k) { delete errors[k] }
             <input :id="`p${i}-date`" v-model="p.date" type="date" class="input" required :aria-invalid="!!err(`p${i}-date`) || undefined" :aria-describedby="`p${i}-date-err`" @change="clearErr(`p${i}-date`)" />
             <span v-if="err(`p${i}-date`)" :id="`p${i}-date-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-date`) }}</span>
           </div>
+          <!-- Buổi nghỉ: bắt buộc, khung giờ hiện ngay trong lựa chọn (quy định THG 11/12/2026). -->
+          <fieldset class="session" :aria-describedby="err(`p${i}-session`) ? `p${i}-session-err` : undefined">
+            <legend class="field__label session__legend">Buổi nghỉ <span class="field__req" aria-hidden="true">*</span></legend>
+            <label v-for="(o, k) in SESSION_OPTIONS" :key="o.value" class="option">
+              <input :id="k === 0 ? `p${i}-session` : undefined" v-model="p.session" type="radio" :name="`p${i}-session`" :value="o.value" class="radio-dot" required
+                     :aria-invalid="!!err(`p${i}-session`) || undefined" @change="clearErr(`p${i}-session`)" />
+              <span>
+                <span class="option__title">{{ o.label }}</span>
+                <span class="option__desc num">{{ o.frame }}</span>
+              </span>
+            </label>
+            <span v-if="err(`p${i}-session`)" :id="`p${i}-session-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-session`) }}</span>
+          </fieldset>
         </template>
 
         <p class="meta num" aria-live="polite">
           <template v-if="form.mode === 'full' && p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc</template>
-          <template v-else-if="form.mode === 'half' && p.date">Nửa ngày, tính 0,5 ngày</template>
+          <template v-else-if="form.mode === 'half' && p.date">Nửa ngày, tính 0,5 ngày phép dù nghỉ sáng hay chiều.</template>
         </p>
       </fieldset>
 
@@ -373,6 +397,10 @@ function clearErr(k) { delete errors[k] }
       <!-- Tóm tắt hệ quả trước khi gửi: tổng ngày nghỉ, phần trừ phép năm, tạm ứng, nghỉ không lương. -->
       <section class="form-card recap" aria-labelledby="recap-h">
         <h3 id="recap-h" class="card-legend">Trước khi gửi</h3>
+        <!-- Từng kỳ nghỉ viết đủ một dòng, gồm buổi và khung giờ khi nghỉ nửa ngày. -->
+        <ul v-if="recapPeriods.length" class="recap__periods num" aria-label="Các kỳ nghỉ sẽ gửi">
+          <li v-for="(t, k) in recapPeriods" :key="k">{{ t }}</li>
+        </ul>
         <dl class="kv summary">
           <dt>Tổng thời gian nghỉ</dt>
           <dd class="num">{{ fmtNumber(totalDays) }} ngày<template v-if="form.periods.length > 1">, {{ form.periods.length }} kỳ</template></dd>
@@ -435,6 +463,10 @@ function clearErr(k) { delete errors[k] }
 .summary { padding: 0; }
 .recap { display: grid; gap: 10px; }
 .recap__note { color: var(--text-2); }
+.recap__periods { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-weight: 600; }
+.recap__periods li + li { padding-block-start: 6px; border-block-start: 1px solid var(--hairline); }
+.session { display: grid; gap: 0; margin-block-start: 4px; }
+.session__legend { padding-block-end: 2px; }
 .summary dd { font-weight: 600; }
 .short { display: grid; gap: 4px; }
 .short__legend { font-weight: 600; padding-block: 4px 8px; }

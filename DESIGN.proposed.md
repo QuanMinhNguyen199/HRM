@@ -160,6 +160,12 @@ Nhãn dùng trong file:
   - Người duyệt.
 - **Giữ nguyên:** lưu nháp, chặn rời form khi đang soạn, và form một bước.
 
+- **Buổi nghỉ khi nghỉ nửa ngày (11/12/2026):**
+  - Mỗi kỳ có nhóm radio "Buổi nghỉ" bắt buộc, hai dòng xếp dọc: "Buổi sáng" và "Buổi chiều". Khung giờ (08:00–12:00, 13:30–18:30) ghi ngay dưới tên buổi.
+  - Dùng dòng lựa chọn (`.option`) thay segmented, vì cần hai dòng chữ và vẫn đọc được khi phóng to.
+  - "Trước khi gửi" liệt kê từng kỳ trên một dòng đủ nghĩa, ví dụ "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày".
+  - Khung giờ dùng dấu nối chữ (U+2060) sau gạch nối và "0,5 ngày" dùng khoảng trắng không ngắt, để không tách cụm khi xuống dòng.
+
 ### Chấm công
 
 - **Lịch tháng chỉ hiện T2–T6**, vì công tính theo ngày làm việc.
@@ -170,7 +176,17 @@ Nhãn dùng trong file:
   - Nhãn cho trình đọc màn hình đọc đầy đủ ngày và trạng thái.
 - **Chọn ngày:** dùng nhóm radio gốc của trình duyệt. Cả lịch là một điểm Tab và phím mũi tên đổi ngày. Ngày đang chọn có nền than và chi tiết giờ vào, giờ ra viết bằng chữ.
 - **Ngày cần để ý:** danh sách riêng các ngày đi muộn, về sớm, thiếu giờ ra hoặc vắng.
-- **[BC]** Không thêm chức năng chấm công hay nghiệp vụ mới.
+- **[BC]** Màn này không cho nhân viên tự chấm công. Ngày Phòng Nhân sự đã sửa giờ có khung thông tin: ai sửa, khi nào, lý do, và log máy gốc. Mở từ thông báo (`?ngay=`) thì chọn sẵn ngày đó.
+
+- **Nghỉ nửa ngày trên bảng công (11/12/2026):**
+  - Ô lịch ghi "Nghỉ sáng", "Nghỉ chiều" hoặc "Nửa ngày" (đơn cũ chưa ghi buổi), nền xám trung tính như ngày nghỉ, vì trạng thái đọc bằng chữ.
+  - Ở khung hẹp (container `cal` < 22rem) lưới thu khoảng cách 6→4px và lề 12→8px để "Nghỉ chiều" vừa một dòng ở cỡ 11px; không thu nhỏ chữ, không bẻ nhãn.
+  - Giờ vào – ra của ngày nghỉ nửa ngày đã duyệt dùng chữ mực thường, không tô xanh/đỏ, vì app không đánh giá giờ của buổi còn lại.
+  - Chi tiết ngày và Trang chủ có khung ghi chú (`DayLeaveNote.vue`):
+    - Khung thông tin: nghỉ nửa ngày đã duyệt; Attendance "Half Day" không có đơn.
+    - Khung cảnh báo: đơn nghỉ đang chờ duyệt, ngày đó vẫn tính như ngày làm đủ.
+  - "Ngày cần để ý" có thêm các ngày có đơn chờ duyệt hoặc ghi nửa ngày mà không có đơn, kèm một dòng giải thích.
+  - Danh sách chấm công bộ phận: dòng nghỉ nửa ngày ghi "Nghỉ sáng 08:00–12:00 · Vào … · Ra …", không ghi số phút; đơn chờ duyệt thêm "có đơn nghỉ … chờ duyệt".
 
 ### Cá nhân và Hồ sơ
 
@@ -245,6 +261,30 @@ Người dùng yêu cầu sau khi thấy ô "Chưa chấm công" vỡ thành ba 
 - **Cụm ngắn không tách**: "Tháng 12/2026" (`fmtMonth`) và "18.000.000 đ/tháng" dùng khoảng trắng không ngắt; "hạn 15/12/2026" dùng lớp `.nowrap`. Khi không vừa, cả cụm xuống dòng.
 - **Tiêu đề lịch chấm công**: khi chữ to, tên tháng lên hàng riêng, hai nút chuyển tháng xuống hàng dưới (container `cal` < 12rem).
 - **Được phép**: tiêu đề cỡ lớn có từ dài ("AI/LLM Intelligence Watch", "MLOps Engineer") và nhãn kỹ năng dài hơn cả dòng vẫn xuống dòng ở 200%, vì riêng một từ đã gần bằng bề ngang màn hình. Không thu nhỏ chữ của người dùng để tránh việc này.
+
+### Chấm công nhiều người, sửa giờ, nhắc chấm công (11/12/2026)
+
+Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhân sự sửa được giờ của mọi người, có danh sách người đi muộn và chưa đủ giờ. Brief đã duyệt ngày 11/12/2026.
+
+- **Danh sách chấm công (`AttendanceBoard.vue`)**:
+  - Phòng Nhân sự: tab "Chấm công" trong Quản lý, toàn công ty, lọc theo bộ phận. Trưởng bộ phận: chip "Chấm công" trong Quản lý → Bộ phận, chỉ người báo cáo cho mình, không sửa được.
+  - Đầu trang là bộ chọn ngày (T2–T6, không qua hôm nay). Hôm nay ghi "Hôm nay, 11/12/2026", ngày khác ghi đủ thứ.
+  - Ngay dưới là một dòng tóm tắt in đậm phần cần xử lý, ví dụ "1 đi muộn · 2 chưa chấm công trên 13 người". Trước 9:00 có thêm câu "chưa tính là chưa chấm công".
+  - Ba nhóm: Đi muộn, Chưa chấm công, Về sớm, thiếu giờ ra. Trạng thái chỉ ghi ở tiêu đề nhóm. Mỗi dòng ghi giờ, số phút và quỹ tháng còn lại. Người đủ giờ, đang làm hoặc nghỉ nằm trong một mục thu gọn.
+  - Bên dưới là quỹ đi muộn của tháng: người dùng quỹ nhiều nhất lên đầu, hiện 5 người, có nút xem hết. Người vượt quỹ có chip "Hết quỹ" (vừa có chữ vừa có màu).
+  - Không có ai cần để ý thì hiện câu bình thường, không dùng màu cảnh báo.
+- **Sửa giờ (`AdjustSheet.vue`, bottom sheet)**:
+  - Phòng Nhân sự mở bằng cách bấm một dòng. Sheet có log máy, giờ vào (bắt buộc), giờ ra, lý do (bắt buộc, tối đa 280 ký tự).
+  - Khung "Sau khi sửa" xem trước số phút muộn hoặc sớm và quỹ tháng trước và sau khi sửa.
+  - Chỉ có một nút chính, "Lưu giờ đã sửa". Lỗi đưa focus về ô đầu tiên bị sai. Bản nháp được giữ theo người và ngày.
+  - Dòng đã sửa có chip "Đã sửa". Log máy không bị đổi.
+- **Nhắc chấm công (`ReminderSetting.vue`, Cá nhân → Thông báo)**:
+  - Một công tắc (`input type=checkbox switch`, `role=switch`). Màu đỏ khi bật, vì đây là trạng thái đang chọn. Có xử lý forced-colors.
+  - Quyền thông báo chỉ được xin khi người dùng bật công tắc.
+  - Dòng ghi chú đổi theo hoàn cảnh: công ty chưa bật, máy chặn thông báo, iPhone chưa cài app vào màn hình chính (có nút mở hướng dẫn cài), trình duyệt không hỗ trợ.
+  - Bản minh họa có nút "Gửi thử một lần nhắc".
+- **Rung**: thông báo đẩy dùng mẫu rung 200-100-200ms. Android rung theo cài đặt của máy. iOS không cho web tự chọn rung, máy tự quyết.
+- **Thông báo**: thêm hai loại có icon riêng: nhắc (chuông reo) và đã sửa giờ (đồng hồ). Bấm vào sẽ mở Cá nhân → Chấm công.
 
 ## 5. Chuyển động
 

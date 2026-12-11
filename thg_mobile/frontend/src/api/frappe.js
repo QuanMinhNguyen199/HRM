@@ -80,6 +80,15 @@ export const getTeam = () => call('get_team')
 export const getEmployee = () => call('get_employee')
 export const getAttendance = () => call('get_attendance')
 export const getLateAllowance = () => call('get_late_allowance')
+// Chấm công bộ phận (trưởng bộ phận) và toàn công ty (Phòng Nhân sự). Phòng Nhân sự sửa giờ bằng bản ghi điều chỉnh.
+export const getAttendanceDay = ({ date, scope = 'team', department = '' } = {}) => call('get_attendance_day', { date, scope, department })
+export const getAttendanceMonth = ({ month, scope = 'team', department = '' } = {}) => call('get_attendance_month', { month, scope, department })
+// `in` là từ khóa của Python nên server nhận time_in, time_out.
+export const adjustAttendance = ({ employee, date, in: tin, out: tout, reason }) =>
+  call('adjust_attendance', { employee, date, time_in: tin, time_out: tout || '', reason })
+// Nhắc chấm công: lựa chọn của từng người, công tắc chung của công ty và khóa VAPID công khai cho thông báo đẩy.
+export const getReminderSettings = () => call('get_reminder_settings')
+export const setReminder = ({ enabled, subscription = null }) => call('set_reminder', { enabled: enabled ? 1 : 0, subscription })
 export const listPayslips = () => call('list_payslips')
 export const getPayslip = (id) => call('get_payslip', { name: id })
 

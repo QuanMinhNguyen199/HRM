@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ChevronRight, IdCard, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import ReminderSetting from '@/components/ReminderSetting.vue'
 import { api } from '@/api/index.js'
 import { session, toast } from '@/stores/session.js'
 import { initials } from '@/lib/format.js'
@@ -71,6 +72,11 @@ async function resetDemo() {
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
       </div>
+    </section>
+
+    <section class="section" aria-labelledby="noti-h">
+      <h2 id="noti-h" class="section__title">Thông báo</h2>
+      <ReminderSetting :standalone="standalone" @install="installSheet.open()" />
     </section>
 
     <section class="section" aria-label="Ứng dụng">

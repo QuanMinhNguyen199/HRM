@@ -2,7 +2,7 @@
 // - Trang (navigate): lấy từ mạng trước, mất mạng thì trả app shell đã lưu để app vẫn mở được.
 // - File tĩnh cùng origin (JS, CSS, font, icon): trả bản đã lưu ngay, cập nhật ngầm.
 // - API (/api/): không bao giờ lưu cache. Dữ liệu nhân sự chỉ đọc trực tiếp từ server.
-const VERSION = 'thg-v2'
+const VERSION = 'thg-v3' // v3: nhận thông báo đẩy
 const SHELL = `${VERSION}-shell`
 const STATIC = `${VERSION}-static`
 const scope = new URL(self.registration.scope)
@@ -52,5 +52,43 @@ self.addEventListener('fetch', (event) => {
         .catch(() => cached ?? Response.error())
       return cached ?? network
     }),
+  )
+})
+
+// Thông báo đẩy từ server (nhắc chấm công, giờ bị Phòng Nhân sự sửa…). Payload JSON: { title, body, url, tag, icon }.
+// Trên Frappe, service worker được phục vụ qua API nên server gửi kèm đường dẫn icon; bản tĩnh lấy icon cạnh app.
+self.addEventListener('push', (event) => {
+  let data = {}
+  try { data = event.data?.json() ?? {} } catch { data = { body: event.data?.text() ?? '' } }
+  const icon = data.icon || `${shellUrl}icons/icon-192.png`
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'THG Nội bộ', {
+      body: data.body || '',
+      tag: data.tag || 'thg',
+      renotify: true,
+      // Mẫu rung gợi ý cho Android; máy có thể bỏ qua theo cài đặt thông báo. iPhone tự quyết định rung.
+      vibrate: [200, 100, 200],
+      icon,
+      badge: icon,
+      data: { url: data.url || shellUrl },
+    }),
+  )
+})
+
+// Bấm thông báo: đưa cửa sổ app đang mở lên trước và chuyển tới trang liên quan, chưa mở thì mở mới.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const target = new URL(event.notification.data?.url || shellUrl, scope).href
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const win = wins.find((c) => c.url.startsWith(scope.href))
+      if (win) {
+        await win.focus()
+        if ('navigate' in win) return win.navigate(target).catch(() => self.clients.openWindow(target))
+        return null
+      }
+      return self.clients.openWindow(target)
+    })(),
   )
 })

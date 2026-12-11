@@ -8,7 +8,8 @@ import { session, hasRole } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
-import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
+import { REQUEST_KINDS, requestParts, leaveWhen } from '@/lib/requests.js'
+import DayLeaveNote from '@/components/DayLeaveNote.vue'
 
 import logoUrl from '@/assets/thg-logo.png'
 
@@ -90,7 +91,7 @@ const bar = computed(() => {
         <p v-if="data.upcomingLeave" class="leave__next">
           <!-- Lịch có dấu tích chỉ khi đơn đã duyệt; đơn còn chờ dùng lịch trơn. -->
           <component :is="data.upcomingLeave.status === 'open' ? CalendarDate : CalendarClock" :size="16" aria-hidden="true" />
-          <span>Lịch nghỉ sắp tới: <span class="num">{{ fmtRange(data.upcomingLeave.fields.from, data.upcomingLeave.fields.to) }}</span>{{ data.upcomingLeave.fields.halfDay ? ' · nửa ngày' : '' }}
+          <span>Lịch nghỉ sắp tới: <span class="num">{{ leaveWhen(data.upcomingLeave.fields) }}</span>
           · {{ data.upcomingLeave.status === 'open' ? 'chờ duyệt' : 'đã duyệt' }}</span>
         </p>
       </section>
@@ -118,7 +119,8 @@ const bar = computed(() => {
           <dl class="att__cells">
           <div class="att__cell">
             <dt><ClockIn :size="16" aria-hidden="true" />Vào</dt>
-            <dd class="time" :class="data.today.lateMinutes ? 'time--off' : 'time--ok'">{{ data.today.in }}</dd>
+            <dd v-if="data.today.in" class="time" :class="data.today.lateMinutes ? 'time--off' : 'time--ok'">{{ data.today.in }}</dd>
+            <dd v-else class="att__none">Chưa chấm</dd>
           </div>
           <div class="att__cell">
             <template v-if="data.today.out">
@@ -135,6 +137,7 @@ const bar = computed(() => {
             </template>
           </div>
           </dl>
+          <DayLeaveNote :day="data.today" today />
           <p v-if="data.late" class="att__note meta">
             <template v-if="data.late.over">Đã vượt quỹ đi muộn, về sớm tháng này <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong></template>
             <template v-else>Quỹ đi muộn, về sớm tháng này còn <strong>{{ fmtDuration(data.late.allowance - data.late.total) }}</strong></template>
@@ -248,6 +251,7 @@ const bar = computed(() => {
 .att__cell dd.time--forecast { font-weight: 500; }
 .att__cell dd.att__none { font-size: var(--fs-body); font-weight: 500; color: var(--text-2); line-height: var(--lh-stat); padding-block: 2px; }
 .att__note { grid-column: 1 / -1; color: var(--text-2); }
+.att :deep(.dln) { grid-column: 1 / -1; }
 @container page (inline-size < 15em) { .att { grid-template-columns: 1fr; } }
 
 /* Bản tin: thẻ đọc, tiêu đề và tóm tắt lên trước. */

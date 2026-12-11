@@ -8,6 +8,9 @@ dynamic = ["version"]
 dependencies = [
     # pypdf đã có sẵn trong Frappe. PyMuPDF chỉ cần khi muốn render PDF dạng scan thành ảnh trang.
     # "pymupdf>=1.24",
+    # pywebpush chỉ cần khi bật thông báo đẩy cho Nhắc chấm công (thg_mobile/push.py). Thiếu gói này
+    # thì nhắc vẫn hiện trong mục Thông báo của app.
+    # "pywebpush>=2.0",
 ]
 
 [build-system]

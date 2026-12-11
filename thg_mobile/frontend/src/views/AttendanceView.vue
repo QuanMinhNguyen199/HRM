@@ -1,14 +1,18 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Clock, CircleAlert, ChevronLeft, ChevronRight, ClockIn, ClockOut } from '@/lib/icons.js'
+import { useRoute } from 'vue-router'
+import { Clock, CircleAlert, ChevronLeft, ChevronRight, ClockIn, ClockOut, Info } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd } from '@/lib/dates.js'
+import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd, relativeTime } from '@/lib/dates.js'
 import { fmtDuration } from '@/lib/format.js'
+import { isHalfStatus, halfOff } from '@/lib/attendance.js'
+import DayLeaveNote from '@/components/DayLeaveNote.vue'
 
+const route = useRoute()
 const { data, error, loading, run } = useAsync(() => api.getAttendance())
 // Quỹ 2 giờ mỗi tháng cho phần thiếu do vào sau 9:00 hoặc về trước khi đủ 8 tiếng (lib/attendance.js).
 const late = useAsync(() => api.getLateAllowance())
@@ -31,7 +35,13 @@ const STATUS = {
   wfh: { label: 'Làm từ xa', short: 'WFH', tone: 'info' },
   absent: { label: 'Vắng', short: 'Vắng', tone: 'rejected', attention: true },
   leave: { label: 'Nghỉ phép', short: 'Nghỉ', tone: 'neutral' },
+  // Nghỉ nửa ngày đã duyệt (quy định 11/12/2026). Đơn cũ chưa ghi buổi: "Nghỉ nửa ngày".
+  half_am: { label: 'Nghỉ sáng', short: 'Nghỉ sáng', tone: 'neutral' },
+  half_pm: { label: 'Nghỉ chiều', short: 'Nghỉ chiều', tone: 'neutral' },
+  half: { label: 'Nghỉ nửa ngày', short: 'Nửa ngày', tone: 'neutral' },
 }
+// Giờ của ngày nghỉ nửa ngày đã duyệt là giờ thực tế, không đánh giá đúng hay sai giờ nên không tô xanh/đỏ.
+const timeClass = (a, minutes) => (isHalfStatus(a.status) ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
 
 const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])))
 const summary = computed(() => {
@@ -42,7 +52,13 @@ const summary = computed(() => {
     wfh: list.filter((a) => a.status === 'wfh').length,
   }
 })
-const attention = computed(() => (data.value ?? []).filter((a) => STATUS[a.status]?.attention))
+// Ngày cần để ý: đi muộn, về sớm, thiếu giờ ra, vắng; cả ngày có đơn nghỉ đang chờ hoặc bảng công ghi nửa ngày mà không có đơn.
+const attention = computed(() => (data.value ?? []).filter((a) => STATUS[a.status]?.attention || a.pendingLeave || a.halfMark))
+function attentionNote(a) {
+  if (a.pendingLeave) return a.pendingLeave.kind === 'full' ? 'có đơn nghỉ đang chờ duyệt' : `có đơn ${halfOff(a.pendingLeave.session).toLowerCase()} đang chờ duyệt`
+  if (a.halfMark) return 'bảng công ghi nửa ngày, không có đơn nghỉ đã duyệt'
+  return ''
+}
 
 // Các tháng có dữ liệu, mới nhất trước. Lịch chỉ hiện T2–T6 vì công tính theo ngày làm việc.
 const months = computed(() => [...new Set((data.value ?? []).map((a) => a.date.slice(0, 7)))].sort().reverse())
@@ -50,8 +66,10 @@ const month = ref('')
 const selected = ref('')
 watch(data, (list) => {
   if (!list?.length) return
-  if (!month.value) month.value = months.value[0]
-  if (!selected.value) selected.value = byDate.value.has(todayStr()) ? todayStr() : list.map((a) => a.date).sort().at(-1)
+  // Mở từ thông báo "Phòng Nhân sự đã sửa giờ" (?ngay=): chọn sẵn ngày đó.
+  const asked = typeof route.query.ngay === 'string' && byDate.value.has(route.query.ngay) ? route.query.ngay : ''
+  if (!month.value) month.value = asked ? asked.slice(0, 7) : months.value[0]
+  if (!selected.value) selected.value = asked || (byDate.value.has(todayStr()) ? todayStr() : list.map((a) => a.date).sort().at(-1))
 }, { immediate: true })
 const monthIdx = computed(() => months.value.indexOf(month.value))
 // step -1: tháng trước, +1: tháng sau.
@@ -158,13 +176,19 @@ const sel = computed(() => byDate.value.get(selected.value))
             <StatusChip :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
           </div>
           <dl v-if="sel.status !== 'wfh' && sel.status !== 'leave'" class="detail__times num">
-            <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? ['time', sel.lateMinutes ? 'time--off' : 'time--ok'] : 'none'">{{ sel.in ?? '—' }}</dd></div>
+            <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
             <div>
-              <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="time" :class="sel.earlyMinutes ? 'time--off' : 'time--ok'">{{ sel.out }}</dd></template>
+              <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
               <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt><dd class="time--forecast">{{ sel.requiredOut }}</dd></template>
               <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
             </div>
           </dl>
+          <DayLeaveNote :day="sel" />
+          <p v-if="sel.adjusted" class="notice notice--info detail__adj">
+            <Info :size="18" aria-hidden="true" />
+            <span>Phòng Nhân sự ({{ sel.adjusted.by }}) đã sửa giờ ngày này {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
+              <span class="num">Log máy: vào {{ sel.machine?.in ?? '—' }}, ra {{ sel.machine?.out ?? '—' }}.</span></span>
+          </p>
           <p v-if="sel.lateMinutes || sel.earlyMinutes" class="meta num detail__note">
             <template v-if="sel.lateMinutes">Vào muộn {{ sel.lateMinutes }} phút</template><template v-if="sel.lateMinutes && sel.earlyMinutes"> · </template><template v-if="sel.earlyMinutes">về sớm {{ sel.earlyMinutes }} phút</template>
           </p>
@@ -178,8 +202,9 @@ const sel = computed(() => byDate.value.get(selected.value))
             <span class="item__title num">{{ fmtDateShort(a.date) }}</span>
             <StatusChip :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
             <span class="item__line num">
-              Vào <b :class="a.in && ['time', a.lateMinutes ? 'time--off' : 'time--ok']">{{ a.in ?? '—' }}</b> · Ra <b :class="a.out && ['time', a.earlyMinutes ? 'time--off' : 'time--ok']">{{ a.out ?? '—' }}</b><template v-if="a.lateMinutes"> · muộn {{ a.lateMinutes }} phút</template><template v-if="a.earlyMinutes"> · sớm {{ a.earlyMinutes }} phút</template>
+              Vào <b :class="a.in && timeClass(a, a.lateMinutes)">{{ a.in ?? '—' }}</b> · Ra <b :class="a.out && timeClass(a, a.earlyMinutes)">{{ a.out ?? '—' }}</b><template v-if="a.lateMinutes"> · muộn {{ a.lateMinutes }} phút</template><template v-if="a.earlyMinutes"> · sớm {{ a.earlyMinutes }} phút</template>
             </span>
+            <span v-if="attentionNote(a)" class="item__meta">{{ attentionNote(a) }}</span>
           </div>
         </div>
       </section>
@@ -210,6 +235,11 @@ const sel = computed(() => byDate.value.get(selected.value))
 .cal__grid {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
   background: var(--surface); border-radius: var(--r-lg); padding: 12px;
+}
+/* Khung hẹp (360px): "Nghỉ chiều" cần 56px ở cỡ 11px. Thu khoảng cách và lề lưới thay vì thu nhỏ chữ hay bẻ nhãn. */
+@container cal (inline-size < 22rem) {
+  .cal__grid { gap: 4px; padding: 8px; }
+  .cal__day { padding-inline: 1px; }
 }
 .cal__dow { text-align: center; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); line-height: var(--lh-meta); padding-block-end: 4px; }
 .cal__day {

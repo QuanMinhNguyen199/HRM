@@ -13,7 +13,19 @@ STAGES = "new\nhold\nrejected\nshortlisted\nreviewed\ninterview"
 OPINIONS = "\nfit\nunfit"
 SOURCES = "website\nemail\nreferral\nother"
 
+# Buổi nghỉ của đơn nửa ngày (quy định THG xác nhận ngày 11/12/2026): Sáng 08:00–12:00, Chiều 13:30–18:30.
+# Leave Application chuẩn chỉ có half_day và half_day_date, không có buổi. Đơn cũ để trống: app hiện
+# "Chưa xác định buổi", không tự đoán. Giá trị lưu là chữ tiếng Việt để Phòng Nhân sự đọc được trong Desk;
+# api.py đổi sang 'am', 'pm' cho app (HALF_SESSION).
+HALF_DAY_SESSIONS = "\nSáng\nChiều"
+
 CUSTOM_FIELDS = {
+    "Leave Application": [
+        {"fieldname": "thg_half_day_session", "fieldtype": "Select", "options": HALF_DAY_SESSIONS,
+         "label": "Buổi nghỉ (nửa ngày)", "insert_after": "half_day_date", "depends_on": "eval:doc.half_day",
+         "description": "Sáng 08:00–12:00, Chiều 13:30–18:30. Mỗi đơn nửa ngày tính 0,5 ngày phép.",
+         "in_list_view": 0, "in_standard_filter": 0, "translatable": 0},
+    ],
     "Job Applicant": [
         {"fieldname": "thg_section", "fieldtype": "Section Break", "label": "THG Mobile", "insert_after": "notes",
          "collapsible": 1},

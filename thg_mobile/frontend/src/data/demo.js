@@ -173,6 +173,44 @@ export function buildDemo() {
     attendance.push(row)
   }
 
+  // Nghỉ nửa ngày trên bảng công của tôi (quy định 11/12/2026: sáng 08:00–12:00, chiều 13:30–18:30).
+  // Mỗi trường hợp một ngày đã qua, tránh các ngày đã dùng ở trên (WFH, đơn sửa giờ, hôm qua đi muộn).
+  const halfLeave = (session, date, status, extra = {}) =>
+    mk('leave', me, status, leaveFields('Nghỉ phép năm', date, date, extra.reason ?? 'Việc cá nhân', { halfDay: true, halfDaySession: session, totalDays: 0.5, deductDays: 0.5 }),
+      { days: extra.ago ?? 14 }, { approver: me.reportsTo, note: extra.note })
+  const used = new Set([myRequests[2].fields.from, myRequests[3].fields.date, D(-1)])
+  const free = attendance.filter((a) => a.date < todayStr() && !used.has(a.date) && a.date !== attendance[1]?.date).map((a) => a.date)
+  // Thứ tự = ngày gần nhất trước, để năm trường hợp đầu nằm trong tháng hiện tại khi mở bảng công.
+  const HALF_DEMO = [
+    // [giờ vào, giờ ra, đơn]: nghỉ sáng đã duyệt, vào 13:26 không tính muộn.
+    ['13:26', '18:34', (d) => halfLeave('am', d, 'approved', { reason: 'Đưa con đi tiêm phòng' })],
+    // Nghỉ chiều đã duyệt, ra 12:03 không tính về sớm.
+    ['08:14', '12:03', (d) => halfLeave('pm', d, 'approved', { reason: 'Khám sức khỏe định kỳ' })],
+    // Đơn đang chờ duyệt: chưa miễn giờ, ra 12:05 vẫn tính về sớm.
+    ['08:20', '12:05', (d) => halfLeave('pm', d, 'open', { reason: 'Việc gia đình đột xuất', ago: 1 })],
+    // Đơn nửa ngày tạo trước khi app có trường buổi: hiện "Chưa xác định buổi".
+    ['08:18', '12:00', (d) => halfLeave(null, d, 'approved', { reason: 'Làm thủ tục giấy tờ', ago: 20 })],
+    // Attendance ghi "Half Day" nhưng không có đơn nghỉ đã duyệt: tính như ngày làm đủ, kèm ghi chú.
+    ['08:10', '12:30', null, 'Half Day'],
+    // Đơn nghỉ sáng bị từ chối: vào 13:35 tính đi muộn như ngày thường.
+    ['13:35', '18:40', (d) => halfLeave('am', d, 'rejected', { reason: 'Việc cá nhân', note: 'Sáng hôm đó có buổi nghiệm thu với khách hàng.' })],
+    // Đơn nghỉ chiều đã hủy: ngày làm đủ bình thường.
+    ['08:12', '17:50', (d) => halfLeave('pm', d, 'cancelled', { reason: 'Đi ngân hàng' })],
+  ]
+  HALF_DEMO.forEach(([tin, tout, req, mark], k) => {
+    const date = free[k]
+    if (!date) return
+    Object.assign(attendance.find((a) => a.date === date), { in: tin, out: tout, mark })
+    if (req) myRequests.push(req(date))
+  })
+  // Đơn nghỉ sáng sắp tới đang chờ duyệt, để danh sách đơn có ví dụ buổi nghỉ.
+  myRequests.push(halfLeave('am', W(4), 'open', { reason: 'Họp phụ huynh', ago: 0 }))
+
+  // Nghỉ nửa ngày của nhóm, xem ở Quản lý → Bộ phận → Chấm công (lùi vài ngày).
+  const teamHalf = [
+    { who: 'GEO-DEMO-11', date: W(-2), session: 'am', status: 'approved', in: '13:31', out: '18:36' },
+    { who: 'GEO-DEMO-12', date: W(-3), session: 'pm', status: 'open', in: '08:22', out: '12:04' },
+  ]
   const teamToday = [
     { ...ha, today: { status: 'present', in: '08:12' } },
     { ...huy, today: { status: 'present', in: '08:29' } },
@@ -180,6 +218,64 @@ export function buildDemo() {
     { ...long, today: { status: 'leave', note: 'Nghỉ phép năm' } },
     { ...bao, today: { status: 'absent' } },
   ]
+  // Danh sách chấm công toàn công ty cho Phòng Nhân sự (tên giả, minh họa). Nhóm của trưởng bộ phận nằm trong đây;
+  // giờ của người đang đăng nhập lấy từ `attendance` ở trên (adapter tự thay).
+  const others = [
+    { id: 'GEO-DEMO-21', name: 'Lê Hoàng Phúc', designation: 'Kỹ sư địa kỹ thuật', department: 'Địa kỹ thuật' },
+    { id: 'GEO-DEMO-22', name: 'Trương Mỹ Linh', designation: 'Kỹ sư địa kỹ thuật', department: 'Địa kỹ thuật' },
+    { id: 'GEO-DEMO-23', name: 'Đinh Công Minh', designation: 'Kỹ thuật viên hiện trường', department: 'Địa kỹ thuật' },
+    { id: 'GEO-DEMO-24', name: 'Phan Thảo Vy', designation: 'Chuyên viên kinh doanh', department: 'Kinh doanh' },
+    { id: 'GEO-DEMO-25', name: 'Hà Quốc Tuấn', designation: 'Chuyên viên kinh doanh', department: 'Kinh doanh' },
+    { id: 'GEO-DEMO-26', name: 'Mai Khánh Ngọc', designation: 'Kế toán viên', department: 'Tài chính – Kế toán' },
+  ]
+  const roster = [
+    { id: me.id, name: me.name, designation: me.designation, department: me.department },
+    ...team.map(({ id, name, designation, department }) => ({ id, name, designation, department })),
+    ...others,
+    { id: personas.hr.id, name: personas.hr.name, designation: personas.hr.designation, department: personas.hr.department },
+  ]
+  // Log máy chấm công từ đầu tháng tới hôm nay, theo một quy luật cố định cho từng người:
+  // phần lớn ngày vào 8:05–8:35 và ra sau khi đủ 9,5 tiếng; vài người hay muộn hoặc về sớm để danh sách có nội dung.
+  const HABIT = { 'GEO-DEMO-15': 'late', 'GEO-DEMO-23': 'late', 'GEO-DEMO-24': 'early', 'GEO-DEMO-25': 'forget' }
+  const monthStart = `${todayStr().slice(0, 7)}-01`
+  const companyLogs = {}
+  for (const p of roster) {
+    const rows = []
+    const seed = Number(p.id.slice(-2))
+    for (let d = monthStart; d <= todayStr(); d = addDays(d, 1)) {
+      if (isWeekend(d)) continue
+      const k = Number(d.slice(8)) + seed
+      const isToday = d === todayStr()
+      const start = 8 * 60 + 5 + ((k * 7) % 30)
+      let row = { date: d, in: hhmm(start), out: isToday ? null : hhmm(start + 572 + ((k * 3) % 20)) }
+      const habit = HABIT[p.id]
+      if (habit === 'late' && k % 3 === 0) row = { date: d, in: hhmm(9 * 60 + 8 + ((k * 5) % 30)), out: isToday ? null : '18:35' }
+      if (habit === 'early' && k % 3 === 1) row = { date: d, in: '08:20', out: isToday ? null : hhmm(17 * 60 + 5 + (k % 20)) }
+      if (habit === 'forget' && k % 4 === 2 && !isToday) row = { date: d, in: '08:15', out: null }
+      if (k % 13 === 5 && !isToday) row = { date: d, status: 'leave', in: null, out: null }
+      rows.push(row)
+    }
+    companyLogs[p.id] = rows
+  }
+  // Hôm nay của nhóm khớp với mục Bộ phận → Hôm nay.
+  for (const m of teamToday) {
+    const today = companyLogs[m.id]?.find((r) => r.date === todayStr())
+    if (!today) continue
+    Object.assign(today, { in: m.today.in ?? null, out: null, status: m.today.status === 'wfh' || m.today.status === 'leave' ? m.today.status : undefined })
+  }
+  // Hôm nay: một người ở bộ phận khác vào muộn, một người chưa chấm công.
+  const t23 = companyLogs['GEO-DEMO-23'].find((r) => r.date === todayStr())
+  if (t23) Object.assign(t23, { in: '09:17', out: null, status: undefined })
+  const t26 = companyLogs['GEO-DEMO-26'].find((r) => r.date === todayStr())
+  if (t26) Object.assign(t26, { in: null, out: null, status: undefined })
+  for (const h of teamHalf) {
+    const row = companyLogs[h.who]?.find((r) => r.date === h.date)
+    if (row) Object.assign(row, { in: h.in, out: h.out, status: undefined })
+    const m = team.find((x) => x.id === h.who)
+    approvals.push(mk('leave', m, h.status, leaveFields(m.probation ? 'Nghỉ không lương' : 'Nghỉ phép năm', h.date, h.date, h.session === 'am' ? 'Đi khám răng' : 'Việc gia đình',
+      { halfDay: true, halfDaySession: h.session, totalDays: 0.5, deductDays: 0.5 }), { days: 5 }))
+  }
+
   // allocated = số ngày phép năm đã tích lũy tới nay (theo tháng làm việc chính thức, tối đa 12).
   const teamLeave = [
     { ...ha, official: false, allocated: 0, used: 0, pending: 0 },
@@ -372,6 +468,7 @@ export function buildDemo() {
 
   return {
     me, personas, team, leaveTypes, annualInfo, payslips, shiftTypes, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
+    roster, companyLogs, adjustments: [], reminder: { enabled: false },
     uploads: [], issues: [], requisitions, applicants, departments, designations, locations,
   }
 }

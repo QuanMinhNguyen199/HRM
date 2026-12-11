@@ -1,0 +1,78 @@
+{
+ "doctype": "DocType",
+ "name": "THG Push Subscription",
+ "module": "THG Mobile",
+ "custom": 0,
+ "engine": "InnoDB",
+ "description": "Đăng ký nhận thông báo đẩy (Web Push) của từng thiết bị đã bật Nhắc chấm công trên app.",
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "track_changes": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "user",
+  "endpoint_hash",
+  "endpoint",
+  "p256dh",
+  "auth",
+  "user_agent"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "Người dùng",
+   "options": "User",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "endpoint_hash",
+   "fieldtype": "Data",
+   "label": "Mã endpoint",
+   "reqd": 1,
+   "unique": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "endpoint",
+   "fieldtype": "Long Text",
+   "label": "Endpoint",
+   "reqd": 1
+  },
+  {
+   "fieldname": "p256dh",
+   "fieldtype": "Data",
+   "label": "Khóa p256dh",
+   "reqd": 1
+  },
+  {
+   "fieldname": "auth",
+   "fieldtype": "Data",
+   "label": "Khóa auth",
+   "reqd": 1
+  },
+  {
+   "fieldname": "user_agent",
+   "fieldtype": "Data",
+   "label": "Thiết bị",
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  }
+ ]
+}

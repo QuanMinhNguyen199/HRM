@@ -28,3 +28,49 @@ export function workDay(inTime, outTime) {
   const early = Math.max(0, requiredEnd - toMin(outTime))
   return { requiredOut: toHhmm(requiredEnd), late, early, short: late + early }
 }
+
+// ---------- Nghỉ nửa ngày (quy định THG xác nhận ngày 11/12/2026) ----------
+// Buổi sáng 08:00–12:00, nghỉ trưa 12:00–13:30, buổi chiều 13:30–18:30. Mỗi đơn nửa ngày tính 0,5 ngày phép
+// dù hai khung dài khác nhau. Server lưu buổi ở trường thg_half_day_session của Leave Application ('Sáng', 'Chiều'),
+// app dùng 'am', 'pm'. Đơn cũ chưa có buổi: session null, hiện "Chưa xác định buổi", không tự đoán.
+export const HALF_SESSIONS = {
+  am: { label: 'Buổi sáng', off: 'Nghỉ sáng', from: '08:00', to: '12:00' },
+  pm: { label: 'Buổi chiều', off: 'Nghỉ chiều', from: '13:30', to: '18:30' },
+}
+// Dấu nối chữ (U+2060) sau gạch nối để khung giờ không bị tách thành "08:00–" và "12:00" khi xuống dòng.
+export const halfFrame = (session) => (HALF_SESSIONS[session] ? `${HALF_SESSIONS[session].from}–\u2060${HALF_SESSIONS[session].to}` : '')
+// "Nghỉ buổi sáng · 08:00–12:00" hoặc "Nghỉ nửa ngày · Chưa xác định buổi".
+export function halfText(session) {
+  const s = HALF_SESSIONS[session]
+  return s ? `Nghỉ ${s.label.toLowerCase()} · ${halfFrame(session)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'
+}
+// "Nghỉ sáng", "Nghỉ chiều", "Nghỉ nửa ngày": nhãn ngắn trên bảng công.
+export const halfOff = (session) => HALF_SESSIONS[session]?.off ?? 'Nghỉ nửa ngày'
+
+// Phân loại một ngày trên bảng công. Server làm đúng như vậy trong api.py (_day_item).
+// a: { date, in, out, status?: 'leave' | 'wfh' (Attendance đã đánh dấu hoặc đơn công tác/WFH đã duyệt), mark?: 'Half Day' }
+// leave: đơn nghỉ phủ ngày này, { approved: { kind: 'full' | 'half', session }, pending: { kind, session } }.
+// - Chỉ đơn ĐÃ DUYỆT mới miễn giờ. Nghỉ nửa ngày đã duyệt: hiện giờ thực tế, không tính muộn, sớm, không trừ quỹ.
+//   Cách tính giờ của buổi còn lại chưa được THG chốt, nên app không tự đặt quy tắc cho buổi đó.
+// - Đơn đang chờ duyệt không miễn gì: ngày vẫn tính như ngày làm đủ, chỉ kèm pendingLeave để hiện ghi chú.
+// - Attendance "Half Day" không có đơn nửa ngày đã duyệt: không coi là nghỉ có phép, tính như ngày làm đủ, kèm halfMark.
+export function classifyDay(a, leave = {}, today = '') {
+  const ap = leave.approved ?? null
+  const out = {
+    ...a, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null,
+    half: null, pendingLeave: ap ? null : leave.pending ?? null, halfMark: false,
+  }
+  if (a.status === 'wfh') return { ...out, status: 'wfh' }
+  if (a.status === 'leave' || ap?.kind === 'full') return { ...out, status: 'leave' }
+  if (ap?.kind === 'half') {
+    const session = ap.session ?? null
+    return { ...out, status: session ? `half_${session}` : 'half', half: { session } }
+  }
+  out.halfMark = a.mark === 'Half Day'
+  if (!a.in) return { ...out, status: 'absent' }
+  const w = workDay(a.in, a.out)
+  // Hôm nay chưa chấm ra: đang trong ngày làm, chưa tính đủ công hay thiếu giờ.
+  const status = w.late ? 'late' : w.early ? 'early' : a.out ? 'present' : a.date === today ? 'working' : 'incomplete'
+  return { ...out, status, lateMinutes: w.late, earlyMinutes: w.early, shortMinutes: w.short, requiredOut: w.requiredOut }
+}
+export const isHalfStatus = (s) => s === 'half' || s === 'half_am' || s === 'half_pm'

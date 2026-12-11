@@ -10,6 +10,7 @@ import FilterChips from '@/components/FilterChips.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
 import AlertText from '@/components/AlertText.vue'
 import ApplicantList from '@/components/ApplicantList.vue'
+import AttendanceBoard from '@/components/AttendanceBoard.vue'
 import { isTodo } from '@/lib/applicants.js'
 import { api } from '@/api/index.js'
 import { hasRole } from '@/stores/session.js'
@@ -27,6 +28,8 @@ const isManager = hasRole('manager')
 const isHr = hasRole('hr')
 const tabs = [
   ...(isManager ? [{ value: 'approvals', label: 'Duyệt đơn' }, { value: 'team', label: 'Bộ phận' }, { value: 'appraisal', label: 'Đánh giá' }] : []),
+  // Phòng Nhân sự: chấm công toàn công ty, sửa giờ của bất kỳ ai (giữ log máy, bắt buộc lý do).
+  ...(isHr ? [{ value: 'attendance', label: 'Chấm công' }] : []),
   { value: 'hiring', label: 'Tuyển dụng' },
 ]
 const tab = computed({
@@ -76,8 +79,8 @@ const apOptions = computed(() => [
   { value: 'pending', label: 'Chờ bạn duyệt', alert: pendingCount.value ? 'có đơn chờ bạn duyệt' : undefined },
   { value: 'processed', label: 'Đã xử lý gần đây' },
 ])
-const teamView = useQueryState('nhom', ['today', 'leave'], 'today')
-const teamOptions = [{ value: 'today', label: 'Hôm nay' }, { value: 'leave', label: 'Quỹ phép năm' }]
+const teamView = useQueryState('nhom', ['today', 'attendance', 'leave'], 'today')
+const teamOptions = [{ value: 'today', label: 'Hôm nay' }, { value: 'attendance', label: 'Chấm công' }, { value: 'leave', label: 'Quỹ phép năm' }]
 const appraisalView = useQueryState('nhom', () => appraisalGroups.value.map((g) => g.key), () => appraisalGroups.value[0]?.key ?? 'todo')
 const appraisalOptions = computed(() => appraisalGroups.value.map((g) => ({ value: g.key, label: g.title, alert: g.key === 'todo' ? 'có phiếu cần bạn nhận xét' : undefined })))
 const appraisalGroup = computed(() => appraisalGroups.value.find((g) => g.key === appraisalView.value))
@@ -218,6 +221,11 @@ const todayCounts = computed(() => {
     </template>
 
     <!-- Tuyển dụng: đề nghị tuyển dụng (Job Requisition) -->
+    <!-- Chấm công toàn công ty (Phòng Nhân sự) -->
+    <template v-else-if="tab === 'attendance'">
+      <AttendanceBoard scope="company" can-edit />
+    </template>
+
     <template v-else-if="tab === 'hiring'">
       <Segmented v-model="hiringView" :options="hiringOptions" legend="Phần tuyển dụng" class="switch" />
 
@@ -306,6 +314,10 @@ const todayCounts = computed(() => {
               <span v-if="m.today.in || m.today.note" class="item__meta"><template v-if="m.today.in">Vào <span class="num">{{ m.today.in }}</span></template><template v-if="m.today.in && m.today.note"> · </template>{{ m.today.note }}</span>
             </div>
           </div>
+        </section>
+
+        <section v-else-if="teamView === 'attendance'" aria-label="Chấm công của bộ phận">
+          <AttendanceBoard scope="team" />
         </section>
 
         <section v-else aria-labelledby="l-title">

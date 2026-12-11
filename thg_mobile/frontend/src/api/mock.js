@@ -4,13 +4,13 @@ import { buildDemo } from '@/data/demo.js'
 import w49 from '@/data/newsletter-w49.js'
 import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
-import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal } from '@/lib/dates.js'
+import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes } from '@/lib/dates.js'
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
-import { LATE_ALLOWANCE_MIN, workDay } from '@/lib/attendance.js'
+import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
 import { advanceBlockers } from '@/lib/leavePolicy.js'
 
-const KEY = 'thg-demo-v10' // v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v12' // v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -107,7 +107,7 @@ export async function getHome() {
     .filter((r) => r.kind === 'leave' && r.status !== 'rejected' && r.status !== 'cancelled' && (r.fields.from ?? r.fields.date) >= todayStr())
     .sort((a, b) => (a.fields.from ?? a.fields.date).localeCompare(b.fields.from ?? b.fields.date))[0]
   const todayRow = state.attendance.find((a) => a.date === todayStr())
-  const today = todayRow ? dayOut(todayRow) : null
+  const today = todayRow ? dayOut(withAdjustment(state.me.id, todayRow)) : null
   const { days, ...late } = lateAllowance()
   return clone({
     late,
@@ -162,6 +162,10 @@ export async function createRequest(kind, fields) {
     const days = leaveDays(fields)
     const advance = fields.advanceDays ?? 0
     if (t?.role === 'sick' && !fields.certificate?.url) throw new Error('Thiếu giấy chứng nhận của bệnh viện.')
+    if (fields.halfDay && !['am', 'pm'].includes(fields.halfDaySession)) throw new Error('Chọn nghỉ buổi sáng hay buổi chiều.')
+    // Như Frappe HR: không nhận đơn trùng ngày với đơn nghỉ đang chờ hoặc đã duyệt (kể cả hai nửa ngày cùng một ngày).
+    const clash = state.myRequests.find((x) => x.kind === 'leave' && ['open', 'approved'].includes(x.status) && x.fields.from <= fields.to && fields.from <= x.fields.to)
+    if (clash) throw new Error(`Bạn đã có đơn nghỉ trùng ngày ${clash.fields.from.split('-').reverse().join('/')} (${clash.status === 'open' ? 'đang chờ duyệt' : 'đã duyệt'}).`)
     if (advance > 0) {
       // Kiểm tra lại điều kiện tạm ứng phép như server.
       const blockers = t?.role === 'annual' ? advanceBlockers(annualSummary(fields.batch), days, advance) : ['chỉ phép năm mới được tạm ứng']
@@ -252,18 +256,24 @@ export async function getPayslip(id) {
   return clone(p)
 }
 // Giờ công theo quy tắc THG (lib/attendance.js). Nghỉ phép, làm từ xa không tính vào quỹ.
-// Ngày đã qua mà thiếu giờ ra: chưa tính về sớm, hiện "Thiếu giờ ra" để nhân viên gửi đơn sửa giờ.
-function dayOut(a) {
-  if (a.status === 'wfh' || a.status === 'leave') return { ...a, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }
-  if (!a.in) return { ...a, status: 'absent', lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }
-  const w = workDay(a.in, a.out)
-  // Hôm nay chưa chấm ra: đang trong ngày làm, chưa tính đủ công hay thiếu giờ.
-  const status = w.late ? 'late' : w.early ? 'early' : a.out ? 'present' : a.date === todayStr() ? 'working' : 'incomplete'
-  return { ...a, status, lateMinutes: w.late, earlyMinutes: w.early, shortMinutes: w.short, requiredOut: w.requiredOut }
+// Đơn nghỉ phủ một ngày của một người: đơn đã duyệt (miễn giờ) và đơn đang chờ (chỉ để ghi chú).
+// Bản minh họa dùng chung "đơn của tôi" cho mọi tài khoản thử, nên người đang đăng nhập đọc từ myRequests.
+function leaveOn(id, date) {
+  const list = id === state.me.id ? state.myRequests : state.approvals.filter((r) => r.employeeId === id)
+  const pick = (status) => {
+    const r = list.find((x) => x.kind === 'leave' && x.status === status && x.fields.from <= date && date <= (x.fields.to ?? x.fields.from))
+    if (!r) return null
+    return r.fields.halfDay ? { kind: 'half', session: r.fields.halfDaySession ?? null, id: r.id } : { kind: 'full', id: r.id }
+  }
+  return { approved: pick('approved'), pending: pick('open') }
+}
+// Trạng thái một ngày theo quy tắc giờ công và đơn nghỉ (lib/attendance.js, classifyDay).
+function dayOut(a, id = state.me.id) {
+  return classifyDay(a, leaveOn(id, a.date), todayStr())
 }
 function lateAllowance() {
   const month = todayStr().slice(0, 7)
-  const days = state.attendance.filter((a) => a.date.startsWith(month)).map(dayOut)
+  const days = state.attendance.filter((a) => a.date.startsWith(month)).map((a) => dayOut(withAdjustment(state.me.id, a)))
     .filter((d) => d.shortMinutes > 0).map((d) => ({ date: d.date, minutes: d.shortMinutes, late: d.lateMinutes, early: d.earlyMinutes }))
   const total = days.reduce((n, d) => n + d.minutes, 0)
   return { month, allowance: LATE_ALLOWANCE_MIN, total, used: Math.min(total, LATE_ALLOWANCE_MIN), over: Math.max(0, total - LATE_ALLOWANCE_MIN), days }
@@ -274,7 +284,126 @@ export async function getLateAllowance() {
 }
 export async function getAttendance() {
   await delay()
-  return clone(state.attendance.map(dayOut))
+  return clone(state.attendance.map((a) => dayOut(withAdjustment(state.me.id, a))))
+}
+
+// ---------- Chấm công của bộ phận và toàn công ty ----------
+// Phòng Nhân sự sửa giờ bằng một bản ghi điều chỉnh riêng: log máy giữ nguyên, bản ghi mới nhất của ngày được ưu tiên khi tính.
+const latestAdjustment = (emp, date) => [...(state.adjustments ?? [])].reverse().find((x) => x.employee === emp && x.date === date)
+function withAdjustment(emp, a) {
+  const adj = latestAdjustment(emp, a.date)
+  const machine = { in: a.in ?? null, out: a.out ?? null }
+  if (!adj) return { ...a, machine, adjusted: null }
+  return { ...a, in: adj.in, out: adj.out, machine, adjusted: { reason: adj.reason, by: adj.by, at: adj.at } }
+}
+// Giờ của người đang đăng nhập lấy từ `attendance`; người khác lấy từ log minh họa của công ty.
+const logsOf = (id) => (id === state.me.id ? state.attendance : state.companyLogs?.[id] ?? [])
+const personOf = (id) => state.roster?.find((p) => p.id === id)
+function boardPeople(scope, department) {
+  if (scope === 'company') {
+    requireRole('hr', 'Chỉ Phòng Nhân sự xem được chấm công toàn công ty.')
+    return state.roster.filter((p) => !department || p.department === department)
+  }
+  requireRole('manager', 'Chỉ trưởng bộ phận xem được chấm công của bộ phận.')
+  const ids = new Set(state.team.map((m) => m.id))
+  return state.roster.filter((p) => ids.has(p.id))
+}
+function monthDays(id, month, until = todayStr()) {
+  return logsOf(id).filter((a) => a.date.startsWith(month) && a.date <= until).map((a) => dayOut(withAdjustment(id, a), id))
+}
+// Một dòng của danh sách ngày: trạng thái theo quy tắc giờ công, kèm tổng phần thiếu của tháng để xem trước khi sửa.
+const hhmmToMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+const halfStarted = (session) => (session === 'am' ? nowMinutes() >= 13 * 60 + 30 : session === 'pm' ? nowMinutes() >= 9 * 60 : false)
+function boardRow(p, date) {
+  const raw = logsOf(p.id).find((a) => a.date === date) ?? { date, in: null, out: null }
+  const d = dayOut(withAdjustment(p.id, raw), p.id)
+  const isToday = date === todayStr()
+  let group
+  if (d.status === 'leave' || d.status === 'wfh') group = 'off'
+  // Nghỉ nửa ngày đã duyệt: không tính muộn, sớm. Chỉ đưa vào "Chưa chấm công" khi cả ngày không có giờ vào
+  // và buổi phải làm đã bắt đầu (nghỉ sáng: 13:30, nghỉ chiều: 9:00). Chưa rõ buổi thì chỉ xét ngày đã qua.
+  else if (isHalfStatus(d.status)) group = d.in ? 'ok' : !isToday || halfStarted(d.half?.session) ? 'absent' : 'ok'
+  else if (!d.in) group = isToday && nowMinutes() < 9 * 60 ? 'waiting' : 'absent'
+  else if (d.lateMinutes) group = 'late'
+  else if (d.earlyMinutes) group = 'short'
+  // Hôm nay chưa chấm ra: chỉ đưa vào danh sách khi đã qua giờ đủ công.
+  else if (!d.out) group = !isToday || (d.requiredOut && nowMinutes() >= hhmmToMin(d.requiredOut)) ? 'short' : 'ok'
+  else group = 'ok'
+  const monthShort = monthDays(p.id, date.slice(0, 7)).reduce((n, x) => n + x.shortMinutes, 0)
+  return { employee: p, ...d, group, monthShort }
+}
+export async function getAttendanceDay({ date = todayStr(), scope = 'team', department = '' } = {}) {
+  await delay()
+  if (date > todayStr()) throw new Error('Chưa có dữ liệu của ngày này.')
+  const people = boardPeople(scope, department)
+  return clone({
+    date, isToday: date === todayStr(), allowance: LATE_ALLOWANCE_MIN,
+    departments: scope === 'company' ? [...new Set(state.roster.map((p) => p.department))] : [],
+    rows: people.map((p) => boardRow(p, date)),
+  })
+}
+export async function getAttendanceMonth({ month = todayStr().slice(0, 7), scope = 'team', department = '' } = {}) {
+  await delay()
+  const people = boardPeople(scope, department)
+  const rows = people.map((p) => {
+    const days = monthDays(p.id, month)
+    const total = days.reduce((n, x) => n + x.shortMinutes, 0)
+    return {
+      employee: p, total, used: Math.min(total, LATE_ALLOWANCE_MIN), over: Math.max(0, total - LATE_ALLOWANCE_MIN),
+      lateDays: days.filter((x) => x.lateMinutes).length,
+      earlyDays: days.filter((x) => x.earlyMinutes).length,
+      incompleteDays: days.filter((x) => x.status === 'incomplete').length,
+    }
+  })
+  return clone({ month, allowance: LATE_ALLOWANCE_MIN, rows })
+}
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+export async function adjustAttendance({ employee, date, in: tin, out: tout, reason }) {
+  requireRole('hr', 'Chỉ Phòng Nhân sự được sửa giờ chấm công của người khác.')
+  await delay(400, 700)
+  const p = personOf(employee)
+  if (!p) throw new Error('Không tìm thấy nhân viên này.')
+  if (!date || date > todayStr()) throw new Error('Chỉ sửa được giờ của hôm nay hoặc ngày đã qua.')
+  if (!HHMM.test(tin ?? '')) throw new Error('Nhập giờ vào.')
+  if (tout && !HHMM.test(tout)) throw new Error('Giờ ra không hợp lệ.')
+  if (tout && tout <= tin) throw new Error('Giờ ra phải sau giờ vào.')
+  if (!reason?.trim()) throw new Error('Nhập lý do sửa để người này và người kiểm tra sau biết vì sao.')
+  state.adjustments = state.adjustments ?? []
+  state.adjustments.push({ id: `ADJ-${Date.now().toString(36)}`, employee, date, in: tin, out: tout || null, reason: reason.trim(), by: state.me.name, at: nowIso() })
+  const [y, m, d] = date.split('-')
+  state.notifications.unshift({
+    id: `n-adj-${Date.now().toString(36)}`, kind: 'attendance', recipient: p.name, read: false, at: nowIso(),
+    title: 'Phòng Nhân sự đã sửa giờ chấm công của bạn',
+    body: `Ngày ${d}/${m}/${y}: vào ${tin}${tout ? `, ra ${tout}` : ''}. Lý do: ${reason.trim()}`,
+    to: { name: 'attendance', query: { ngay: date } },
+  })
+  save()
+  return clone(boardRow(p, date))
+}
+
+// ---------- Nhắc chấm công ----------
+// Bản minh họa: công tắc chung của công ty coi như đang bật để thử được. Trên Frappe mặc định tắt (site_config).
+export async function getReminderSettings() {
+  await delay(120, 240)
+  return { enabled: !!state.reminder?.enabled, companyEnabled: true, vapidPublicKey: null }
+}
+export async function setReminder({ enabled }) {
+  await delay(200, 400)
+  state.reminder = { enabled: !!enabled }
+  save()
+  return { enabled: !!enabled }
+}
+const REMINDERS = {
+  in: { title: 'Bạn chưa chấm công vào', body: 'Chấm công trước 9:00 để không bị tính đi muộn.' },
+  out: { title: 'Đừng quên chấm ra', body: 'Bạn đã đủ giờ làm hôm nay. Chấm ra trước khi về.' },
+}
+// Giả lập lần nhắc của server: thêm vào trung tâm thông báo và trả nội dung để app hiện thông báo hệ thống.
+export async function simulateReminder(kind = 'in') {
+  await delay(150, 300)
+  const r = REMINDERS[kind] ?? REMINDERS.in
+  state.notifications.unshift({ id: `n-rem-${Date.now().toString(36)}`, kind: 'reminder', recipient: state.me.name, read: false, at: nowIso(), ...r, to: { name: 'attendance' } })
+  save()
+  return clone(r)
 }
 
 // ---------- Đánh giá ----------

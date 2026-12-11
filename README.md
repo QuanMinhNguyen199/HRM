@@ -8,7 +8,7 @@ Bản xem thử chỉ dùng dữ liệu giả, không kết nối hệ thống n
 
 ## Có gì trong app
 
-- Nhân viên xem số dư phép, gửi đơn và theo dõi đơn, xem chấm công, tự đánh giá, đọc bản tin và tin tuyển dụng.
+- Nhân viên xem số dư phép, gửi đơn và theo dõi đơn, xem chấm công, tự đánh giá và đọc bản tin. Nhân viên không xem tin tuyển dụng.
 - Trưởng bộ phận duyệt đơn của nhóm, xem chấm công và phép của bộ phận, nhận xét đánh giá, gửi đề nghị tuyển dụng.
 - Phòng Nhân sự đăng bản tin, duyệt đề nghị tuyển dụng, đăng và quản lý tin tuyển dụng.
 

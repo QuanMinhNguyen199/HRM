@@ -20,3 +20,11 @@ doc_events = {
     "THG Checkin Correction": {"on_update": "thg_mobile.notify.on_request_update"},
     "THG Overtime Request": {"on_update": "thg_mobile.notify.on_request_update"},
 }
+
+# Nhắc quên chấm công: 5 phút một lần, 08:00–20:59, T2–T6. Hàm tự dừng khi công tắc chung
+# thg_attendance_reminder trong site_config chưa bật (mặc định tắt, chờ IT xác nhận tốc độ đồng bộ log).
+scheduler_events = {
+    "cron": {
+        "*/5 8-20 * * 1-5": ["thg_mobile.reminders.run"],
+    },
+}

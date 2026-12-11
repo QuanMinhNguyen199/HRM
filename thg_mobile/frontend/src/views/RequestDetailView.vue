@@ -15,6 +15,7 @@ import { fmtDate, fmtRange, fmtDateTime, relativeTime, workingDaysBetween } from
 import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
 import { NOTICE_LABEL } from '@/lib/leavePolicy.js'
+import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 
 const route = useRoute()
 const asApprover = route.name === 'approval-detail'
@@ -34,7 +35,9 @@ const details = computed(() => {
     case 'leave': {
       const base = f.mode === 'hours'
         ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
-        : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to) + (f.halfDay ? ' (nửa ngày)' : '')], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+        : f.halfDay
+          ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.from)], ['Buổi nghỉ', f.halfDaySession ? `${HALF_SESSIONS[f.halfDaySession].label}, ${halfFrame(f.halfDaySession)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+          : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
       // Thông tin theo chính sách nghỉ phép của THG (lib/leavePolicy.js).
       const policy = []
       if (f.notice) policy.push(['Hình thức', f.late ? 'Nghỉ đột xuất, báo muộn quá 24 giờ' : NOTICE_LABEL[f.notice]])

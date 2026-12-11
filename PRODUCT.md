@@ -88,7 +88,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 | Chấm công | Giờ vào – ra 30 ngày, đi muộn sau 9:00, về sớm khi chưa đủ 9,5 tiếng, quỹ 2 giờ mỗi tháng | Chốt ngày 11/12/2026, xem mục "Chưa quyết định" số 13 |
 | Chấm công | Đăng ký công tác/WFH, thay đổi phân ca, sửa giờ vào–ra, đăng ký OT | Có ảnh màn tab và màn OT |
 | Duyệt đơn | Quản lý yêu cầu: tab Yêu cầu / Thẩm định / Phê duyệt, bộ lọc, danh sách | Có ảnh màn hình tham chiếu |
-| Quản lý bộ phận | Thông tin CBNV cấp dưới, chấm công bộ phận, quỹ phép bộ phận | Chỉ có tên mục trong menu |
+| Quản lý bộ phận | Thông tin CBNV cấp dưới, chấm công bộ phận, quỹ phép bộ phận | Chấm công bộ phận đã dựng ngày 11/12/2026, xem mục "Chưa quyết định" số 14 |
 | Đánh giá nhân viên | Nhân viên tự đánh giá và xem kết quả. Người được giao nhận xét chấm sao và viết nhận xét. Quản lý theo dõi kỳ đánh giá | Có tài liệu cấu hình Frappe HR của THG. Đây có thể là phần tương ứng "Quản lý Đánh giá hợp đồng" của app tham chiếu (diễn giải, cần xác nhận) |
 | Khác (theo menu tham chiếu) | Tạo đề xuất, Hỗ trợ chuẩn bị nhận việc | Chỉ có tên mục trong menu, chưa rõ nghiệp vụ |
 | Tin tuyển dụng | Trưởng bộ phận gửi đề nghị → Phòng Nhân sự duyệt → Phòng Nhân sự tạo tin bằng form. Phòng Nhân sự sửa hoặc gỡ tin bất kỳ lúc nào. **Nhân viên không xem tin tuyển dụng** (đổi ngày 11/12/2026); chỉ Phòng Nhân sự và trưởng bộ phận thấy | Đã chốt ngày 10/12/2026, sửa ngày 11/12/2026 |
@@ -154,7 +154,27 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
    - Nhân viên có được xem điểm và nhận xét của người khác về mình không. Frappe Desk hiện hiển thị tên người nhận xét. Đây là câu hỏi chính sách nhân sự, không phải câu hỏi giao diện.
    - Mục "Quản lý Đánh giá hợp đồng" của app tham chiếu có phải chính là phần này không.
 8. Thông báo đẩy (đơn chờ duyệt, bản tin mới). Trên iOS, PWA chỉ nhận được thông báo đẩy khi đã cài vào màn hình chính. Cần tra lại trước khi hứa.
-9. ~~Nghỉ theo giờ.~~ **Đã chốt ngày 11/12/2026:** bỏ nghỉ theo giờ. Đơn nghỉ chỉ có Cả ngày hoặc Nửa ngày, khớp Leave Application chuẩn (`half_day`). Đi muộn được xử lý bằng quỹ đi muộn ở mục 13. Chưa hỏi nửa ngày buổi sáng hay buổi chiều: Leave Application chuẩn không có trường này.
+9. ~~Nghỉ theo giờ.~~ **Đã chốt ngày 11/12/2026:** bỏ nghỉ theo giờ. Đơn nghỉ chỉ có Cả ngày hoặc Nửa ngày, khớp Leave Application chuẩn (`half_day`). Đi muộn được xử lý bằng quỹ đi muộn ở mục 13.
+    - **Quy định đã chốt (11/12/2026):**
+      - Nghỉ buổi sáng 08:00–12:00. Nghỉ buổi chiều 13:30–18:30. Nghỉ trưa 12:00–13:30.
+      - Mỗi đơn nửa ngày tính 0,5 ngày phép, dù buổi sáng dài 4 giờ và buổi chiều dài 5 giờ.
+      - Chỉ thời gian nghỉ đã được duyệt mới được miễn khi kiểm tra chấm công.
+    - **Đã triển khai (11/12/2026):**
+      - **Form nghỉ:** chọn Nửa ngày thì mỗi kỳ bắt buộc chọn Buổi sáng hoặc Buổi chiều, khung giờ ghi ngay trong lựa chọn.
+        - Buổi nghỉ hiện ở phần "Trước khi gửi", danh sách đơn, chi tiết đơn và lịch nghỉ sắp tới ở Trang chủ, theo mẫu "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày".
+        - Không nhận hai kỳ nửa ngày cùng một ngày; nghỉ cả hai buổi thì chọn Cả ngày. Frappe HR cũng chặn đơn trùng ngày.
+      - **Lưu dữ liệu:** trường tùy chỉnh `thg_half_day_session` (Select: Sáng, Chiều) trên Leave Application, thêm bằng patch `add_leave_half_day_session`. Vẫn ghi `half_day` và `half_day_date` như chuẩn; mô tả đơn không chứa buổi.
+        - Đơn cũ hoặc tạo trong Desk chưa có buổi hiện "Nghỉ nửa ngày · Chưa xác định buổi". App không đoán buổi.
+        - Server từ chối đơn nửa ngày thiếu buổi. Nếu chưa chạy migrate, server báo lỗi thay vì lưu đơn mà không có buổi.
+      - **Bảng công** (lịch cá nhân, chi tiết ngày, Trang chủ, chấm công bộ phận, mục Hôm nay của trưởng bộ phận):
+        - Đơn đã duyệt hiện "Nghỉ sáng" hoặc "Nghỉ chiều", kèm giờ vào – ra thực tế. Ngày đó không tính đi muộn, về sớm và không trừ quỹ.
+        - Đơn đang chờ duyệt không được miễn: ngày đó tính như ngày làm đủ, kèm ghi chú "có đơn nghỉ … đang chờ duyệt". Đơn bị từ chối hoặc đã hủy không ảnh hưởng.
+        - Attendance `Half Day` không có đơn nửa ngày đã duyệt: không coi là nghỉ có phép, giờ tính như ngày làm đủ, kèm ghi chú.
+        - Danh sách chấm công: người nghỉ nửa ngày đã duyệt mà cả ngày không có giờ vào được đưa vào nhóm "Chưa chấm công" khi buổi phải làm đã bắt đầu (nghỉ sáng: từ 13:30, nghỉ chiều: từ 9:00). Nhóm này chỉ để Phòng Nhân sự xem, không tính phạt.
+        - Không nhắc chấm công vào ngày nghỉ nửa ngày đã duyệt (mục 14).
+    - **Còn cần xác nhận:**
+      - Cách tính giờ của buổi còn phải làm: buổi đó được vào linh hoạt hay phải theo khung cố định, và thiếu giờ có trừ quỹ 2 giờ không.
+      - Cho tới khi có câu trả lời, app chỉ hiện giờ thực tế, không tính muộn, sớm và không trừ quỹ cho ngày nghỉ nửa ngày đã duyệt. App không chia đôi quy tắc 8 tiếng và không cộng giờ nghỉ trưa để suy ra giờ làm nửa ngày.
 10. Người duyệt đơn Công tác/WFH. Attendance Request của Frappe HR không có trường người duyệt và không có trạng thái chờ duyệt: đơn lưu nháp, nộp là có hiệu lực. Bản dựng đầu coi quản lý trực tiếp (Reports To) là người duyệt; duyệt là nộp đơn, từ chối là xóa nháp kèm ghi chú. Nếu THG đã có Workflow cho doctype này thì cần đổi theo Workflow.
 11. ~~Loại nghỉ nào là "phép năm".~~ Đã có câu trả lời một phần (11/12/2026): là loại nghỉ chọn ở `Leave Advance Settings` → Leave Type (ví dụ `Annual Leave`). Server đọc trường đó, không có thì lấy Leave Type có Earned Leave. Còn chờ người quản trị Frappe xác nhận:
     - Tên trường trong `Leave Advance Settings` (app đang giả định `leave_type`, `fallback_lwp_leave_type`, `max_advance_days_per_request`).
@@ -171,13 +191,37 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
     - Giờ vào tính từ 8:00. Vào sau 9:00 là đi muộn. Mỗi ngày phải có mặt đủ 9,5 tiếng tính từ giờ vào: 8 tiếng làm và 1,5 tiếng nghỉ trưa. Nghỉ trưa không cần chấm, app tự trừ. Vào 8:00 thì về từ 17:30, vào 9:00 thì về từ 18:30. Vào trước 8:00 vẫn tính từ 8:00. Vào sau 9:00 thì giờ về tối thiểu vẫn là 18:30.
     - Phần thiếu trong ngày = phút vào sau 9:00 + phút về trước giờ đủ công. Làm quá giờ không được tính thêm và không cộng vào quỹ.
     - Mỗi tháng mỗi người có quỹ 2 giờ, chỉ trừ phần thiếu ở trên. Dùng hết thì các lần sau bị phạt. App hiện quỹ còn lại ở Cá nhân → Chấm công và ở trang chủ, mỗi ngày ghi "vào muộn n phút" hoặc "về sớm n phút". Hôm nay chưa chấm ra thì hiện "Chưa chấm ra" và giờ đủ công. App chỉ báo, không tính tiền phạt.
-    - Trên server: giờ vào là lần chấm đầu tiên, giờ ra là lần chấm cuối cùng trong ngày (Employee Checkin). Không dùng giờ ca trong Shift Assignment. Ngày nghỉ phép, nửa ngày, làm từ xa không tính.
+    - Trên server: giờ vào là lần chấm đầu tiên, giờ ra là lần chấm cuối cùng trong ngày (Employee Checkin). Không dùng giờ ca trong Shift Assignment. Ngày nghỉ phép, làm từ xa, công tác đã duyệt không tính muộn/sớm. Nghỉ nửa ngày xử lý theo mục 9: chỉ đơn đã duyệt được miễn, đơn chờ duyệt và Attendance `Half Day` không có đơn vẫn tính như ngày làm đủ.
     - Còn chờ THG xác nhận:
       - Ngày đã qua mà thiếu giờ ra: app hiện "Thiếu giờ ra" và **không trừ quỹ**, chờ nhân viên gửi đơn sửa giờ. Hay phải trừ ngay.
       - Mức phạt và ai ghi nhận phạt (bảng lương hay Phòng Nhân sự). App không hiện số tiền.
       - Tháng tính theo lịch (ngày 1 tới cuối tháng) hay theo kỳ lương. App đang tính theo tháng lịch.
       - Shift Type trong Frappe HR của THG có cần chỉnh cho khớp quy tắc này không, để Attendance tự động đánh dấu đi muộn giống app.
 
+
+14. Nhắc quên chấm công, Phòng Nhân sự sửa giờ, danh sách đi muộn. **Đã chốt ngày 11/12/2026:**
+    - **Nhắc:**
+      - Lúc 8:45 chưa có giờ vào thì nhắc "Bạn chưa chấm công vào". Nhắc này chỉ gửi tới 12:00.
+      - Tới giờ đủ công mà chưa có giờ ra thì nhắc "Đừng quên chấm ra", trong 2 tiếng sau đó.
+      - Không nhắc vào ngày nghỉ theo lịch công ty, hay ngày có đơn nghỉ, công tác hoặc WFH đã duyệt. Nghỉ nửa ngày cũng không nhắc.
+      - Mỗi loại nhắc một lần một ngày.
+      - Nhắc luôn hiện trong mục Thông báo. Có thêm thông báo đẩy kèm rung nếu người dùng đã bật trong Cá nhân và máy cho phép.
+      - Công tắc chung `thg_attendance_reminder` trong site_config **mặc định tắt**.
+    - **Sửa giờ:**
+      - Chỉ Phòng Nhân sự được sửa. Lý do là bắt buộc. Không sửa được ngày tương lai.
+      - Mỗi lần sửa tạo một bản ghi "THG Attendance Adjustment" và không sửa được về sau. Log máy (Employee Checkin) giữ nguyên.
+      - App tính công theo bản sửa mới nhất của ngày. Người được sửa nhận thông báo kèm lý do.
+    - **Danh sách:** Phòng Nhân sự xem toàn công ty. Trưởng bộ phận xem người báo cáo trực tiếp cho mình (Reports To).
+    - **Còn chờ xác nhận:**
+      - **IT:** máy chấm công đẩy log về Frappe nhanh tới đâu. Nếu chậm hơn vài phút, người đã chấm vẫn bị nhắc, nên chỉ bật công tắc chung khi IT xác nhận.
+      - **IT:** cấu hình thông báo đẩy.
+        - Tạo cặp khóa VAPID và ghi `thg_vapid_public_key`, `thg_vapid_private_key`, `thg_vapid_subject` vào site_config.
+        - Cài `pywebpush` vào bench. Thiếu phần này thì nhắc chỉ hiện trong app.
+        - Kiểm tra Notification Settings: Notification Log loại Alert có gửi kèm email không. Nếu có, mỗi lần nhắc sẽ thành một email.
+      - **Phòng Nhân sự:** có được sửa giờ của tháng đã chốt lương không. App đang cho sửa mọi ngày đã qua.
+      - **Phòng Nhân sự:** người trong Phòng Nhân sự có được tự sửa giờ của chính mình không. App đang cho phép.
+      - **Phòng Nhân sự:** Attendance do Frappe HR tự đánh dấu có cần đọc theo bản sửa không. Hiện bản sửa chỉ áp dụng trên app.
+    - **Lỗi đã có từ trước, chưa sửa:** đơn sửa giờ đã duyệt (THG Checkin Correction) chỉ *thêm* Employee Checkin. Giờ vào được tính là lần chấm sớm nhất, nên đơn sửa giờ vào thành muộn hơn log máy không có tác dụng. Hướng sửa đề xuất: khi duyệt đơn thì tạo một THG Attendance Adjustment, không thêm checkin.
 
 ### Phương án mặc định cho bản dựng đầu (đề xuất, chờ THG xác nhận)
 

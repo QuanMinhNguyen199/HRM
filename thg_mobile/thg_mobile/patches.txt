@@ -5,3 +5,4 @@ thg_mobile.patches.add_job_applicant_fields
 thg_mobile.patches.add_job_applicant_opinion
 thg_mobile.patches.add_applicant_email
 thg_mobile.patches.add_applicant_position
+thg_mobile.patches.add_leave_half_day_session

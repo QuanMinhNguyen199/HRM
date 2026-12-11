@@ -10,6 +10,7 @@ export {
   PhMedal as Award,
   PhProhibit as Ban,
   PhBell as Bell,
+  PhBellRinging as BellRinging, // nhắc chấm công
   PhBriefcase as BriefcaseBusiness,
   PhBuildings as Building,
   PhCalendarBlank as CalendarDate,

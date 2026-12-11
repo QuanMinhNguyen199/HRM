@@ -1,6 +1,7 @@
 import { CalendarDays, Laptop, Repeat, Clock, Timer } from '@/lib/icons.js'
 import { fmtRange, fmtDate } from './dates.js'
 import { fmtNumber, fmtDuration } from './format.js'
+import { halfText } from './attendance.js'
 
 // Loại đơn trong app và doctype Frappe HR tương ứng.
 // THG Checkin Correction và THG Overtime Request là doctype đề xuất trong thg_mobile (chưa có trong Frappe HR chuẩn).
@@ -32,6 +33,7 @@ export function requestSummary(r) {
       // Đánh dấu ngắn các trường hợp người duyệt cần để ý (chính sách THG): đột xuất, báo muộn, tạm ứng.
       const tag = f.late ? ' · đột xuất, báo muộn' : f.notice === 'sudden' ? ' · đột xuất' : f.advanceDays ? ` · tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
       if (f.mode === 'hours') return `${f.leaveType} · ${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}${tag}`
+      if (f.halfDay) return `${f.leaveType} · ${leaveWhen(f)}${tag}`
       return `${f.leaveType} · ${fmtRange(f.from, f.to)} · ${days} ngày${tag}`
     }
     case 'wfh':
@@ -56,7 +58,7 @@ export function requestParts(r) {
       const tag = f.late ? 'đột xuất, báo muộn' : f.notice === 'sudden' ? 'đột xuất' : f.advanceDays ? `tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
       const when = f.mode === 'hours'
         ? `${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}`
-        : `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)} ngày${f.halfDay ? ' (nửa ngày)' : ''}`
+        : f.halfDay ? leaveWhen(f) : `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)} ngày`
       return { when, detail: [f.leaveType, tag].filter(Boolean).join(' · ') }
     }
     case 'wfh':
@@ -70,4 +72,19 @@ export function requestParts(r) {
     default:
       return { when: '', detail: '' }
   }
+}
+
+// Thời gian của đơn nghỉ. Nửa ngày: "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày";
+// đơn cũ chưa có buổi: "Nghỉ nửa ngày · Chưa xác định buổi · 15/12/2026 · 0,5 ngày".
+export function leaveWhen(f) {
+  if (!f.halfDay) return `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)}\u00A0ngày`
+  // Đơn nhiều ngày có một nửa ngày (chỉ tạo được trong Desk): ghi khoảng ngày rồi nói ngày nghỉ nửa.
+  if (f.to && f.to !== f.from) {
+    const which = f.halfDaySession ? halfText(f.halfDaySession).split(' · ')[0].toLowerCase() : 'nửa ngày, chưa xác định buổi'
+    return `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)}\u00A0ngày · ${fmtDate(f.halfDayDate ?? f.from)} ${which}`
+  }
+  const [what, frame] = halfText(f.halfDaySession).split(' · ')
+  return f.halfDaySession
+    ? `${what} · ${fmtDate(f.from)} · ${frame} · ${fmtNumber(f.totalDays)}\u00A0ngày`
+    : `${what} · ${frame} · ${fmtDate(f.from)} · ${fmtNumber(f.totalDays)}\u00A0ngày`
 }
