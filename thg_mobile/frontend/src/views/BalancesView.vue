@@ -23,10 +23,15 @@ const { data, error, loading, run } = useAsync(() => api.getLeaveBalances())
             <p v-else class="bal__remain">Không trừ quỹ phép</p>
           </div>
           <dl v-if="t.allocated != null" class="bal__grid num">
-            <div><dt>Được cấp</dt><dd>{{ fmtNumber(t.allocated) }}</dd></div>
+            <div><dt>{{ t.role === 'annual' ? 'Đã tích lũy' : 'Được cấp' }}</dt><dd>{{ fmtNumber(t.allocated) }}</dd></div>
             <div><dt>Đã nghỉ</dt><dd>{{ fmtNumber(t.used) }}</dd></div>
             <div><dt>Chờ duyệt</dt><dd>{{ fmtNumber(t.pending) }}</dd></div>
           </dl>
+          <!-- Phép năm theo chính sách THG: tích lũy theo tháng làm việc chính thức, tối đa theo quỹ năm. -->
+          <p v-if="t.role === 'annual'" class="meta">
+            Cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa <span class="num">{{ t.quota }}</span> ngày/năm.
+            <template v-if="t.debt > 0"> Đang tạm ứng <span class="num">{{ fmtNumber(t.debt) }}</span> ngày.</template>
+          </p>
           <!-- "Không trừ quỹ phép" đã nói ở đầu thẻ, không lặp ghi chú cùng nghĩa ở dòng này. -->
           <p v-else class="meta">Đã nghỉ năm nay: <span class="num">{{ fmtNumber(t.used) }}</span> ngày</p>
         </li>

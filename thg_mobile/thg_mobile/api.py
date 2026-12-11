@@ -8,6 +8,8 @@ Trước khi dùng cần kiểm tra trên bản dev:
 """
 
 import json
+import re
+from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -19,6 +21,7 @@ from frappe.utils import (
     get_datetime,
     get_system_timezone,
     getdate,
+    now_datetime,
     nowdate,
 )
 
@@ -116,22 +119,104 @@ def _leave_details(employee):
     return get_leave_details(employee, nowdate())
 
 
+# ---- Chính sách nghỉ phép của THG (frontend/src/lib/leavePolicy.js giải thích từng điều) ----
+# Phép năm: cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa 12 ngày/năm (Earned Leave trên Frappe HR).
+# Tạm ứng phép và phạt báo đột xuất muộn theo cấu hình Leave Advance Settings của Phòng Nhân sự.
+LEAVE_ADVANCE = "Leave Advance Settings"
+ANNUAL_QUOTA = 12          # "tối đa 12 ngày phép/năm" trong điều kiện làm việc bình thường
+SUDDEN_DEADLINE_HOUR = 8   # nghỉ đột xuất báo chậm nhất 08:00 ngày hôm sau
+LATE_PENALTY = 1.5         # báo muộn: trừ x1,5 thời gian nghỉ
+
+# GIẢ ĐỊNH, cần người quản trị Frappe xác nhận: tên trường trong Leave Advance Settings.
+# Đọc không được thì app bỏ qua giới hạn đó (server Leave Advance vẫn kiểm tra khi duyệt).
+LA_FIELDS = {"leave_type": "leave_type", "lwp": "fallback_lwp_leave_type", "max_advance": "max_advance_days_per_request"}
+
+
+def _setting(key):
+    try:
+        return frappe.db.get_single_value(LEAVE_ADVANCE, LA_FIELDS[key])
+    except Exception:
+        return None
+
+
+def _leave_roles():
+    """Tên loại nghỉ → vai trò trong chính sách: annual, sick, maternity, comp, lwp, other.
+
+    sick = Nghỉ có giấy chứng nhận bệnh viện (bắt buộc đính kèm giấy), maternity = Nghỉ thai sản.
+    Hai loại này được gửi sau khi nghỉ, không tính là nghỉ đột xuất. Nhận diện theo tên loại nghỉ
+    (giả định, cần quản trị Frappe xác nhận tên Leave Type thật của THG).
+    """
+    cached = getattr(frappe.local, "thg_leave_roles", None)  # một lần mỗi request, vì _fields gọi cho từng dòng
+    if cached is not None:
+        return cached
+    annual = _setting("leave_type") or frappe.db.get_value("Leave Type", {"is_earned_leave": 1}, "name")
+    lwp = _setting("lwp") or frappe.db.get_value("Leave Type", {"is_lwp": 1}, "name")
+    roles = {}
+    for lt in frappe.get_all("Leave Type", fields=["name", "is_lwp", "is_compensatory"]):
+        if lt.name == annual:
+            roles[lt.name] = "annual"
+        elif lt.name == lwp or lt.is_lwp:
+            roles[lt.name] = "lwp"
+        elif lt.is_compensatory:
+            roles[lt.name] = "comp"
+        elif any(k in lt.name.lower() for k in ("giấy chứng nhận", "bệnh viện", "sick")):
+            roles[lt.name] = "sick"
+        elif any(k in lt.name.lower() for k in ("thai sản", "maternity")):
+            roles[lt.name] = "maternity"
+        else:
+            roles[lt.name] = "other"
+    frappe.local.thg_leave_roles = roles
+    return roles
+
+
+def _is_official(employee):
+    # Hồ sơ Employee cần có Ngày lên chính thức (Final Confirmation Date), như Leave Advance yêu cầu.
+    d = frappe.db.get_value("Employee", employee, "final_confirmation_date")
+    return bool(d) and getdate(d) <= getdate(nowdate())
+
+
+def _batch_days(batch):
+    """Số ngày phép năm của các kỳ nghỉ đã gửi trong cùng một lần (không tính là nợ cũ của nhau)."""
+    return flt(frappe.cache().get_value(f"thg_leave_batch:{batch}")) if batch else 0
+
+
+def _annual_info(employee, balances, batch=None):
+    roles = _leave_roles()
+    a = next((b for b in balances if roles.get(b["name"]) == "annual"), None)
+    if not a:
+        return {"official": _is_official(employee), "quota": ANNUAL_QUOTA, "accrued": 0, "used": 0, "pending": 0, "debt": 0,
+                "maxAdvancePerRequest": None}
+    quota = flt(frappe.db.get_value("Leave Type", a["name"], "max_leaves_allowed")) or ANNUAL_QUOTA
+    debt = max(0, a["used"] + a["pending"] - _batch_days(batch) - a["allocated"])
+    max_adv = _setting("max_advance")
+    return {"official": _is_official(employee), "quota": quota, "accrued": a["allocated"], "used": a["used"],
+            "pending": a["pending"], "debt": debt, "maxAdvancePerRequest": flt(max_adv) if max_adv else None}
+
+
 @frappe.whitelist()
 def get_leave_balances():
-    details = _leave_details(_employee())
+    me = _employee()
+    details = _leave_details(me)
+    roles = _leave_roles()
     out = []
     for name, a in (details.get("leave_allocation") or {}).items():
         out.append({
             "name": name,
+            "role": roles.get(name, "other"),
             "allocated": flt(a.get("total_leaves")),
             "used": flt(a.get("leaves_taken")),
             "pending": flt(a.get("leaves_pending_approval")),
-            "remaining": flt(a.get("remaining_leaves")),
+            "remaining": max(0, flt(a.get("remaining_leaves"))),
             "unit": "ngày",
             "counts": True,
         })
     for lwp in details.get("lwps") or []:
-        out.append({"name": lwp, "allocated": None, "used": 0, "pending": 0, "remaining": None, "unit": "ngày", "counts": False})
+        out.append({"name": lwp, "role": roles.get(lwp, "lwp"), "allocated": None, "used": 0, "pending": 0, "remaining": None,
+                    "unit": "ngày", "counts": False})
+    info = _annual_info(me, out)
+    for b in out:
+        if b["role"] == "annual":
+            b.update({"quota": info["quota"], "debt": info["debt"]})
     return out
 
 
@@ -143,10 +228,109 @@ def get_form_options():
     balances = get_leave_balances()
     approver = get_leave_approver(me)
     return {
-        "leaveTypes": [{"name": b["name"], "remaining": b["remaining"]} for b in balances],
+        "leaveTypes": [{"name": b["name"], "role": b["role"], "remaining": b["remaining"]} for b in balances],
+        "annual": _annual_info(me, balances),
         "shiftTypes": frappe.get_all("Shift Type", pluck="name", order_by="name"),
         "approver": _user_name(approver),
     }
+
+
+# Nhãn ghi vào đầu mô tả đơn, theo cách gọi của quy trình Leave Advance, để Phòng Nhân sự đọc được trên Frappe.
+TAG_SUDDEN = "[Nghỉ Đột Xuất]"
+TAG_LATE = "[QUÁ HẠN 24H - TRỪ HỆ SỐ X1.5]"
+TAG_RE = re.compile(r"\[(Nghỉ Đột Xuất|QUÁ HẠN 24H - TRỪ HỆ SỐ X1\.5|Tạm Ứng Phép: ([\d.]+) ngày|Chuyển từ ([^\]]+)|Bàn giao: ([^\]]*))\]\s*")
+
+
+AFTER_ROLES = ("sick", "maternity")  # được gửi đơn sau khi nghỉ
+
+
+def _own_upload(url):
+    """File vừa tải lên bởi chính người gửi đơn. Không cho gắn file riêng tư của người khác."""
+    if not url:
+        return None
+    name = frappe.db.get_value("File", {"file_url": url, "owner": frappe.session.user}, "name", order_by="creation desc")
+    return frappe.get_doc("File", name) if name else None
+
+
+def _attach_certificate(doc, url):
+    """Gắn giấy chứng nhận vào Leave Application. Kỳ đầu dùng chính file đã tải lên, kỳ sau tạo bản ghi File trỏ cùng file."""
+    src = _own_upload(url)
+    if not src:
+        return
+    if not src.attached_to_doctype:
+        src.db_set({"attached_to_doctype": doc.doctype, "attached_to_name": doc.name, "attached_to_field": None})
+        return
+    frappe.get_doc({
+        "doctype": "File", "file_url": src.file_url, "file_name": src.file_name, "is_private": 1,
+        "attached_to_doctype": doc.doctype, "attached_to_name": doc.name,
+    }).insert(ignore_permissions=True)
+
+
+def _certificate_of(doc):
+    f = frappe.get_all("File", filters={"attached_to_doctype": doc.doctype, "attached_to_name": doc.name},
+                       fields=["file_name", "file_url"], order_by="creation asc", limit=1)
+    return {"name": f[0].file_name, "url": f[0].file_url} if f else None
+
+
+def _leave_policy(me, f):
+    """Kiểm tra lại chính sách ở server và trả (leave_type, các nhãn)."""
+    roles = _leave_roles()
+    leave_type = f["leaveType"]
+    role = roles.get(leave_type, "other")
+    start = getdate(f.get("from") or f.get("date"))
+    tags = []
+    if role == "sick" and not _own_upload((f.get("certificate") or {}).get("url")):
+        frappe.throw(_("Thiếu giấy chứng nhận của bệnh viện. Đính kèm ảnh hoặc PDF rồi gửi lại."))
+    sudden = start <= getdate(nowdate()) and role not in AFTER_ROLES
+    if sudden:
+        tags.append(TAG_SUDDEN)
+        deadline = datetime.combine(add_days(start, 1), time(SUDDEN_DEADLINE_HOUR))
+        if role == "annual" and now_datetime() > deadline:
+            tags.append(TAG_LATE)
+    advance = flt(f.get("advanceDays"))
+    if advance > 0:
+        if role != "annual":
+            frappe.throw(_("Chỉ phép năm mới được tạm ứng."))
+        info = _annual_info(me, get_leave_balances(), f.get("batch"))
+        days = flt(f.get("deductDays") or f.get("totalDays"))
+        if not info["official"]:
+            frappe.throw(_("Không tạm ứng được phép: phép năm chỉ áp dụng khi đã ký hợp đồng lao động chính thức."))
+        if info["debt"] > 0:
+            frappe.throw(_("Không tạm ứng được phép: bạn còn nợ {0} ngày phép tạm ứng trước đó.").format(info["debt"]))
+        # "pending" đã gồm các kỳ trước trong cùng lần gửi.
+        if info["used"] + info["pending"] + days > info["quota"]:
+            frappe.throw(_("Không tạm ứng được phép: vượt quỹ {0} ngày phép của năm.").format(info["quota"]))
+        if info["maxAdvancePerRequest"] and advance > info["maxAdvancePerRequest"]:
+            frappe.throw(_("Không tạm ứng được phép: mỗi lần chỉ được ứng tối đa {0} ngày.").format(info["maxAdvancePerRequest"]))
+        tags.append(f"[Tạm Ứng Phép: {advance:g} ngày]")
+    if f.get("convertedFrom"):
+        tags.append(f"[Chuyển từ {f['convertedFrom'].replace(']', '')}]")
+    if f.get("handover"):
+        tags.append(f"[Bàn giao: {f['handover'].replace(']', '').strip()[:140]}]")
+    return leave_type, tags
+
+
+def _parse_leave_tags(description):
+    """Tách nhãn chính sách khỏi mô tả đơn. Trả (lý do, các trường cho app)."""
+    out = {}
+    text = description or ""
+    while True:
+        m = TAG_RE.match(text)
+        if not m:
+            break
+        tag = m.group(1)
+        if tag == "Nghỉ Đột Xuất":
+            out["notice"] = "sudden"
+        elif tag.startswith("QUÁ HẠN"):
+            out["late"] = True
+        elif m.group(2):
+            out["advanceDays"] = flt(m.group(2))
+        elif m.group(3):
+            out["convertedFrom"] = m.group(3)
+        elif m.group(4) is not None:
+            out["handover"] = m.group(4)
+        text = text[m.end():]
+    return text, out
 
 
 # ---------------------------------------------------------------- đơn từ
@@ -161,15 +345,29 @@ def _status(doctype, doc):
 
 def _fields(kind, doc):
     if kind == "leave":
-        return {
+        reason, policy = _parse_leave_tags(doc.description)
+        total = flt(doc.total_leave_days)
+        out = {
             "leaveType": doc.leave_type,
             "mode": "full",
             "from": _d(doc.from_date),
             "to": _d(doc.to_date),
             "halfDay": bool(doc.half_day),
-            "totalDays": flt(doc.total_leave_days),
-            "reason": doc.description or "",
+            "totalDays": total,
+            "reason": reason,
+            "notice": policy.pop("notice", "planned"),
+            **policy,
         }
+        if out.get("late"):
+            out["deductDays"] = round(total * LATE_PENALTY, 2)
+        role = _leave_roles().get(doc.leave_type)
+        if role in AFTER_ROLES and getdate(doc.from_date) <= getdate(doc.creation):
+            out["notice"] = "after"
+        if role == "sick":
+            cert = _certificate_of(doc)
+            if cert:
+                out["certificate"] = cert
+        return out
     if kind == "wfh":
         return {"reasonType": doc.reason, "from": _d(doc.from_date), "to": _d(doc.to_date), "reason": doc.explanation or ""}
     if kind == "shift":
@@ -250,6 +448,13 @@ def create_request(kind, fields):
     f = frappe.parse_json(fields)
     me = _employee()
     if kind == "leave":
+        leave_type, tags = _leave_policy(me, f)
+        prefix = " ".join(tags) + (" " if tags else "")
+        if flt(f.get("advanceDays")) > 0 and f.get("batch"):
+            # Ghi lại để kỳ nghỉ tiếp theo trong cùng lần gửi không bị tính là nợ cũ.
+            key = f"thg_leave_batch:{f['batch']}"
+            frappe.cache().set_value(key, _batch_days(f["batch"]) + flt(f.get("deductDays") or f.get("totalDays")), expires_in_sec=600)
+        f["leaveType"] = leave_type
         if f.get("mode") == "hours":
             # Leave Application chuẩn không có nghỉ theo giờ. Tạm ghi nửa ngày + giờ trong mô tả.
             # Cần THG chốt cách tính (PRODUCT.md, Chưa quyết định).
@@ -257,7 +462,7 @@ def create_request(kind, fields):
             doc = frappe.get_doc({
                 "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
                 "from_date": date, "to_date": date, "half_day": 1, "half_day_date": date,
-                "description": f'[{f["fromTime"]}–{f["toTime"]}] {f.get("reason", "")}',
+                "description": f'{prefix}[{f["fromTime"]}–{f["toTime"]}] {f.get("reason", "")}',
                 "leave_approver": get_leave_approver(me), "status": "Open",
             })
         else:
@@ -265,7 +470,7 @@ def create_request(kind, fields):
             doc = frappe.get_doc({
                 "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
                 "from_date": f["from"], "to_date": f["to"], "half_day": cint(half),
-                "half_day_date": f["from"] if half else None, "description": f.get("reason", ""),
+                "half_day_date": f["from"] if half else None, "description": prefix + f.get("reason", ""),
                 "leave_approver": get_leave_approver(me), "status": "Open",
             })
     elif kind == "wfh":
@@ -287,6 +492,8 @@ def create_request(kind, fields):
         else:
             doc = frappe.get_doc({"doctype": "THG Overtime Request", **base, "from_time": f["fromTime"], "to_time": f["toTime"]})
     doc.insert()
+    if kind == "leave" and f.get("certificate"):
+        _attach_certificate(doc, f["certificate"].get("url"))
     return _serialize(kind, doc, me)
 
 
@@ -438,12 +645,79 @@ def get_attendance():
     return out
 
 
+# ---------------------------------------------------------------- phiếu lương
+# App chỉ hiện phiếu lương (Salary Slip) đã chốt và đã được gửi qua email cho nhân viên.
+# "Đã gửi email" đọc từ Email Queue (trạng thái Sent) hoặc Communication tham chiếu tới phiếu.
+# Giả định cần quản trị Frappe xác nhận: THG gửi phiếu qua email từ Frappe HR, và Email Queue/
+# Communication không bị xóa trước khi nhân viên cần xem lại (xem PRODUCT.md, Chưa quyết định).
+PAYSLIP_LIMIT = 24
+
+
+def _emailed_slips(names):
+    sent = {}
+    if not names:
+        return sent
+    rows = frappe.get_all("Email Queue", filters={
+        "reference_doctype": "Salary Slip", "reference_name": ["in", names], "status": "Sent",
+    }, fields=["reference_name", "modified as at"])
+    rows += frappe.get_all("Communication", filters={
+        "reference_doctype": "Salary Slip", "reference_name": ["in", names],
+        "communication_medium": "Email", "sent_or_received": "Sent",
+    }, fields=["reference_name", "creation as at"])
+    for r in rows:
+        at = get_datetime(r.at)
+        if r.reference_name not in sent or at > sent[r.reference_name]:
+            sent[r.reference_name] = at
+    return sent
+
+
+@frappe.whitelist()
+def list_payslips():
+    me = _employee()
+    slips = frappe.get_all("Salary Slip", filters={"employee": me, "docstatus": 1},
+                           fields=["name", "start_date", "end_date"], order_by="start_date desc", limit=PAYSLIP_LIMIT)
+    sent = _emailed_slips([x.name for x in slips])
+    return [{"id": x.name, "from": _d(x.start_date), "to": _d(x.end_date), "emailedAt": _iso(sent[x.name])}
+            for x in slips if x.name in sent]
+
+
+def _slip_lines(rows):
+    # Bỏ thành phần thống kê (không tính vào tổng) và dòng bằng 0.
+    return [{"label": r.salary_component, "amount": flt(r.amount)} for r in rows
+            if not r.get("statistical_component") and flt(r.amount)]
+
+
+@frappe.whitelist()
+def get_payslip(name):
+    me = _employee()
+    slip = frappe.db.get_value("Salary Slip", name, ["employee", "docstatus"], as_dict=True)
+    sent = _emailed_slips([name]) if slip and slip.employee == me and slip.docstatus == 1 else {}
+    if name not in sent:
+        # Cùng một thông báo cho mọi trường hợp, không để lộ phiếu nào tồn tại.
+        frappe.throw(_("Không tìm thấy phiếu lương này."), frappe.DoesNotExistError)
+    doc = frappe.get_doc("Salary Slip", name)
+    return {
+        "id": doc.name,
+        "from": _d(doc.start_date),
+        "to": _d(doc.end_date),
+        "currency": doc.currency or "VND",
+        "workingDays": flt(doc.total_working_days),
+        "paymentDays": flt(doc.payment_days),
+        "gross": flt(doc.gross_pay),
+        "deduction": flt(doc.total_deduction),
+        "net": flt(doc.rounded_total) or flt(doc.net_pay),
+        "earnings": _slip_lines(doc.earnings),
+        "deductions": _slip_lines(doc.deductions),
+        "emailedAt": _iso(sent[name]),
+    }
+
+
 # ---------------------------------------------------------------- trang chủ
 @frappe.whitelist()
 def get_home():
     balances = get_leave_balances()
     counted = [b for b in balances if b["allocated"] is not None]
-    annual = max(counted, key=lambda b: b["allocated"]) if counted else None
+    annual = next((b for b in counted if b.get("role") == "annual"), None)
     others = [b for b in counted if b is not annual]
     mine = list_my_requests()
     today = nowdate()
@@ -457,7 +731,7 @@ def get_home():
     unread = frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})
     issues = list_issues()
     return {
-        "annual": annual and {k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")},
+        "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA)},
         "compOff": others[0] if others else None,
         "today": next((a for a in att if a["date"] == today), None),
         "myOpen": [r for r in mine if r["status"] == "open"],

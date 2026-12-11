@@ -29,7 +29,7 @@ const finalScore = computed(() => {
 </script>
 
 <template>
-  <AppBar title="Đánh giá" :back="{ name: 'profile' }" />
+  <AppBar :heading="false" title="Đánh giá" :back="{ name: 'profile' }" />
   <main id="main" class="page">
     <States v-if="loading && !data" kind="loading" :rows="3" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />

@@ -4,6 +4,14 @@ const nf1 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFr
 export const fmtNumber = (n) => (n == null ? '—' : nf.format(n))
 export const fmtScore = (n) => (n == null ? '—' : nf1.format(n))
 
+// Tiền theo đơn vị của phiếu lương (VND mặc định), không lẻ.
+const money = new Map()
+export function fmtMoney(n, currency = 'VND') {
+  if (n == null) return '—'
+  if (!money.has(currency)) money.set(currency, new Intl.NumberFormat('vi-VN', { style: 'currency', currency, maximumFractionDigits: currency === 'VND' ? 0 : 2 }))
+  return money.get(currency).format(n)
+}
+
 export function fmtDuration(minutes) {
   if (!minutes) return '0 giờ'
   const h = Math.floor(minutes / 60)

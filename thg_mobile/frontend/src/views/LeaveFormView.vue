@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Trash2, LoaderCircle, CircleAlert, Info, RotateCcw } from '@/lib/icons.js'
+import { Plus, Trash2, LoaderCircle, CircleAlert, Info, RotateCcw, FileUp, FileText } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import { finishTo } from '@/lib/nav.js'
 import States from '@/components/States.vue'
@@ -11,14 +11,16 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
-import { todayStr, addDays, workingDaysBetween, compareDates, minutesBetween, isWeekend } from '@/lib/dates.js'
+import { todayStr, addDays, workingDaysBetween, compareDates, minutesBetween, isWeekend, fmtDate, nextWorkingDay } from '@/lib/dates.js'
+import { planLeave, suddenDeadline, needsCertificate, POLICY } from '@/lib/leavePolicy.js'
 import { fmtNumber, fmtDuration } from '@/lib/format.js'
 
 const router = useRouter()
 const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFormOptions())
 
 const blankPeriod = () => ({ from: '', to: '', halfDay: false, date: '', fromTime: '08:30', toTime: '12:00' })
-const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '' })
+// choice: cách xử lý khi thiếu phép năm ('advance' tạm ứng | 'unpaid' nghỉ không lương). handover: người nhận việc gấp.
+const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '', handover: '', choice: '' })
 const isDirty = () => !!(form.leaveType || form.reason || form.periods.some((p) => p.from || p.date))
 const guard = useFormGuard('draft-leave', form, { isDirty })
 
@@ -27,14 +29,47 @@ const busy = ref(false)
 const serverError = ref('')
 const errors = reactive({})
 
-const selectedType = computed(() => opts.value?.leaveTypes.find((t) => t.name === form.leaveType))
+// Phép năm chỉ dành cho người đã ký hợp đồng chính thức (chính sách THG).
+const leaveTypes = computed(() => (opts.value?.leaveTypes ?? []).filter((t) => t.role !== 'annual' || opts.value.annual?.official !== false))
+const selectedType = computed(() => leaveTypes.value.find((t) => t.name === form.leaveType))
+const unpaidType = computed(() => leaveTypes.value.find((t) => t.role === 'lwp')?.name ?? '')
 const typeHint = computed(() => {
   const t = selectedType.value
   if (!t) return 'Chọn loại nghỉ để xem số ngày còn lại.'
+  if (t.role === 'annual') return `Còn ${fmtNumber(t.remaining)} ngày đã tích lũy, đã trừ các đơn đang chờ duyệt. Mỗi tháng làm việc chính thức được cộng 1 ngày, tối đa ${opts.value.annual?.quota ?? POLICY.annualQuota} ngày/năm.`
   if (t.remaining != null) return `Còn ${fmtNumber(t.remaining)} ngày, đã trừ các đơn đang chờ duyệt.`
+  if (t.role === 'sick') return 'Không trừ vào quỹ phép năm. Gửi được sau khi nghỉ, kèm ảnh hoặc PDF giấy chứng nhận của bệnh viện.'
+  if (t.role === 'maternity') return 'Không trừ vào quỹ phép năm. Gửi được sau khi nghỉ.'
   return 'Loại nghỉ này không trừ vào quỹ phép năm.'
 })
 const WORK_MINUTES = 8 * 60
+
+// Giấy chứng nhận của bệnh viện: bắt buộc với loại nghỉ role 'sick'. File chỉ giữ trong bộ nhớ, không lưu vào bản nháp.
+const CERT_MAX = 10 * 1024 * 1024
+const cert = ref(null)
+const needsCert = computed(() => needsCertificate(selectedType.value?.role))
+const certSize = computed(() => (cert.value ? `${fmtNumber(Math.max(0.1, Math.round(cert.value.size / 1024 / 102.4) / 10))} MB` : ''))
+function onCertChange(e) {
+  const f = e.target.files?.[0]
+  e.target.value = ''
+  if (!f) return
+  if (!(f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
+    errors.cert = 'Chỉ nhận ảnh hoặc file PDF.'
+    submitted.value = true
+    return
+  }
+  if (f.size > CERT_MAX) {
+    errors.cert = 'File lớn hơn 10 MB. Hãy chụp lại hoặc nén file.'
+    submitted.value = true
+    return
+  }
+  cert.value = f
+  clearErr('cert')
+}
+function removeCert() {
+  cert.value = null
+  nextTick(() => document.getElementById('cert')?.focus())
+}
 
 function periodDays(p) {
   if (form.mode === 'hours') return minutesBetween(p.fromTime, p.toTime) / WORK_MINUTES
@@ -43,7 +78,31 @@ function periodDays(p) {
 }
 const totalDays = computed(() => Math.round(form.periods.reduce((n, p) => n + periodDays(p), 0) * 100) / 100)
 const totalMinutes = computed(() => form.periods.reduce((n, p) => n + minutesBetween(p.fromTime, p.toTime), 0))
-const overBalance = computed(() => selectedType.value?.remaining != null && totalDays.value > selectedType.value.remaining)
+const overBalance = computed(() => selectedType.value?.role !== 'annual' && selectedType.value?.remaining != null && totalDays.value > selectedType.value.remaining)
+
+// Áp chính sách cho từng kỳ nghỉ, theo thứ tự ngày: đột xuất, báo muộn (trừ x1,5), tạm ứng hay nghỉ không lương.
+const periodStart = (p) => (form.mode === 'full' ? p.from : p.date)
+const plan = computed(() => {
+  const t = selectedType.value
+  const periods = form.periods
+    .map((p, i) => ({ i, start: periodStart(p), days: Math.round(periodDays(p) * 100) / 100 }))
+    .filter((p) => p.start && p.days > 0)
+    .sort((a, b) => a.start.localeCompare(b.start))
+  return planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods, choice: form.choice })
+})
+const rowOf = (i) => plan.value.rows.find((r) => r.i === i)
+const suddenRows = computed(() => plan.value.rows.filter((r) => r.notice === 'sudden'))
+const lateRows = computed(() => plan.value.rows.filter((r) => r.late))
+const afterRows = computed(() => plan.value.rows.some((r) => r.notice === 'after'))
+const annualDeduct = computed(() => plan.value.rows.filter((r) => !r.unpaid).reduce((n, r) => n + r.deduct, 0))
+const unpaidDays = computed(() => plan.value.rows.filter((r) => r.unpaid).reduce((n, r) => n + r.days, 0))
+const needsChoice = computed(() => plan.value.short > 0 && plan.value.canAdvance)
+// Ngày đi làm lại: ngày làm việc sau kỳ nghỉ cuối (nghỉ theo giờ thì vẫn trong ngày).
+const backOn = computed(() => {
+  if (form.mode !== 'full') return ''
+  const last = form.periods.map((p) => p.to || p.from).filter(Boolean).sort().at(-1)
+  return last ? nextWorkingDay(last) : ''
+})
 
 function addPeriod() {
   const last = form.periods.at(-1)
@@ -80,6 +139,9 @@ function validate() {
       if (compareDates(sorted[k].from, sorted[k - 1].to) <= 0) errors[`p${sorted[k].i}-from`] = 'Kỳ nghỉ này trùng với một kỳ khác.'
     }
   }
+  if (needsChoice.value && !form.choice) errors.choice = 'Chọn tạm ứng phép hoặc nghỉ không lương.'
+  if (plan.value.rows.some((r) => r.unpaid) && !unpaidType.value) errors.choice = 'Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.'
+  if (needsCert.value && !cert.value) errors.cert = 'Đính kèm giấy chứng nhận của bệnh viện.'
   if (!form.reason.trim()) errors.reason = 'Nhập lý do để người duyệt nắm thông tin.'
   return Object.keys(errors)
 }
@@ -95,11 +157,20 @@ async function submit() {
   }
   busy.value = true
   try {
-    for (const p of form.periods) {
-      const fields = form.mode === 'full'
-        ? { leaveType: form.leaveType, mode: 'full', from: p.from, to: p.to || p.from, halfDay: p.halfDay && p.from === (p.to || p.from), totalDays: periodDays(p), reason: form.reason.trim() }
-        : { leaveType: form.leaveType, mode: 'hours', date: p.date, fromTime: p.fromTime, toTime: p.toTime, totalDays: Math.round(periodDays(p) * 100) / 100, reason: form.reason.trim() }
-      await api.createRequest('leave', fields)
+    const batch = `b-${Date.now().toString(36)}` // các kỳ gửi cùng lần, để kiểm tra "nợ phép cũ" không tính lẫn nhau
+    // Tải giấy chứng nhận lên một lần, các kỳ nghỉ cùng dùng file đó.
+    const certificate = needsCert.value ? await api.uploadAttachment(cert.value) : undefined
+    for (const [i, p] of form.periods.entries()) {
+      const row = rowOf(i)
+      const base = form.mode === 'full'
+        ? { mode: 'full', from: p.from, to: p.to || p.from, halfDay: p.halfDay && p.from === (p.to || p.from), totalDays: periodDays(p) }
+        : { mode: 'hours', date: p.date, fromTime: p.fromTime, toTime: p.toTime, totalDays: Math.round(periodDays(p) * 100) / 100 }
+      const policy = row?.unpaid
+        ? { leaveType: unpaidType.value, convertedFrom: form.leaveType, deductDays: base.totalDays }
+        : { leaveType: form.leaveType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
+      await api.createRequest('leave', {
+        ...base, ...policy, notice: row?.notice ?? 'planned', reason: form.reason.trim(), handover: form.handover.trim() || undefined, certificate, batch,
+      })
     }
     guard.done()
     toast(form.periods.length > 1 ? `Đã gửi ${form.periods.length} đơn nghỉ phép` : 'Đã gửi đơn nghỉ phép', 'success')
@@ -135,7 +206,7 @@ function clearErr(k) { delete errors[k] }
           <label class="field__label" for="leaveType">Loại nghỉ <span class="field__req" aria-hidden="true">*</span></label>
           <select id="leaveType" v-model="form.leaveType" class="select" required :aria-invalid="!!err('leaveType') || undefined" aria-describedby="leaveType-help leaveType-err" @change="clearErr('leaveType')">
             <option value="" disabled>Chọn loại nghỉ</option>
-            <option v-for="t in opts.leaveTypes" :key="t.name" :value="t.name">
+            <option v-for="t in leaveTypes" :key="t.name" :value="t.name">
               {{ t.name }}
             </option>
           </select>
@@ -205,11 +276,79 @@ function clearErr(k) { delete errors[k] }
         <Plus :size="20" aria-hidden="true" /> Thêm kỳ nghỉ
       </button>
 
+      <!-- Nghỉ đột xuất: hạn báo và mức trừ khi báo muộn (chính sách THG). -->
+      <p v-for="r in lateRows" :key="`late-${r.i}`" class="notice notice--warn" role="status">
+        <CircleAlert :size="18" aria-hidden="true" />
+        <span>Kỳ nghỉ {{ fmtDate(r.start) }} là nghỉ đột xuất và đã quá hạn báo (08:00 ngày {{ fmtDate(suddenDeadline(r.start)) }}). Khi duyệt sẽ trừ {{ POLICY.latePenalty.toString().replace('.', ',') }} lần: <span class="num">{{ fmtNumber(r.days) }}</span> ngày nghỉ thành <span class="num">{{ fmtNumber(r.deduct) }}</span> ngày phép.</span>
+      </p>
+      <p v-if="suddenRows.length && suddenRows.length > lateRows.length" class="notice notice--info">
+        <Info :size="18" aria-hidden="true" />
+        <span>Ngày nghỉ không sau hôm nay nên đơn được tính là nghỉ đột xuất. Nghỉ đột xuất cần báo chậm nhất 08:00 ngày hôm sau<template v-if="selectedType?.role === 'annual'">, báo muộn hơn sẽ bị trừ {{ POLICY.latePenalty.toString().replace('.', ',') }} lần số ngày nghỉ</template>.</span>
+      </p>
+      <p v-if="afterRows" class="notice notice--info">
+        <Info :size="18" aria-hidden="true" />
+        <span>{{ form.leaveType }} được gửi đơn sau khi nghỉ và không tính là nghỉ đột xuất. Đơn vẫn gửi tới người duyệt.</span>
+      </p>
+
+      <!-- Thiếu phép năm: tạm ứng (nếu đủ điều kiện) hoặc chuyển thành nghỉ không lương. -->
+      <fieldset v-if="plan.short > 0" class="form-card short" :aria-describedby="err('choice') ? 'choice-err' : undefined">
+        <legend class="short__legend">Thiếu <span class="num">{{ fmtNumber(plan.short) }}</span> ngày phép năm</legend>
+        <template v-if="plan.canAdvance">
+          <label class="option">
+            <input id="choice" v-model="form.choice" type="radio" name="choice" value="advance" class="radio-dot" aria-describedby="choice-err" @change="clearErr('choice')" />
+            <span>
+              <span class="option__title">Xin tạm ứng <span class="num">{{ fmtNumber(plan.short) }}</span> ngày phép</span>
+              <span class="option__desc">Quản lý trực tiếp và Công ty duyệt. Số ngày ứng được tính là nợ phép cho tới khi bạn tích lũy đủ.</span>
+            </span>
+          </label>
+          <label class="option">
+            <input v-model="form.choice" type="radio" name="choice" value="unpaid" class="radio-dot" @change="clearErr('choice')" />
+            <span>
+              <span class="option__title">Gửi thành nghỉ không lương</span>
+              <span class="option__desc">Kỳ nghỉ không đủ phép chuyển sang {{ unpaidType || 'Nghỉ không lương' }}. Phép đã tích lũy giữ nguyên.</span>
+            </span>
+          </label>
+        </template>
+        <p v-else class="short__text">
+          Chưa tạm ứng được vì {{ plan.blockers.join('; ') }}. Kỳ nghỉ không đủ phép sẽ gửi thành {{ unpaidType || 'Nghỉ không lương' }}.
+        </p>
+        <span v-if="err('choice')" id="choice-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('choice') }}</span>
+      </fieldset>
+
+      <!-- Giấy chứng nhận của bệnh viện: ảnh chụp hoặc PDF, bắt buộc. -->
+      <div v-if="needsCert" class="form-card">
+        <div class="field">
+          <span id="cert-label" class="field__label">Giấy chứng nhận của bệnh viện <span class="field__req" aria-hidden="true">*</span></span>
+          <div v-if="cert" class="cert">
+            <FileText :size="22" aria-hidden="true" class="cert__icon" />
+            <span class="cert__text">
+              <span class="cert__name">{{ cert.name }}</span>
+              <span class="meta num">{{ certSize }}</span>
+            </span>
+            <button id="cert" type="button" class="btn btn--ghost btn--sm" :aria-label="`Bỏ file ${cert.name}`" @click="removeCert">
+              <Trash2 :size="18" aria-hidden="true" /> Bỏ
+            </button>
+          </div>
+          <label v-else class="drop" :class="{ 'is-invalid': err('cert') }">
+            <FileUp :size="24" aria-hidden="true" />
+            <span class="drop__title">Chụp ảnh hoặc chọn file</span>
+            <span class="meta">Ảnh hoặc PDF, tối đa 10 MB. Chỉ người duyệt và Phòng Nhân sự xem được.</span>
+            <input id="cert" type="file" accept="image/*,application/pdf,.pdf" class="visually-hidden" aria-labelledby="cert-label" :aria-invalid="!!err('cert') || undefined" aria-describedby="cert-err" @change="onCertChange" />
+          </label>
+          <span v-if="err('cert')" id="cert-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('cert') }}</span>
+        </div>
+      </div>
+
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="reason">Lý do <span class="field__req" aria-hidden="true">*</span></label>
           <textarea id="reason" v-model="form.reason" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-err" @input="clearErr('reason')" />
           <span v-if="err('reason')" id="reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reason') }}</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="handover">Người nhận bàn giao việc gấp</label>
+          <input id="handover" v-model="form.handover" class="input" maxlength="140" aria-describedby="handover-hint" />
+          <span id="handover-hint" class="field__hint">Không bắt buộc. Người duyệt sẽ thấy ai xử lý việc gấp khi bạn nghỉ.</span>
         </div>
         <dl class="kv summary">
           <dt>Tổng thời gian nghỉ</dt>
@@ -217,8 +356,24 @@ function clearErr(k) { delete errors[k] }
             <template v-if="form.mode === 'full'">{{ fmtNumber(totalDays) }} ngày</template>
             <template v-else>{{ fmtDuration(totalMinutes) }} ({{ fmtNumber(totalDays) }} ngày)</template>
           </dd>
+          <template v-if="selectedType?.role === 'annual' && annualDeduct > 0 && annualDeduct !== totalDays">
+            <dt>Trừ phép năm</dt>
+            <dd class="num">{{ fmtNumber(annualDeduct) }} ngày</dd>
+          </template>
+          <template v-if="form.choice === 'advance' && plan.canAdvance">
+            <dt>Trong đó tạm ứng</dt>
+            <dd class="num">{{ fmtNumber(plan.advanceTotal) }} ngày</dd>
+          </template>
+          <template v-if="unpaidDays">
+            <dt>Nghỉ không lương</dt>
+            <dd class="num">{{ fmtNumber(unpaidDays) }} ngày</dd>
+          </template>
+          <template v-if="backOn">
+            <dt>Đi làm lại</dt>
+            <dd class="num">{{ fmtDate(backOn) }}</dd>
+          </template>
           <dt>Người duyệt</dt>
-          <dd>{{ opts.approver }}</dd>
+          <dd>{{ opts.approver }}<template v-if="form.choice === 'advance' && plan.canAdvance"> và Công ty</template></dd>
         </dl>
         <p v-if="overBalance" class="notice notice--warn">
           <CircleAlert :size="18" aria-hidden="true" />
@@ -259,4 +414,27 @@ function clearErr(k) { delete errors[k] }
 .check input { inline-size: 20px; block-size: 20px; }
 .summary { padding: 0; }
 .summary dd { font-weight: 600; }
+.short { display: grid; gap: 4px; }
+.short__legend { font-weight: 600; padding-block: 4px 8px; }
+.short__text { line-height: var(--lh-body); }
+.option { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding-block: 10px; min-block-size: var(--target-size); cursor: pointer; }
+.option + .option { border-block-start: 1px solid var(--hairline); }
+.option .radio-dot { margin-block-start: 1px; }
+.option__title { display: block; font-weight: 600; }
+.drop {
+  display: grid; justify-items: center; gap: 4px; text-align: center;
+  padding: 20px 16px; border-radius: var(--r-md);
+  border: 1.5px dashed var(--control-border); background: var(--surface-2);
+  color: var(--text-2); cursor: pointer;
+}
+.drop.is-invalid { border-color: var(--rejected-text); }
+.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.drop__title { font-weight: 600; color: var(--ink); }
+.cert { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 4px 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
+.cert__icon { flex: none; color: var(--text-2); }
+/* Chữ phóng to thì nút Bỏ xuống dòng riêng, tên file không bị bẻ từng đoạn. */
+.cert__text { flex: 1 1 10rem; display: grid; min-inline-size: 0; }
+.cert .btn { margin-inline-start: auto; }
+.cert__name { font-weight: 600; overflow-wrap: anywhere; }
+.option__desc { display: block; color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
 </style>

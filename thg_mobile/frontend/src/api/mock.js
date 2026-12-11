@@ -6,8 +6,9 @@ import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
 import { todayStr, nowIso, addDays } from '@/lib/dates.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
+import { advanceBlockers } from '@/lib/leavePolicy.js'
 
-const KEY = 'thg-demo-v3'
+const KEY = 'thg-demo-v6' // v5: nghỉ có giấy chứng nhận bệnh viện, nghỉ thai sản, phiếu lương
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -39,6 +40,19 @@ async function delay(min = 220, max = 480) {
 }
 
 const balanceOf = (t) => (t.allocated == null ? null : t.allocated - t.used - t.pending)
+const annualType = () => state.leaveTypes.find((t) => t.role === 'annual')
+// Phép năm của tài khoản đang đăng nhập: đã tích lũy, quỹ năm, đang nợ (đã dùng hoặc chờ duyệt vượt số tích lũy).
+// batch: các kỳ nghỉ gửi cùng một lần không tính là "nợ cũ" của nhau.
+function annualSummary(batch) {
+  const t = annualType()
+  if (!t) return null
+  const sameBatch = batch
+    ? state.myRequests.filter((r) => r.kind === 'leave' && r.status === 'open' && r.fields.batch === batch && r.fields.leaveType === t.name).reduce((n, r) => n + leaveDays(r.fields), 0)
+    : 0
+  const debt = Math.max(0, Math.round((t.used + t.pending - sameBatch - t.allocated) * 100) / 100)
+  return { ...state.annualInfo, accrued: t.allocated, used: t.used, pending: t.pending, debt }
+}
+const leaveDays = (f) => f.deductDays ?? f.totalDays
 const allRequests = () => [...state.myRequests, ...state.approvals]
 
 // ---------- Phiên đăng nhập ----------
@@ -89,7 +103,7 @@ export async function getHome() {
     .sort((a, b) => (a.fields.from ?? a.fields.date).localeCompare(b.fields.from ?? b.fields.date))[0]
   const today = state.attendance.find((a) => a.date === todayStr()) ?? null
   return clone({
-    annual: { name: annual.name, remaining: balanceOf(annual), allocated: annual.allocated, used: annual.used, pending: annual.pending },
+    annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: state.annualInfo.quota },
     compOff: { name: state.leaveTypes[1].name, remaining: balanceOf(state.leaveTypes[1]) },
     today,
     myOpen: state.myRequests.filter((r) => r.status === 'open'),
@@ -106,11 +120,17 @@ export async function getHome() {
 // ---------- Nghỉ phép & đơn từ ----------
 export async function getLeaveBalances() {
   await delay()
-  return clone(state.leaveTypes.map((t) => ({ ...t, remaining: balanceOf(t) })))
+  const a = annualSummary()
+  return clone(state.leaveTypes.map((t) => (t.role === 'annual' ? { ...t, remaining: Math.max(0, balanceOf(t)), quota: a.quota, debt: a.debt } : { ...t, remaining: balanceOf(t) })))
 }
 export async function getFormOptions() {
   await delay(120, 220)
-  return clone({ leaveTypes: state.leaveTypes.map((t) => ({ name: t.name, remaining: balanceOf(t) })), shiftTypes: state.shiftTypes, approver: state.me.reportsTo })
+  return clone({
+    leaveTypes: state.leaveTypes.map((t) => ({ name: t.name, role: t.role, remaining: t.allocated == null ? null : Math.max(0, balanceOf(t)) })),
+    annual: annualSummary(),
+    shiftTypes: state.shiftTypes,
+    approver: state.me.reportsTo,
+  })
 }
 export async function listMyRequests() {
   await delay()
@@ -129,9 +149,15 @@ export async function createRequest(kind, fields) {
   if (!REQUEST_KINDS[kind]) throw new Error('Loại đơn không hợp lệ.')
   if (kind === 'leave') {
     const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
-    const days = fields.totalDays
-    if (t?.allocated != null && days > balanceOf(t)) {
-      throw new Error(`Số ngày xin nghỉ (${days}) vượt số ngày ${t.name} còn lại (${balanceOf(t)}).`)
+    const days = leaveDays(fields)
+    const advance = fields.advanceDays ?? 0
+    if (t?.role === 'sick' && !fields.certificate?.url) throw new Error('Thiếu giấy chứng nhận của bệnh viện.')
+    if (advance > 0) {
+      // Kiểm tra lại điều kiện tạm ứng phép như server.
+      const blockers = t?.role === 'annual' ? advanceBlockers(annualSummary(fields.batch), days, advance) : ['chỉ phép năm mới được tạm ứng']
+      if (blockers.length) throw new Error(`Không tạm ứng được phép: ${blockers[0]}.`)
+    } else if (t?.allocated != null && days > balanceOf(t) + 1e-9) {
+      throw new Error(`Số ngày xin nghỉ (${days}) vượt số ngày ${t.name} còn lại (${Math.max(0, balanceOf(t))}). Chọn tạm ứng phép hoặc nghỉ không lương.`)
     }
     if (t?.allocated != null) t.pending += days
   }
@@ -151,6 +177,14 @@ export async function createRequest(kind, fields) {
   save()
   return clone(r)
 }
+// Bản minh họa: file chỉ giữ trong bộ nhớ của tab, tải lại trang thì mất bản xem.
+export async function uploadAttachment(file) {
+  await delay(300, 600)
+  const url = URL.createObjectURL(file)
+  memory.attachments ??= new Set()
+  memory.attachments.add(url)
+  return { name: file.name, url }
+}
 export async function cancelRequest(id) {
   await delay()
   const r = state.myRequests.find((x) => x.id === id)
@@ -159,7 +193,7 @@ export async function cancelRequest(id) {
   r.history.push({ at: nowIso(), by: state.me.name, action: 'cancelled' })
   if (r.kind === 'leave') {
     const t = state.leaveTypes.find((x) => x.name === r.fields.leaveType)
-    if (t?.allocated != null) t.pending = Math.max(0, t.pending - r.fields.totalDays)
+    if (t?.allocated != null) t.pending = Math.max(0, t.pending - leaveDays(r.fields))
   }
   save()
   return clone(r)
@@ -187,7 +221,8 @@ export async function decideRequest(id, decision, note = '') {
 }
 export async function getTeam() {
   await delay()
-  return clone({ today: state.teamToday, leave: state.teamLeave.map((m) => ({ ...m, remaining: m.allocated - m.used - m.pending })) })
+  // Người chưa ký hợp đồng chính thức không có phép năm (remaining = null).
+  return clone({ today: state.teamToday, leave: state.teamLeave.map((m) => ({ ...m, remaining: m.official === false ? null : m.allocated - m.used - m.pending })) })
 }
 
 // ---------- Cá nhân ----------
@@ -195,16 +230,28 @@ export async function getEmployee() {
   await delay()
   return clone(state.me)
 }
+// Phiếu lương: chỉ các phiếu đã gửi email (bản minh họa: mọi phiếu đều đã gửi).
+export async function listPayslips() {
+  await delay()
+  return clone((state.payslips ?? []).map(({ id, from, to, emailedAt }) => ({ id, from, to, emailedAt })))
+}
+export async function getPayslip(id) {
+  await delay()
+  const p = (state.payslips ?? []).find((x) => x.id === id)
+  if (!p) throw new Error('Không tìm thấy phiếu lương này.')
+  return clone(p)
+}
 export async function getAttendance() {
   await delay()
   return clone(state.attendance)
 }
 
 // ---------- Đánh giá ----------
+// Trưởng bộ phận dùng mẫu Team Lead; tài khoản khác dùng mẫu cấp Nhân viên.
+const myAppraisal = () => (can('manager') ? state.appraisal.mine : state.appraisal.staffMine ?? state.appraisal.mine)
 export async function getAppraisal() {
   await delay()
-  const a = state.appraisal
-  const mine = a.mine
+  const mine = myAppraisal()
   const crit = mine.template.criteria
   const feedbackAvg = mine.feedbackReceived.length
     ? mine.feedbackReceived.reduce((n, f) => n + weightedScore(crit, f.ratings), 0) / mine.feedbackReceived.length
@@ -242,8 +289,8 @@ export async function getTeamAppraisals() {
 }
 export async function saveSelfAppraisal(ratings, reflection) {
   await delay(400, 700)
-  state.appraisal.mine.selfRatings = ratings
-  state.appraisal.mine.selfReflection = reflection
+  myAppraisal().selfRatings = ratings
+  myAppraisal().selfReflection = reflection
   save()
 }
 export async function getFeedbackTask(id) {

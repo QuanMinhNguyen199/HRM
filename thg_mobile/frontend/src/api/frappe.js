@@ -63,6 +63,15 @@ export const listMyRequests = () => call('list_my_requests')
 export const getRequest = (id) => call('get_request', { name: id })
 export const createRequest = (kind, fields) => call('create_request', { kind, fields })
 export const cancelRequest = (id) => call('cancel_request', { name: id })
+// Giấy tờ đính kèm đơn (giấy chứng nhận bệnh viện). File riêng tư; server gắn vào Leave Application sau khi tạo đơn.
+export async function uploadAttachment(file) {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  form.append('is_private', '1')
+  form.append('folder', 'Home/Attachments')
+  const uploaded = await request('/api/method/upload_file', { form })
+  return { name: uploaded.file_name ?? file.name, url: uploaded.file_url }
+}
 
 export const listApprovals = () => call('list_approvals')
 export const decideRequest = (id, decision, note) => call('decide_request', { name: id, decision, note })
@@ -70,6 +79,8 @@ export const getTeam = () => call('get_team')
 
 export const getEmployee = () => call('get_employee')
 export const getAttendance = () => call('get_attendance')
+export const listPayslips = () => call('list_payslips')
+export const getPayslip = (id) => call('get_payslip', { name: id })
 
 export const getTeamAppraisals = () => call('get_team_appraisals')
 export const getAppraisal = () => call('get_appraisal')

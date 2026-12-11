@@ -15,6 +15,14 @@ export const pd = (s) => T().PlainDate.from(s)
 export const addDays = (s, n) => pd(s).add({ days: n }).toString()
 export const compareDates = (a, b) => T().PlainDate.compare(pd(a), pd(b))
 export const isWeekend = (s) => pd(s).dayOfWeek >= 6
+// Bây giờ (giờ Việt Nam) đã qua `hour` giờ của ngày `s` chưa. Dùng cho hạn báo nghỉ đột xuất.
+export const isPastHour = (s, hour) => T().PlainDateTime.compare(T().Now.plainDateTimeISO(TZ), pd(s).toPlainDateTime({ hour })) > 0
+// Ngày làm việc (T2–T6) đầu tiên sau ngày `s`. Lịch nghỉ lễ chính thức do Frappe HR tính.
+export function nextWorkingDay(s) {
+  let d = addDays(s, 1)
+  while (isWeekend(d)) d = addDays(d, 1)
+  return d
+}
 
 export function fmtDate(s) {
   if (!s) return ''
@@ -30,6 +38,12 @@ export function fmtDateShort(s) {
 export function fmtDateLong(s) {
   const d = pd(s)
   return `${WEEKDAY_LONG[d.dayOfWeek]}, ${pad(d.day)}/${pad(d.month)}/${d.year}`
+}
+
+// "Tháng 11/2026": kỳ lương gọi theo tháng của ngày kết thúc kỳ.
+export function fmtMonth(s) {
+  const d = pd(s)
+  return `Tháng ${d.month}/${d.year}`
 }
 
 export function fmtRange(a, b) {

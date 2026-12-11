@@ -13,7 +13,7 @@ const { data, error, loading, run } = useAsync(() => api.getAttendance())
 
 const STATUS = {
   present: { label: 'Đủ công', tone: 'approved' },
-  late: { label: 'Đi muộn', tone: 'pending' },
+  late: { label: 'Đi muộn', tone: 'warning' }, // không dùng màu "chờ duyệt" cho một vi phạm giờ giấc
   wfh: { label: 'Làm từ xa', tone: 'info' },
   absent: { label: 'Vắng', tone: 'rejected' },
   leave: { label: 'Nghỉ phép', tone: 'neutral' },

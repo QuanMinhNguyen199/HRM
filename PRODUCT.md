@@ -56,6 +56,15 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
     - trang cuối.
   - Mục lục ghi "APPROVED: 33", cho thấy bản tin đi qua một bước duyệt bài trước khi xuất. Đây là diễn giải, cần hỏi lại dev.
   - Chưa rõ kênh gửi hiện tại và nơi lưu các số cũ.
+- **Chính sách nghỉ phép của THG** (từ `Moodboard/Docs/LeaveRequest/` và `Moodboard/Docs/LeaveAdvance/`, nhận ngày 11/12/2026; tài liệu có email thật của nhân viên, không chép vào app hay tài liệu khác). App áp dụng từ ngày 11/12/2026, logic ở `frontend/src/lib/leavePolicy.js`, server kiểm tra lại trong `api.py`:
+  - Phép năm chỉ cho người đã ký Hợp đồng lao động chính thức. Sau mỗi tháng làm việc đủ được cộng 1 ngày, tối đa 12 ngày/năm trong điều kiện làm việc bình thường.
+  - Chỉ dùng số ngày đã tích lũy. Muốn nghỉ quá thì xin **tạm ứng phép**: nhân viên chính thức, không còn nợ phép cũ, không vượt quỹ phép năm, trong số ngày được ứng mỗi lần; quản lý trực tiếp và Công ty duyệt. Thiếu phép mà không tạm ứng hoặc không đủ điều kiện thì đơn chuyển thành **Nghỉ không lương**.
+  - Đơn phải được duyệt trước khi nghỉ, trừ nghỉ ốm và nghỉ đột xuất.
+  - **Đã chốt ngày 11/12/2026:** trên app, "Nghỉ ốm" được thay bằng hai loại. **Nghỉ có giấy chứng nhận bệnh viện**: được gửi đơn sau khi nghỉ, bắt buộc đính kèm ảnh hoặc PDF giấy chứng nhận (file riêng tư, gắn vào Leave Application; chỉ người duyệt và Phòng Nhân sự xem được). **Nghỉ thai sản**: được gửi sau khi nghỉ, không cần duyệt trước. Cả hai không tính là nghỉ đột xuất và không trừ phép năm.
+  - Nghỉ đột xuất báo chậm nhất 08:00 ngày hôm sau. Báo muộn hơn thì trừ phép x1,5 thời gian nghỉ.
+  - Ngày phép chưa dùng giải quyết theo quy định Công ty và pháp luật (tài liệu chưa nói chi tiết; app chưa hiển thị).
+  - Phòng Nhân sự đang dùng app **Leave Advance** trên Frappe HR: đọc email xin nghỉ theo mẫu tiêu đề (`[Nghỉ Phép]`, `[Tạm Ứng Phép]`, `[Nghỉ Đột Xuất]`, `[Nghỉ Không Lương]`, `[Nghỉ Ốm]`, `[Nghỉ Bù]`) rồi tạo đơn, tự chuyển nghỉ không lương, tự gắn nhãn `[QUÁ HẠN 24H - TRỪ HỆ SỐ X1.5]`, và có báo cáo nợ phép (Leave Advance Debt Report). Cấu hình ở `Leave Advance Settings`. Hồ sơ Employee cần có Email công ty, Ngày lên chính thức (Final Confirmation Date), Leave Approver và Holiday List.
+  - Mẫu email xin nghỉ có: thời gian nghỉ, lý do, dự kiến quay lại làm việc, cập nhật tiến độ cho ai, bàn giao việc gấp cho ai. App lấy các ý này thành ô "Người nhận bàn giao việc gấp" (không bắt buộc) và dòng "Đi làm lại".
 - **Frappe HR của THG** (từ tài liệu `Moodboard/Docs/EAKRA/`):
   - Môi trường dev: `dev-hrm.thehegeo.com`. Đường dẫn Desk có dạng `/desk/...`.
   - Công ty `THG`, múi giờ `Asia/Ho_Chi_Minh`. Mã nhân viên dạng `GEO000xxx`.
@@ -121,7 +130,17 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 8. Thông báo đẩy (đơn chờ duyệt, bản tin mới). Trên iOS, PWA chỉ nhận được thông báo đẩy khi đã cài vào màn hình chính. Cần tra lại trước khi hứa.
 9. Nghỉ theo giờ. Leave Application chuẩn của Frappe HR chỉ có nghỉ cả ngày và nửa ngày. App tham chiếu có nghỉ theo giờ. Bản dựng đầu tạm ghi đơn theo giờ thành nghỉ nửa ngày, kèm khung giờ trong phần mô tả. THG cần chọn: bỏ nghỉ theo giờ, quy đổi giờ ra ngày theo quy tắc riêng, hay thêm trường tùy chỉnh vào Leave Application.
 10. Người duyệt đơn Công tác/WFH. Attendance Request của Frappe HR không có trường người duyệt và không có trạng thái chờ duyệt: đơn lưu nháp, nộp là có hiệu lực. Bản dựng đầu coi quản lý trực tiếp (Reports To) là người duyệt; duyệt là nộp đơn, từ chối là xóa nháp kèm ghi chú. Nếu THG đã có Workflow cho doctype này thì cần đổi theo Workflow.
-11. Loại nghỉ nào là "phép năm" trên Trang chủ và trong quỹ phép bộ phận. Bản dựng đầu lấy loại nghỉ có số ngày được cấp nhiều nhất. Cần THG cho biết tên loại nghỉ chính xác.
+11. ~~Loại nghỉ nào là "phép năm".~~ Đã có câu trả lời một phần (11/12/2026): là loại nghỉ chọn ở `Leave Advance Settings` → Leave Type (ví dụ `Annual Leave`). Server đọc trường đó, không có thì lấy Leave Type có Earned Leave. Còn chờ người quản trị Frappe xác nhận:
+    - Tên trường trong `Leave Advance Settings` (app đang giả định `leave_type`, `fallback_lwp_leave_type`, `max_advance_days_per_request`).
+    - Số ngày được ứng tối đa mỗi lần (tài liệu chỉ ghi "theo quy định"; bản minh họa không đặt con số).
+    - Leave Advance có tự trừ x1,5 và tự kiểm tra tạm ứng cho đơn tạo từ app (không qua email) không. App ghi nhãn `[Nghỉ Đột Xuất]`, `[QUÁ HẠN 24H - TRỪ HỆ SỐ X1.5]`, `[Tạm Ứng Phép: n ngày]` vào đầu mô tả đơn; nếu Leave Advance chỉ xử lý đơn từ email thì cần thêm bước trừ phép ở server.
+    - "Công ty duyệt" đơn tạm ứng là ai (Phòng Nhân sự hay Ban Giám đốc), và có cần bước duyệt thứ hai trong app không. Bản dựng hiện chỉ có quản lý trực tiếp duyệt.
+    - Tên Leave Type thật của "Nghỉ có giấy chứng nhận bệnh viện" và "Nghỉ thai sản" trên Frappe HR. Server nhận diện theo tên (chứa "giấy chứng nhận", "bệnh viện" hoặc "sick"; chứa "thai sản" hoặc "maternity"). Nếu THG đặt tên khác thì phải sửa `_leave_roles` trong `api.py`.
+12. Phiếu lương trên app (đã chốt ngày 11/12/2026): Cá nhân → **Lương và chi phí** hiện các phiếu lương (Salary Slip) đã chốt và **đã gửi email** cho nhân viên; Tạm ứng, Chi phí, Tiền lương ghi "Chưa có trên app". Còn chờ người quản trị Frappe xác nhận:
+    - THG có gửi phiếu lương bằng email từ Frappe HR không (Payroll Settings → Email Salary Slip to Employee). Server coi phiếu là "đã gửi" khi có Email Queue trạng thái Sent hoặc Communication tham chiếu tới phiếu đó.
+    - Email Queue và Communication có bị dọn sau một thời gian không. Nếu bị dọn, phiếu cũ sẽ biến khỏi app; khi đó cần lưu dấu "đã gửi" vào một trường riêng trên Salary Slip.
+    - Nhân viên có được xem từng khoản thu nhập và khấu trừ trên điện thoại không, hay chỉ xem số thực nhận.
+    - Tạm ứng, Chi phí (Expense Claim, Employee Advance) và Tiền lương sẽ đưa lên app khi nào và theo quy trình nào.
 
 ### Phương án mặc định cho bản dựng đầu (đề xuất, chờ THG xác nhận)
 

@@ -29,7 +29,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <AppBar title="Hồ sơ nhân viên" :back="{ name: 'profile' }" />
+  <AppBar :heading="false" title="Hồ sơ nhân viên" :back="{ name: 'profile' }" />
   <main id="main" class="page">
     <States v-if="loading && !e" kind="loading" :rows="4" />
     <States v-else-if="error && !e" kind="error" :error="error" @retry="run" />

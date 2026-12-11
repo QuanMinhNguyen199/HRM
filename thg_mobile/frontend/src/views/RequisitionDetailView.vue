@@ -139,7 +139,7 @@ async function confirmCancel() {
 </script>
 
 <template>
-  <AppBar title="Đề nghị tuyển dụng" :back="{ name: 'manage', query: { tab: 'hiring' } }" />
+  <AppBar :heading="false" title="Đề nghị tuyển dụng" :back="{ name: 'manage', query: { tab: 'hiring' } }" />
   <main id="main" class="page" :class="{ 'page--with-action': hasBar }">
     <States v-if="loading && !r" kind="loading" :rows="3" />
     <States v-else-if="error && !r" kind="error" :error="error" @retry="run" />

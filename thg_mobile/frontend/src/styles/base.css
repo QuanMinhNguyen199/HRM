@@ -297,7 +297,7 @@ a.row:active, button.row:active:not(:disabled) { background: var(--interactive-p
 .btn--danger:active:not(:disabled, [aria-disabled='true']) { background: var(--danger-pressed); }
 .btn--ghost { background: transparent; color: var(--ink); padding-inline: 12px; }
 .btn--block { inline-size: 100%; }
-.btn--sm { min-block-size: 40px; padding-inline: 14px; font-size: var(--fs-secondary); }
+.btn--sm { min-block-size: max(40px, var(--target-size)); padding-inline: 14px; font-size: var(--fs-secondary); }
 /* Hai nút chia đôi hàng; khi chữ to không đủ chỗ thì nút xuống dòng, không đè lên nhau. */
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
 /* fit-content: nút không co nhỏ hơn chữ một dòng (nên xuống hàng), nhưng không rộng quá khung (chữ quá dài thì xuống dòng trong nút). */
@@ -461,6 +461,7 @@ fieldset.form-card > legend + * { clear: both; }
 .chip--neutral::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .chip--info { color: var(--info-text); }
 .chip--hold { color: var(--hold-text); }
+.chip--warning { color: var(--warning-text); }
 
 .notice {
   display: flex; gap: 10px; align-items: flex-start;

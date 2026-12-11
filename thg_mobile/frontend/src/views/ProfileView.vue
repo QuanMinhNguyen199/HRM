@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, IdCard, Award, Smartphone, RotateCcw, LogOut, LoaderCircle } from '@/lib/icons.js'
+import { ChevronRight, IdCard, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
@@ -45,7 +45,7 @@ async function resetDemo() {
     <section v-if="me" class="me" aria-label="Thông tin của bạn">
       <span class="avatar avatar--lg" aria-hidden="true">{{ initials(me.name) }}</span>
       <div class="me__body">
-        <h1 class="me__name">{{ me.name }}</h1>
+        <h2 class="me__name">{{ me.name }}</h2>
         <p class="me__sub">{{ me.designation }} · {{ me.department }}</p>
         <p class="meta num">{{ me.id }} · {{ me.roles.map((r) => ROLE_LABEL[r]).join(', ') }}</p>
       </div>
@@ -62,6 +62,11 @@ async function resetDemo() {
         <RouterLink :to="{ name: 'appraisal' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><Award :size="20" /></span>
           <span class="row__body"><span class="row__title">Đánh giá của tôi</span></span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </RouterLink>
+        <RouterLink :to="{ name: 'pay' }" class="row row--has-icon">
+          <span class="row__icon" aria-hidden="true"><Wallet :size="20" /></span>
+          <span class="row__body"><span class="row__title">Lương và chi phí</span><span class="row__sub">Phiếu lương đã gửi email</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
       </div>

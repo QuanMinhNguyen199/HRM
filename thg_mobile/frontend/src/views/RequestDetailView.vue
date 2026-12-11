@@ -2,7 +2,7 @@
 // Chi tiết một đơn. Dùng chung cho người gửi (route "request") và người duyệt (route "approval-detail").
 import { computed, ref, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { LoaderCircle, CircleAlert, Send, Check, X, Ban } from '@/lib/icons.js'
+import { LoaderCircle, CircleAlert, Send, Check, X, Ban, FileText } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -14,6 +14,7 @@ import { REQUEST_KINDS } from '@/lib/requests.js'
 import { fmtDate, fmtRange, fmtDateTime, relativeTime, workingDaysBetween } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
+import { NOTICE_LABEL } from '@/lib/leavePolicy.js'
 
 const route = useRoute()
 const asApprover = route.name === 'approval-detail'
@@ -30,10 +31,19 @@ const details = computed(() => {
   if (!x) return []
   const f = x.fields
   switch (x.kind) {
-    case 'leave':
-      return f.mode === 'hours'
+    case 'leave': {
+      const base = f.mode === 'hours'
         ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
         : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to) + (f.halfDay ? ' (nửa ngày)' : '')], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+      // Thông tin theo chính sách nghỉ phép của THG (lib/leavePolicy.js).
+      const policy = []
+      if (f.notice) policy.push(['Hình thức', f.late ? 'Nghỉ đột xuất, báo muộn quá 24 giờ' : NOTICE_LABEL[f.notice]])
+      if (f.deductDays != null && f.deductDays !== f.totalDays) policy.push(['Trừ phép năm', `${fmtNumber(f.deductDays)} ngày (x1,5 do báo muộn)`])
+      if (f.advanceDays) policy.push(['Tạm ứng phép', `${fmtNumber(f.advanceDays)} ngày, cần cả Công ty duyệt`])
+      if (f.convertedFrom) policy.push(['Ghi chú', `Thiếu ${f.convertedFrom.toLowerCase()} nên gửi thành nghỉ không lương`])
+      if (f.handover) policy.push(['Bàn giao việc gấp', f.handover])
+      return [...base, ...policy]
+    }
     case 'wfh':
       return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
     case 'shift':
@@ -112,7 +122,7 @@ async function confirmDecide() {
 </script>
 
 <template>
-  <AppBar :title="kind ? kind.title : 'Chi tiết đơn'" :back="backTo" />
+  <AppBar :heading="false" :title="kind ? kind.title : 'Chi tiết đơn'" :back="backTo" />
   <main id="main" class="page" :class="{ 'page--with-action': r && (r.canDecide || (r.mine && r.status === 'open')) }">
     <States v-if="loading && !r" kind="loading" :rows="3" />
     <States v-else-if="error && !r" kind="error" :error="error" @retry="run" />
@@ -147,6 +157,15 @@ async function confirmDecide() {
             <dd class="pre">{{ r.fields.reason }}</dd>
             <dt>Người duyệt</dt>
             <dd>{{ r.approver }}</dd>
+            <template v-if="r.fields.certificate">
+              <dt>Giấy chứng nhận</dt>
+              <dd>
+                <a v-if="r.fields.certificate.url" class="file-link" :href="r.fields.certificate.url" target="_blank" rel="noopener">
+                  <FileText :size="18" aria-hidden="true" /><span>{{ r.fields.certificate.name }}</span>
+                </a>
+                <template v-else>{{ r.fields.certificate.name }} <span class="meta">(bản minh họa, không kèm file)</span></template>
+              </dd>
+            </template>
           </dl>
         </div>
       </section>
@@ -246,4 +265,6 @@ async function confirmDecide() {
   margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md);
   background: var(--surface-2);
 }
+.file-link { display: inline-flex; align-items: center; gap: 6px; min-block-size: var(--target-size); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.file-link svg { flex: none; color: var(--text-2); }
 </style>

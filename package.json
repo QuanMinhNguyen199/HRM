@@ -1,0 +1,9 @@
+{
+  "name": "frappemob",
+  "private": true,
+  "description": "Lối tắt chạy app từ thư mục gốc. Mã app nằm trong thg_mobile/frontend.",
+  "scripts": {
+    "phone": "npm --prefix thg_mobile/frontend run phone",
+    "dev": "npm --prefix thg_mobile/frontend run dev"
+  }
+}

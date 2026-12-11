@@ -1,0 +1,88 @@
+// Chính sách nghỉ phép của THG ("Quy định về phép năm" và quy trình Leave Advance của Phòng Nhân sự).
+// Dùng chung cho form tạo đơn, màn chi tiết đơn và bản minh họa. Server (thg_mobile/api.py) kiểm tra lại khi gửi.
+//
+// 1. Phép năm chỉ áp dụng cho người có Hợp đồng lao động chính thức. Cộng 1 ngày sau mỗi tháng làm việc,
+//    tối đa 12 ngày/năm (điều kiện làm việc bình thường).
+// 2. Chỉ dùng số ngày đã tích lũy. Muốn nghỉ quá thì xin tạm ứng phép: phải là nhân viên chính thức, không còn nợ
+//    phép cũ, không vượt quỹ phép năm, trong số ngày được ứng mỗi lần; quản lý trực tiếp và Công ty duyệt.
+//    Thiếu phép mà không tạm ứng (hoặc không đủ điều kiện) thì đơn chuyển thành Nghỉ không lương.
+// 3. Phải được duyệt trước khi nghỉ, trừ nghỉ ốm và nghỉ đột xuất. Ở THG nghỉ ốm là "Nghỉ có giấy chứng nhận bệnh viện"
+//    (bắt buộc đính kèm giấy). Nghỉ thai sản cũng được gửi sau khi nghỉ (người dùng chốt ngày 11/12/2026).
+//    role 'sick' = nghỉ có giấy chứng nhận bệnh viện, 'maternity' = nghỉ thai sản.
+// 4. Nghỉ đột xuất báo chậm nhất 08:00 ngày hôm sau; báo muộn hơn thì trừ phép x1,5 thời gian nghỉ.
+import { todayStr, addDays, compareDates, isPastHour } from '@/lib/dates.js'
+
+export const POLICY = { annualQuota: 12, suddenDeadlineHour: 8, latePenalty: 1.5 }
+
+const round2 = (n) => Math.round(n * 100) / 100
+
+// Loại nghỉ được gửi đơn sau khi đã nghỉ, không tính là nghỉ đột xuất.
+export const AFTER_ROLES = ['sick', 'maternity']
+// Loại nghỉ phải đính kèm giấy tờ.
+export const needsCertificate = (role) => role === 'sick'
+
+// Ngày bắt đầu nghỉ không sau hôm nay nghĩa là chưa kịp duyệt trước khi nghỉ.
+export function noticeOf(start, role, today = todayStr()) {
+  if (!start || compareDates(start, today) > 0) return 'planned'
+  return AFTER_ROLES.includes(role) ? 'after' : 'sudden'
+}
+// Hạn báo nghỉ đột xuất: 08:00 ngày hôm sau ngày bắt đầu nghỉ.
+export const suddenDeadline = (start) => addDays(start, 1)
+// Báo muộn chỉ bị trừ x1,5 với phép năm (tiền tố [Nghỉ Đột Xuất] của Leave Advance là loại phép năm).
+export const isLate = (start, role) => role === 'annual' && noticeOf(start, role) === 'sudden' && isPastHour(suddenDeadline(start), POLICY.suddenDeadlineHour)
+export const deducted = (days, late) => (late ? round2(days * POLICY.latePenalty) : days)
+
+// Vì sao không tạm ứng được. Mảng rỗng là đủ điều kiện.
+export function advanceBlockers(annual, totalDeduct, largestShort) {
+  const out = []
+  if (!annual?.official) out.push('phép năm chỉ áp dụng khi đã ký hợp đồng lao động chính thức')
+  if (annual?.debt > 0) out.push(`bạn còn nợ ${String(annual.debt).replace('.', ',')} ngày phép tạm ứng trước đó`)
+  // Sau đơn này, tổng phép năm đã dùng và đang chờ không vượt quỹ cả năm.
+  if (annual && annual.used + annual.pending + totalDeduct > annual.quota + 1e-9) {
+    out.push(`vượt quỹ ${annual.quota} ngày phép của năm`)
+  }
+  if (annual?.maxAdvancePerRequest != null && largestShort > annual.maxAdvancePerRequest) {
+    out.push(`mỗi lần chỉ được ứng tối đa ${annual.maxAdvancePerRequest} ngày`)
+  }
+  return out
+}
+
+// Kế hoạch cho từng kỳ nghỉ: phép năm trừ bao nhiêu, ứng bao nhiêu, kỳ nào chuyển thành nghỉ không lương.
+// periods: [{ start, days }], xếp theo ngày. choice: 'advance' | 'unpaid' (chỉ dùng khi thiếu phép năm).
+export function planLeave({ role, remaining, annual, periods, choice }) {
+  const rows = periods.map((p) => {
+    const notice = noticeOf(p.start, role)
+    const late = isLate(p.start, role)
+    return { ...p, notice, late, deduct: role === 'annual' ? deducted(p.days, late) : p.days, advance: 0, unpaid: false }
+  })
+  if (role !== 'annual' || remaining == null) return { rows, short: 0, blockers: [], advanceTotal: 0 }
+
+  // Tính thử: phép đã tích lũy dùng trước, phần thiếu là phần phải ứng.
+  let left = Math.max(0, remaining)
+  let advanceTotal = 0
+  let largestShort = 0
+  for (const r of rows) {
+    const use = Math.min(left, r.deduct)
+    left = round2(left - use)
+    r.short = round2(r.deduct - use)
+    advanceTotal = round2(advanceTotal + r.short)
+    largestShort = Math.max(largestShort, r.short)
+  }
+  const totalDeduct = rows.reduce((n, r) => n + r.deduct, 0)
+  const blockers = advanceTotal > 0 ? advanceBlockers(annual, totalDeduct, largestShort) : []
+  const canAdvance = advanceTotal > 0 && !blockers.length
+  if (canAdvance && choice === 'advance') {
+    for (const r of rows) r.advance = r.short
+  } else if (advanceTotal > 0 && (!canAdvance || choice === 'unpaid')) {
+    // Còn tạm ứng được mà người dùng chưa chọn thì chưa tính gì. Ngược lại: kỳ nào không đủ phép thì cả kỳ gửi thành nghỉ không lương (như Leave Advance tự chuyển),
+    // và kỳ đó không dùng tới phép đã tích lũy.
+    let l = Math.max(0, remaining)
+    for (const r of rows) {
+      if (r.deduct <= l + 1e-9) l = round2(l - r.deduct)
+      else r.unpaid = true
+    }
+  }
+  return { rows, short: advanceTotal, blockers, canAdvance, advanceTotal }
+}
+
+export const NOTICE_LABEL = { planned: 'Có kế hoạch', sudden: 'Nghỉ đột xuất', after: 'Gửi sau khi nghỉ', sick: 'Gửi sau khi nghỉ' }

@@ -21,7 +21,7 @@ const when = computed(() => {
 </script>
 
 <template>
-  <AppBar :title="barTitle" :back="{ name: 'news' }" />
+  <AppBar :heading="false" :title="barTitle" :back="{ name: 'news' }" />
   <main id="main" class="page">
     <States v-if="loading && !issue" kind="loading" :rows="5" />
     <States v-else-if="error && !issue" kind="error" :error="error" @retry="run" />
@@ -87,7 +87,7 @@ const when = computed(() => {
 .toc::-webkit-scrollbar { display: none; }
 .toc__chip {
   flex: none; display: inline-flex; align-items: center; gap: 6px;
-  min-block-size: 40px; padding: 0 12px; border-radius: 8px;
+  min-block-size: max(40px, var(--target-size)); padding: 0 12px; border-radius: 8px;
   background: var(--surface); box-shadow: var(--shadow-control); border: 1px solid var(--hairline);
   color: var(--ink); font-weight: 500; font-size: var(--fs-label); text-decoration: none; white-space: nowrap;
   line-height: var(--lh-label);

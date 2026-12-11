@@ -23,7 +23,7 @@ const host = computed(() => {
 </script>
 
 <template>
-  <AppBar :title="barTitle" :back="{ name: 'issue', params: { id: route.params.id } }" />
+  <AppBar :heading="false" :title="barTitle" :back="{ name: 'issue', params: { id: route.params.id } }" />
   <main id="main" class="page">
     <States v-if="loading && !issue" kind="loading" :rows="4" />
     <States v-else-if="error && !issue" kind="error" :error="error" @retry="run" />

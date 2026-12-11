@@ -2,7 +2,7 @@
 // Trang đọc một tin tuyển dụng. Nhân viên chỉ xem; Phòng Nhân sự sửa hoặc gỡ tin bằng hai nút trên thanh tiêu đề.
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Pencil, Trash2, LoaderCircle, Building, MapPin, UsersThree, Hourglass, Phone } from '@/lib/icons.js'
+import { Pencil, Trash2, LoaderCircle, Building, MapPin, UsersThree, Hourglass } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -27,15 +27,12 @@ const facts = computed(() => {
   ].filter(Boolean)
 })
 
-// Mục "Cách ứng tuyển" (mục mặc định trong form đăng tin) tách thành khối riêng ở cuối, kèm nút gọi nếu có số điện thoại.
-const isApply = (s) => s.heading.trim().toLowerCase() === 'cách ứng tuyển'
-const sections = computed(() => (job.value?.sections ?? []).filter((s) => !isApply(s)))
-const apply = computed(() => (job.value?.sections ?? []).find(isApply) ?? null)
-const PHONE = /(?:\+84|0)\d{2,3}[ .]?\d{3}[ .]?\d{3,4}/
-const phone = computed(() => {
-  const m = [apply.value?.text, ...(apply.value?.items ?? [])].join(' ').match(PHONE)
-  return m ? { text: m[0], href: `tel:${m[0].replace(/[ .]/g, '')}` } : null
-})
+// Mục địa điểm và liên hệ gom vào một khối thông tin ở cuối tin. App nội bộ nên chỉ hiện dạng chữ,
+// không có nút gọi hay link.
+const INFO = ['địa điểm làm việc', 'cách ứng tuyển', 'liên hệ']
+const isInfo = (s) => INFO.includes(s.heading.trim().toLowerCase())
+const sections = computed(() => (job.value?.sections ?? []).filter((s) => !isInfo(s)))
+const info = computed(() => (job.value?.sections ?? []).filter(isInfo))
 // Kỹ năng, yêu cầu ngắn (một tên công nghệ, một kỹ năng) hiện thành thẻ để quét nhanh. Câu, hoặc mục gom nhiều thứ
 // bằng dấu phẩy, giữ dạng gạch đầu dòng.
 const asTags = (s) =>
@@ -60,7 +57,7 @@ async function confirmRemove() {
 </script>
 
 <template>
-  <AppBar title="Tin tuyển dụng" :back="{ name: 'news', query: { tab: 'jobs' } }">
+  <AppBar :heading="false" title="Tin tuyển dụng" :back="{ name: 'news', query: { tab: 'jobs' } }">
     <template v-if="isHr && job" #actions>
       <RouterLink :to="{ name: 'job-edit', params: { id: job.id } }" class="icon-btn" aria-label="Sửa tin" title="Sửa tin">
         <Pencil :size="20" aria-hidden="true" />
@@ -101,15 +98,18 @@ async function confirmRemove() {
         </section>
       </div>
 
-      <section v-if="apply" class="card job__apply" aria-labelledby="b-apply">
-        <h2 id="b-apply" class="block__h">{{ apply.heading }}</h2>
-        <ul v-if="apply.items?.length" class="prose list">
-          <li v-for="(it, i) in apply.items" :key="i">{{ it }}</li>
-        </ul>
-        <p v-if="apply.text" class="prose">{{ apply.text }}</p>
-        <a v-if="phone" :href="phone.href" class="btn btn--secondary btn--block">
-          <Phone :size="20" aria-hidden="true" /> Gọi <span class="num">{{ phone.text }}</span>
-        </a>
+      <section v-if="info.length" class="card job__info" aria-label="Địa điểm và liên hệ">
+        <dl>
+          <div v-for="s in info" :key="s.heading" class="info">
+            <dt class="info__label">{{ s.heading }}</dt>
+            <dd class="info__value">
+              <template v-if="s.items?.length">
+                <span v-for="(it, i) in s.items" :key="i" class="info__line">{{ it }}</span>
+              </template>
+              <template v-else>{{ s.text }}</template>
+            </dd>
+          </div>
+        </dl>
       </section>
     </article>
   </main>
@@ -168,6 +168,11 @@ async function confirmRemove() {
   font-size: var(--fs-secondary); font-weight: 500; line-height: var(--lh-label);
 }
 
-.job__apply { padding: 16px 16px 16px; display: grid; gap: 0; }
-.job__apply .btn { margin-block-start: 16px; }
+.job__info { padding: 0 16px; }
+.job__info dl { margin: 0; }
+.info { padding-block: 14px; }
+.info + .info { border-block-start: 1px solid var(--hairline); }
+.info__label { color: var(--text-3); font-size: var(--fs-label); line-height: var(--lh-label); margin-block-end: 2px; }
+.info__value { margin: 0; line-height: var(--lh-body); overflow-wrap: break-word; }
+.info__line { display: block; }
 </style>

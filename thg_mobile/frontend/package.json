@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "phone": "vite --open /m",
     "build": "vite build",
     "build:pages": "vite build --mode pages",
     "build:frappe": "vite build --mode frappe",

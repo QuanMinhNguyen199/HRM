@@ -61,6 +61,9 @@ export {
   PhUserPlus as UserPlus,
   PhUsersThree as UsersThree,
   PhWallet as Wallet,
+  PhReceipt as Receipt,
+  PhHandCoins as HandCoins,
+  PhCoins as Coins,
   PhWifiSlash as WifiOff,
   PhX as X,
 } from '@phosphor-icons/vue'

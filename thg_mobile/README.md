@@ -23,7 +23,10 @@ thg_mobile/
 cd frontend
 npm install
 npm run dev          # http://localhost:5180, khung điện thoại ở /m
+npm run phone        # như trên, tự mở khung điện thoại trên trình duyệt
 ```
+
+Từ thư mục gốc của repo cũng chạy được `npm run phone` và `npm run dev` (sau khi đã `npm install` trong `frontend`).
 
 Bản chạy trên máy dùng dữ liệu giả. Màn đăng nhập có sẵn tài khoản thử cho ba vai trò: nhân viên, trưởng bộ phận và Phòng Nhân sự. Mật khẩu nào cũng vào được. Muốn làm lại từ đầu thì vào Cá nhân → Đặt lại dữ liệu minh họa.
 

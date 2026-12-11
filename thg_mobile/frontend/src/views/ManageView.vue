@@ -270,13 +270,16 @@ const todayCounts = computed(() => {
             <span class="key key--pending" aria-hidden="true"></span> Chờ duyệt
             <span class="key key--left" aria-hidden="true"></span> Còn lại
           </p>
+          <p class="meta legend-note">Số ngày đã tích lũy tới nay: mỗi tháng làm việc chính thức cộng 1 ngày, tối đa 12 ngày/năm.</p>
           <div class="group">
             <div v-for="m in team.data.value.leave" :key="m.id" class="bal">
               <div class="bal__head">
                 <span class="bal__name">{{ m.name }}</span>
-                <span class="num bal__left"><strong>{{ fmtNumber(m.remaining) }}</strong> / {{ fmtNumber(m.allocated) }} ngày còn lại</span>
+                <span v-if="m.remaining == null" class="bal__left">Chưa có phép năm</span>
+                <span v-else class="num bal__left"><strong>{{ fmtNumber(Math.max(0, m.remaining)) }}</strong> / {{ fmtNumber(m.allocated) }} ngày còn lại</span>
               </div>
               <div
+                v-if="m.remaining != null"
                 class="bar"
                 role="img"
                 :aria-label="`Đã dùng ${fmtNumber(m.used)}, chờ duyệt ${fmtNumber(m.pending)}, còn lại ${fmtNumber(m.remaining)} trên ${fmtNumber(m.allocated)} ngày`"
@@ -284,7 +287,7 @@ const todayCounts = computed(() => {
                 <span class="bar__used" :style="{ inlineSize: `${(m.used / m.allocated) * 100}%` }" />
                 <span class="bar__pending" :style="{ inlineSize: `${(m.pending / m.allocated) * 100}%` }" />
               </div>
-              <p v-if="m.probation" class="meta">Đang thử việc</p>
+              <p v-if="m.probation" class="meta">Đang thử việc. Phép năm áp dụng từ khi ký hợp đồng chính thức.</p>
             </div>
           </div>
         </section>
@@ -307,6 +310,7 @@ const todayCounts = computed(() => {
   .tile dd { margin: 0;  }
 }
 
+.legend-note { padding-inline: 4px; margin-block: -4px 8px; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-block-end: 8px; padding-inline: 4px; }
 .key { inline-size: 10px; block-size: 10px; border-radius: 2px; margin-inline-start: 8px; }
 .key:first-child { margin-inline-start: 0; }

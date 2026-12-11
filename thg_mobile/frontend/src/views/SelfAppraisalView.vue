@@ -52,7 +52,7 @@ async function save() {
 </script>
 
 <template>
-  <AppBar title="Tự đánh giá" :back="{ name: 'appraisal' }" />
+  <AppBar :heading="false" title="Tự đánh giá" :back="{ name: 'appraisal' }" />
   <main id="main" class="page" :class="{ 'page--with-action': data && !locked }">
     <States v-if="loading && !data" kind="loading" :rows="3" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />

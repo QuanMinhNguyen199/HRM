@@ -1,6 +1,6 @@
 // DỮ LIỆU MINH HỌA. Tên người, mã nhân viên, email, số điện thoại, loại nghỉ và số dư đều là giả lập,
 // không phải dữ liệu Frappe HR của THG. Ngày tháng được tạo theo ngày hiện tại để bản demo luôn "mới".
-import { todayStr, addDays, isWeekend, instantAgo, workingDaysBetween, minutesBetween } from '@/lib/dates.js'
+import { todayStr, addDays, isWeekend, instantAgo, workingDaysBetween, minutesBetween, pd } from '@/lib/dates.js'
 import { probationTemplate, staffTemplate, teamLeadTemplate, probationCriteria, weightedScore } from './appraisal.js'
 import w49 from './newsletter-w49.js'
 
@@ -54,19 +54,58 @@ export function buildDemo() {
     { id: 'GEO-DEMO-15', name: 'Hoàng Gia Bảo', designation: 'Business Analyst', dateOfJoining: D(-150) },
   ].map((p) => ({ ...p, department: me.department, company: 'THG', email: `${p.id.toLowerCase()}@example.com` }))
 
+  // role: vai trò của loại nghỉ trong chính sách THG (lib/leavePolicy.js).
+  // Phép năm "allocated" là số ngày đã tích lũy: cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa 12/năm.
+  // Ngày minh họa là tháng 12 nên đã tích lũy 11 ngày (đủ tháng 1 đến tháng 11).
   const leaveTypes = [
-    { name: 'Nghỉ phép năm', allocated: 12, used: 8.5, pending: 1, unit: 'ngày', counts: true },
-    { name: 'Nghỉ bù', allocated: 2, used: 0.5, pending: 0, unit: 'ngày', counts: true },
-    { name: 'Nghỉ ốm', allocated: null, used: 1, pending: 0, unit: 'ngày', counts: false, note: 'Không trừ vào phép năm' },
-    { name: 'Nghỉ việc riêng có lương (hiếu, hỉ)', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
-    { name: 'Nghỉ không lương', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
+    { name: 'Nghỉ phép năm', role: 'annual', allocated: 11, used: 8.5, pending: 1, unit: 'ngày', counts: true },
+    { name: 'Nghỉ bù', role: 'comp', allocated: 2, used: 0.5, pending: 0, unit: 'ngày', counts: true },
+    { name: 'Nghỉ có giấy chứng nhận bệnh viện', role: 'sick', allocated: null, used: 1, pending: 0, unit: 'ngày', counts: false, note: 'Không trừ vào phép năm' },
+    { name: 'Nghỉ thai sản', role: 'maternity', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
+    { name: 'Nghỉ việc riêng có lương (hiếu, hỉ)', role: 'other', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
+    { name: 'Nghỉ không lương', role: 'lwp', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
   ]
+  // Thông tin phép năm của tài khoản đang đăng nhập. maxAdvancePerRequest để trống: bản thật đọc từ
+  // Leave Advance Settings của Frappe HR; bản minh họa không tự đặt con số.
+  const annualInfo = { official: true, quota: 12, maxAdvancePerRequest: null }
+
+  // Phiếu lương của ba tháng trước, đều đã gửi email. Số tiền là số minh họa, không theo thang lương của THG.
+  const payslips = [1, 2, 3].map((back) => {
+    const first = pd(todayStr()).with({ day: 1 }).subtract({ months: back })
+    const last = first.add({ months: 1 }).subtract({ days: 1 })
+    const from = first.toString()
+    const to = last.toString()
+    const workingDays = workingDaysBetween(from, to)
+    const paymentDays = back === 2 ? workingDays - 1 : workingDays
+    const base = Math.round((18000000 * paymentDays) / workingDays / 1000) * 1000
+    const earnings = [
+      { label: 'Lương cơ bản', amount: base },
+      { label: 'Phụ cấp ăn trưa', amount: 730000 },
+      { label: 'Phụ cấp điện thoại', amount: 300000 },
+      ...(back === 1 ? [{ label: 'Thưởng dự án', amount: 2000000 }] : []),
+    ]
+    const insured = 18000000
+    const deductions = [
+      { label: 'BHXH (8%)', amount: insured * 0.08 },
+      { label: 'BHYT (1,5%)', amount: insured * 0.015 },
+      { label: 'BHTN (1%)', amount: insured * 0.01 },
+      { label: 'Thuế TNCN', amount: back === 1 ? 412000 : 268000 },
+    ]
+    const gross = earnings.reduce((n, x) => n + x.amount, 0)
+    const deduction = deductions.reduce((n, x) => n + x.amount, 0)
+    return {
+      id: `DEMO-SLIP-${to.slice(0, 7)}`, from, to, currency: 'VND', workingDays, paymentDays,
+      gross, deduction, net: gross - deduction, earnings, deductions,
+      emailedAt: instantAgo({ days: back * 30 - 25 }),
+    }
+  })
 
   const shiftTypes = ['Ca hành chính (08:30–17:30)', 'Ca sớm (07:00–16:00)', 'Ca muộn (10:00–19:00)']
 
-  const leaveFields = (leaveType, from, to, reason) => ({
-    leaveType, mode: 'full', from, to, totalDays: workingDaysBetween(from, to), reason,
-  })
+  const leaveFields = (leaveType, from, to, reason, extra = {}) => {
+    const totalDays = workingDaysBetween(from, to)
+    return { leaveType, mode: 'full', from, to, totalDays, reason, notice: 'planned', deductDays: totalDays, ...extra }
+  }
 
   let seq = 100
   const mk = (kind, owner, status, fields, ago, extra = {}) => {
@@ -100,12 +139,15 @@ export function buildDemo() {
 
   const [ha, huy, lan, long, bao] = team
   const approvals = [
-    mk('leave', ha, 'open', leaveFields('Nghỉ phép năm', W(3), W(4), 'Về quê dự đám cưới người thân'), { hours: 3 }),
+    // Đang thử việc nên chưa có phép năm: đơn gửi thành nghỉ không lương.
+    mk('leave', ha, 'open', leaveFields('Nghỉ không lương', W(3), W(4), 'Về quê dự đám cưới người thân'), { hours: 3 }),
+    // Nghỉ đột xuất báo muộn quá 08:00 hôm sau: khi duyệt trừ phép x1,5.
+    mk('leave', long, 'open', leaveFields('Nghỉ phép năm', W(-2), W(-2), 'Con ốm đột xuất, phải đưa đi khám', { notice: 'sudden', late: true, deductDays: 1.5, handover: 'Hoàng Gia Bảo nhận việc gấp' }), { hours: 7 }),
     mk('ot', huy, 'open', { date: W(-1), fromTime: '18:30', toTime: '22:00', minutes: minutesBetween('18:30', '22:00'), reason: 'Xử lý sự cố cụm Kubernetes' }, { hours: 5 }),
     mk('wfh', lan, 'open', { reasonType: 'On Duty', from: W(2), to: W(3), reason: 'Khảo sát dữ liệu tại văn phòng khách hàng' }, { hours: 26 }),
     mk('checkin', bao, 'open', { date: W(-2), timeIn: '08:20', timeOut: '', reason: 'Máy chấm công lỗi khi ra về' }, { days: 1, hours: 4 }),
     mk('shift', long, 'open', { shiftType: 'Ca muộn (10:00–19:00)', from: W(5), to: W(9), reason: 'Phối hợp với nhóm đối tác lệch múi giờ' }, { days: 2 }),
-    mk('leave', huy, 'approved', leaveFields('Nghỉ ốm', W(-4), W(-4), 'Sốt, có giấy khám'), { days: 4 }),
+    mk('leave', huy, 'approved', leaveFields('Nghỉ có giấy chứng nhận bệnh viện', W(-4), W(-4), 'Sốt, đã đi khám', { notice: 'after', certificate: { name: 'giay-chung-nhan-minh-hoa.jpg', url: null } }), { days: 4 }),
     mk('leave', bao, 'rejected', leaveFields('Nghỉ phép năm', W(-1), W(1), 'Du lịch'), { days: 6 }, { note: 'Trùng đợt nghiệm thu với khách hàng, đề nghị dời sang tuần sau.' }),
   ]
 
@@ -130,12 +172,13 @@ export function buildDemo() {
     { ...long, today: { status: 'leave', note: 'Nghỉ phép năm' } },
     { ...bao, today: { status: 'absent' } },
   ]
+  // allocated = số ngày phép năm đã tích lũy tới nay (theo tháng làm việc chính thức, tối đa 12).
   const teamLeave = [
-    { ...ha, allocated: 12, used: 1, pending: 2 },
-    { ...huy, allocated: 12, used: 6.5, pending: 0 },
-    { ...lan, allocated: 12, used: 9, pending: 0 },
-    { ...long, allocated: 14, used: 11.5, pending: 0 },
-    { ...bao, allocated: 12, used: 3, pending: 0 },
+    { ...ha, official: false, allocated: 0, used: 0, pending: 0 },
+    { ...huy, official: true, allocated: 11, used: 6.5, pending: 0 },
+    { ...lan, official: true, allocated: 9, used: 7, pending: 0 },
+    { ...long, official: true, allocated: 11, used: 9.5, pending: 1.5 },
+    { ...bao, official: true, allocated: 3, used: 1, pending: 0 },
   ]
 
   const huyRatings = Object.fromEntries(probationCriteria.map((c, i) => [c.title, i % 3 === 0 ? 5 : 4]))
@@ -160,6 +203,22 @@ export function buildDemo() {
       feedbackReceived: [
         { ratings: { 'Tinh thần trách nhiệm': 5, 'Ngoại hình, tác phong': 4 }, comment: 'Chủ động hỗ trợ thành viên mới, buổi chia sẻ RAG rất thực tế.', at: instantAgo({ days: 5 }) },
       ],
+    },
+    // Phiếu của tài khoản không phải trưởng bộ phận: cấp Nhân viên. Nhận xét nhận được chính là phiếu DEMO-PF-02
+    // mà trưởng bộ phận đã gửi, để hai phía khớp nhau.
+    staffMine: {
+      id: 'DEMO-APR-02',
+      cycle: 'Đánh giá Quý 4/2026 (minh họa)',
+      period: { from: D(-70), to: D(20) },
+      template: staffTemplate,
+      status: 'open',
+      goals: [
+        { kra: 'Hoàn thành công việc được giao', title: 'Đưa pipeline triển khai model lên môi trường production', progress: 75 },
+        { kra: 'Phát triển chuyên môn', title: 'Viết tài liệu vận hành cụm Kubernetes', progress: 30 },
+      ],
+      selfRatings: null,
+      selfReflection: '',
+      feedbackReceived: [{ ratings: huyRatings, comment: huyFeedback.comment, at: huyFeedback.submittedAt }],
     },
     tasks: [
       {
@@ -244,7 +303,7 @@ export function buildDemo() {
   ].map((r) => ({ ...r, history: r.history ?? reqHistory(r.createdAt, r.requestedBy) }))
 
   return {
-    me, personas, team, leaveTypes, shiftTypes, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
+    me, personas, team, leaveTypes, annualInfo, payslips, shiftTypes, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
     uploads: [], issues: [], requisitions, departments, designations, locations,
   }
 }

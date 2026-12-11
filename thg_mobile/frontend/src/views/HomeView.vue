@@ -66,7 +66,7 @@ const bar = computed(() => {
           <RouterLink :to="{ name: 'balances' }" class="section__link">Chi tiết</RouterLink>
         </div>
         <p class="leave__value num">
-          {{ fmtNumber(data.annual.remaining) }}<span class="leave__unit"> / {{ fmtNumber(data.annual.allocated) }} ngày</span>
+          {{ fmtNumber(data.annual.remaining) }}<span class="leave__unit"> / {{ fmtNumber(data.annual.allocated) }} ngày đã tích lũy</span>
         </p>
         <div v-if="bar" class="leave__bar" aria-hidden="true">
           <span class="seg seg--used" :style="{ inlineSize: bar.used }" />

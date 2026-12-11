@@ -40,7 +40,7 @@ defineExpose({ open, close })
   >
     <div class="sheet__grip" aria-hidden="true" />
     <div class="sheet__head">
-      <h1 :id="titleId" class="sheet__title">{{ title }}</h1>
+      <h2 :id="titleId" class="sheet__title">{{ title }}</h2>
       <button v-if="dismissible" type="button" class="icon-btn" aria-label="Đóng" @click="close">
         <X :size="22" aria-hidden="true" />
       </button>

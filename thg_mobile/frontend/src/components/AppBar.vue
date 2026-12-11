@@ -8,6 +8,8 @@ const props = defineProps({
   title: { type: String, default: '' },
   back: { type: [Boolean, String, Object], default: false },
   large: { type: Boolean, default: false },
+  // false khi nội dung màn đã có h1 riêng (tiêu đề đơn, tên bài…), để mỗi màn chỉ có một h1.
+  heading: { type: Boolean, default: true },
 })
 const router = useRouter()
 
@@ -52,7 +54,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disc
       <button v-if="back" type="button" class="icon-btn appbar__back" aria-label="Quay lại" @click="goBack">
         <ArrowLeft :size="24" aria-hidden="true" />
       </button>
-      <h1 class="appbar__title"><slot name="title">{{ title }}</slot></h1>
+      <component :is="heading ? 'h1' : 'p'" class="appbar__title"><slot name="title">{{ title }}</slot></component>
       <div class="appbar__actions"><slot name="actions" /></div>
     </div>
   </header>
@@ -87,7 +89,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disc
 .appbar__title {
   flex: 1; min-inline-size: 0;
   font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group);
-  padding-inline: 8px;
+  padding-inline: 8px; color: var(--ink); text-wrap: balance;
 }
 .appbar--large .appbar__inner { min-block-size: 64px; }
 .appbar--large .appbar__title { font-size: var(--fs-page); font-weight: 600; line-height: var(--lh-page); }

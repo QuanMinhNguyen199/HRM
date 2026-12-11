@@ -29,8 +29,10 @@ export function requestSummary(r) {
   switch (r.kind) {
     case 'leave': {
       const days = fmtNumber(f.totalDays)
-      if (f.mode === 'hours') return `${f.leaveType} · ${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}`
-      return `${f.leaveType} · ${fmtRange(f.from, f.to)} · ${days} ngày`
+      // Đánh dấu ngắn các trường hợp người duyệt cần để ý (chính sách THG): đột xuất, báo muộn, tạm ứng.
+      const tag = f.late ? ' · đột xuất, báo muộn' : f.notice === 'sudden' ? ' · đột xuất' : f.advanceDays ? ` · tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
+      if (f.mode === 'hours') return `${f.leaveType} · ${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}${tag}`
+      return `${f.leaveType} · ${fmtRange(f.from, f.to)} · ${days} ngày${tag}`
     }
     case 'wfh':
       return `${f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'} · ${fmtRange(f.from, f.to)}`
