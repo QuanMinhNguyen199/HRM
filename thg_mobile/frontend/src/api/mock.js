@@ -4,11 +4,13 @@ import { buildDemo } from '@/data/demo.js'
 import w49 from '@/data/newsletter-w49.js'
 import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
-import { todayStr, nowIso, addDays } from '@/lib/dates.js'
+import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal } from '@/lib/dates.js'
+import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
+import { LATE_ALLOWANCE_MIN, workDay } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
 import { advanceBlockers } from '@/lib/leavePolicy.js'
 
-const KEY = 'thg-demo-v6' // v5: nghỉ có giấy chứng nhận bệnh viện, nghỉ thai sản, phiếu lương
+const KEY = 'thg-demo-v10' // v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -79,7 +81,10 @@ const myTasks = () => (can('manager') ? state.appraisal.tasks : [])
 const myDone = () => (can('manager') ? state.appraisal.done : [])
 // Thông báo duyệt đơn và giao nhận xét chỉ gửi cho trưởng bộ phận.
 const MANAGER_KINDS = new Set(['approval', 'appraisal'])
-const myNotifications = () => state.notifications.filter((n) => can('manager') || !MANAGER_KINDS.has(n.kind))
+// Tin tuyển dụng chỉ dành cho Phòng Nhân sự và trưởng bộ phận (chốt ngày 11/12/2026).
+const canSeeJobs = () => can('hr') || can('manager')
+// Thông báo có `recipient` chỉ gửi cho đúng người đó (ví dụ trưởng bộ phận xem hồ sơ ứng tuyển).
+const myNotifications = () => state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs())))
 function requireRole(role, message = 'Bạn không có quyền thực hiện thao tác này.') {
   if (!can(role)) throw new Error(message)
 }
@@ -101,8 +106,11 @@ export async function getHome() {
   const upcoming = state.myRequests
     .filter((r) => r.kind === 'leave' && r.status !== 'rejected' && r.status !== 'cancelled' && (r.fields.from ?? r.fields.date) >= todayStr())
     .sort((a, b) => (a.fields.from ?? a.fields.date).localeCompare(b.fields.from ?? b.fields.date))[0]
-  const today = state.attendance.find((a) => a.date === todayStr()) ?? null
+  const todayRow = state.attendance.find((a) => a.date === todayStr())
+  const today = todayRow ? dayOut(todayRow) : null
+  const { days, ...late } = lateAllowance()
   return clone({
+    late,
     annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: state.annualInfo.quota },
     compOff: { name: state.leaveTypes[1].name, remaining: balanceOf(state.leaveTypes[1]) },
     today,
@@ -110,9 +118,11 @@ export async function getHome() {
     upcomingLeave: upcoming ?? null,
     approvalsPending: can('manager') ? state.approvals.filter((r) => r.status === 'open').length : 0,
     requisitionsPending: can('hr') ? state.requisitions.filter((r) => r.status === 'open').length : 0, // Tạm hoãn không tính là việc cần làm
+    applicantsNew: can('hr') ? (state.applicants ?? []).filter((a) => ['new', 'reviewed'].includes(a.stage)).length : 0,
+    applicantsToReview: visibleApplicants().filter((a) => applicantOut(a).canReview).length,
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
     latestIssue: issueSummary(allIssues()[0]),
-    latestJobs: (await listJobsInternal()).slice(0, 2),
+    latestJobs: canSeeJobs() ? (await listJobsInternal()).slice(0, 2) : [],
     unread: myNotifications().filter((n) => !n.read).length,
   })
 }
@@ -241,9 +251,30 @@ export async function getPayslip(id) {
   if (!p) throw new Error('Không tìm thấy phiếu lương này.')
   return clone(p)
 }
+// Giờ công theo quy tắc THG (lib/attendance.js). Nghỉ phép, làm từ xa không tính vào quỹ.
+// Ngày đã qua mà thiếu giờ ra: chưa tính về sớm, hiện "Thiếu giờ ra" để nhân viên gửi đơn sửa giờ.
+function dayOut(a) {
+  if (a.status === 'wfh' || a.status === 'leave') return { ...a, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }
+  if (!a.in) return { ...a, status: 'absent', lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }
+  const w = workDay(a.in, a.out)
+  // Hôm nay chưa chấm ra: đang trong ngày làm, chưa tính đủ công hay thiếu giờ.
+  const status = w.late ? 'late' : w.early ? 'early' : a.out ? 'present' : a.date === todayStr() ? 'working' : 'incomplete'
+  return { ...a, status, lateMinutes: w.late, earlyMinutes: w.early, shortMinutes: w.short, requiredOut: w.requiredOut }
+}
+function lateAllowance() {
+  const month = todayStr().slice(0, 7)
+  const days = state.attendance.filter((a) => a.date.startsWith(month)).map(dayOut)
+    .filter((d) => d.shortMinutes > 0).map((d) => ({ date: d.date, minutes: d.shortMinutes, late: d.lateMinutes, early: d.earlyMinutes }))
+  const total = days.reduce((n, d) => n + d.minutes, 0)
+  return { month, allowance: LATE_ALLOWANCE_MIN, total, used: Math.min(total, LATE_ALLOWANCE_MIN), over: Math.max(0, total - LATE_ALLOWANCE_MIN), days }
+}
+export async function getLateAllowance() {
+  await delay()
+  return clone(lateAllowance())
+}
 export async function getAttendance() {
   await delay()
-  return clone(state.attendance)
+  return clone(state.attendance.map(dayOut))
 }
 
 // ---------- Đánh giá ----------
@@ -321,6 +352,8 @@ function issueSummary(issue) {
     articleCount: articles.length,
     sectionCount: issue.sections.length,
     lead: articles[0]?.title ?? '',
+    // Ba bài đầu cho mục "Trong số này" ở thẻ bản tin mới nhất, theo đúng thứ tự trong số.
+    headlines: articles.slice(0, 3).map((a) => ({ id: a.id, title: a.title, source: a.source ?? '' })),
     parse: issue.parse ?? 'text',
   }
 }
@@ -406,7 +439,18 @@ export async function discardIssue(id) {
 
 // ---------- Tin tuyển dụng ----------
 // Phòng Nhân sự tạo và sửa tin ngay trong app bằng form. Không đăng tin tuyển dụng từ PDF.
-async function listJobsInternal() {
+// Trưởng bộ phận Phòng Nhân sự chọn để cho ý kiến hồ sơ của một tin. Ngoài tài khoản minh họa Lê Minh Anh,
+// các tên còn lại là giả lập và không đăng nhập được.
+function reviewerOptions() {
+  const m = state.personas?.manager ?? state.me
+  return [
+    { id: m.id, name: m.name, department: m.department, designation: m.designation },
+    { id: 'GEO-DEMO-41', name: 'Ngô Thanh Bình', department: 'Data Platform', designation: 'Trưởng nhóm Data Platform' },
+    { id: 'GEO-DEMO-42', name: 'Đinh Hải Yến', department: 'Kinh doanh', designation: 'Trưởng phòng Kinh doanh' },
+  ]
+}
+const reviewerName = (id) => reviewerOptions().find((r) => r.id === id)?.name ?? null
+function jobsSync() {
   const seeded = seedJobs.map((j) => ({ ...j, postedOn: addDays(todayStr(), -j.postedDaysAgo), status: 'published', uploadedBy: 'Phòng Nhân sự' }))
   const removed = new Set(state.removedJobs ?? [])
   const edits = state.jobEdits ?? {}
@@ -414,20 +458,48 @@ async function listJobsInternal() {
     .filter((j) => !removed.has(j.id))
     .map((j) => ({ ...j, ...(edits[j.id] ?? {}) }))
 }
+async function listJobsInternal() {
+  return jobsSync()
+}
+// Người cho ý kiến hồ sơ của một tin: người Phòng Nhân sự chọn trên tin, nếu không chọn thì là người gửi đề nghị tuyển dụng.
+function jobReviewer(j) {
+  if (!j) return null
+  if (j.reviewerId) return reviewerName(j.reviewerId)
+  const req = state.requisitions.find((r) => r.jobId === j.id || r.id === j.requisitionId)
+  return req?.requestedBy ?? null
+}
 export async function listJobs() {
   await delay()
+  if (!canSeeJobs()) throw new Error('Bạn không có quyền xem tin tuyển dụng.')
   return clone(await listJobsInternal())
 }
 export async function getJob(id) {
   await delay()
+  if (!canSeeJobs()) throw new Error('Bạn không có quyền xem tin tuyển dụng.')
   const j = (await listJobsInternal()).find((x) => x.id === id)
   if (!j) throw new Error('Tin tuyển dụng này đã được gỡ.')
   const requisition = state.requisitions.find((r) => r.jobId === id)
-  return clone({ ...j, requisitionId: requisition?.id ?? j.requisitionId ?? null })
+  return clone({ ...j, requisitionId: requisition?.id ?? j.requisitionId ?? null, reviewerId: j.reviewerId ?? null, reviewer: jobReviewer(j) })
 }
 export async function getJobFormOptions() {
   await delay(120, 220)
-  return clone({ departments: state.departments, designations: state.designations, locations: state.locations })
+  return clone({ departments: state.departments, designations: state.designations, locations: state.locations, reviewers: reviewerOptions() })
+}
+function checkReviewer(id) {
+  if (!id) return null
+  if (!reviewerName(id)) throw new Error('Không tìm thấy trưởng bộ phận đã chọn. Chọn lại người cho ý kiến hồ sơ.')
+  return id
+}
+// Phòng Nhân sự vừa chọn người cho ý kiến: báo cho họ nếu tin đã có hồ sơ đạt vòng sàng lọc đang chờ.
+function notifyNewReviewer(job, before) {
+  const name = jobReviewer(job)
+  if (!name || name === before) return
+  const waiting = (state.applicants ?? []).filter((a) => a.jobId === job.id && a.stage === 'shortlisted').length
+  if (!waiting) return
+  state.notifications.unshift({
+    id: `n-rv-${job.id}-${Date.now().toString(36)}`, kind: 'applicant', title: 'Phòng Nhân sự nhờ bạn cho ý kiến hồ sơ ứng tuyển',
+    body: `${job.title} · ${waiting} hồ sơ đang chờ`, at: nowIso(), read: false, recipient: name, to: { name: 'applicants', query: { tin: job.id } },
+  })
 }
 function cleanJob(data) {
   const title = data.title?.trim()
@@ -441,6 +513,7 @@ function cleanJob(data) {
     summary: data.summary?.trim() ?? '',
     sections: (data.sections ?? []).filter((s) => s.heading?.trim() && (s.items?.length || s.text?.trim())),
     parse: 'text',
+    reviewerId: checkReviewer(data.reviewerId),
   }
 }
 export async function createJob(data) {
@@ -464,9 +537,11 @@ export async function updateJob(id, data) {
   requireRole('hr', 'Chỉ Phòng Nhân sự được sửa tin tuyển dụng.')
   await delay()
   const patch = cleanJob(data)
+  const before = jobReviewer(jobsSync().find((j) => j.id === id))
   const own = state.uploads.find((j) => j.id === id)
   if (own) Object.assign(own, patch, { updatedAt: nowIso() })
   else state.jobEdits = { ...(state.jobEdits ?? {}), [id]: { ...patch, updatedAt: nowIso() } }
+  notifyNewReviewer(jobsSync().find((j) => j.id === id), before)
   save()
 }
 export async function unpublishJob(id) {
@@ -561,6 +636,139 @@ export async function markRequisitionFilled(id, { unpublish = true } = {}) {
   r.history.push({ at: nowIso(), by: state.me.name, action: 'filled' })
   save()
   return clone(r)
+}
+
+// ---------- Hồ sơ ứng tuyển (Job Applicant) ----------
+// Phòng Nhân sự sàng lọc: Đạt vòng hồ sơ, Tạm giữ hoặc Loại. Hồ sơ đạt chuyển cho người gửi đề nghị tuyển dụng
+// của vị trí đó xem và gửi ý kiến (Phù hợp / Chưa phù hợp) về Phòng Nhân sự. Chỉ Phòng Nhân sự quyết định mời
+// phỏng vấn hay loại. Tin do Phòng Nhân sự tự tạo (không có đề nghị) thì Phòng Nhân sự chọn trưởng bộ phận cho ý kiến
+// ngay trên tin; không chọn ai thì Phòng Nhân sự quyết định luôn, không qua trưởng bộ phận.
+// Khi Phòng Nhân sự mời phỏng vấn hoặc loại, app gửi email theo mẫu cho ứng viên và báo cho trưởng bộ phận
+// (người dùng chốt ngày 11/12/2026). Bản minh họa không gửi email thật, chỉ ghi vào lịch sử hồ sơ.
+const reviewerOf = (a) => jobReviewer(jobsSync().find((j) => j.id === a.jobId)) ?? state.requisitions.find((r) => r.id === a.requisitionId)?.requestedBy ?? null
+function visibleApplicants() {
+  if (can('hr')) return state.applicants ?? []
+  // Trưởng bộ phận thấy hồ sơ đang chờ mình và hồ sơ mình đã cho ý kiến.
+  if (can('manager')) return (state.applicants ?? []).filter((a) => reviewerOf(a) === state.me.name && (a.stage === 'shortlisted' || a.opinion))
+  return []
+}
+// Trưởng bộ phận không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên.
+function applicantOut(a, full = false) {
+  const hr = can('hr')
+  const reviewer = reviewerOf(a)
+  const out = {
+    id: a.id, name: a.name, jobId: a.jobId, jobTitle: a.jobTitle, stage: a.stage, source: a.source, appliedAt: a.appliedAt,
+    reviewer, opinion: a.opinion ?? null, canScreen: hr && ['new', 'hold', 'reviewed'].includes(a.stage),
+    canReview: !!reviewer && reviewer === state.me.name && a.stage === 'shortlisted',
+  }
+  if (!full) return out
+  return {
+    ...out, referrer: a.referrer, coverLetter: a.coverLetter, cv: a.cv, history: a.history,
+    interviewAt: a.interviewAt ?? null, interviewPlace: a.interviewPlace ?? '', ...(hr ? { email: a.email, phone: a.phone } : {}),
+  }
+}
+export async function listApplicants({ job } = {}) {
+  await delay()
+  return clone(visibleApplicants().filter((a) => !job || a.jobId === job).sort((x, y) => y.appliedAt.localeCompare(x.appliedAt)).map((a) => applicantOut(a)))
+}
+export async function getApplicant(id) {
+  await delay()
+  const a = visibleApplicants().find((x) => x.id === id)
+  if (!a) throw new Error('Không tìm thấy hồ sơ này, hoặc bạn không có quyền xem.')
+  return clone(applicantOut(a, true))
+}
+export async function createApplicant(fields) {
+  requireRole('hr', 'Chỉ Phòng Nhân sự được thêm hồ sơ ứng tuyển.')
+  await delay(400, 700)
+  const name = fields.name?.trim()
+  const email = fields.email?.trim().toLowerCase()
+  // Vị trí: tin đang đăng (jobId) hoặc tên vị trí gõ tự do (position). Tên gõ trùng tên một tin thì gắn với tin đó.
+  const jobs = await listJobsInternal()
+  const norm = (t = '') => t.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')
+  const position = fields.position?.trim().replace(/\s+/g, ' ').slice(0, 140) ?? ''
+  if ((!fields.jobId && !position) || !name || !email || !fields.cv?.url) throw new Error('Còn thiếu vị trí, họ tên, email hoặc CV.')
+  if (fields.source === 'referral' && !fields.referrer?.trim()) throw new Error('Nhập tên người giới thiệu.')
+  const job = fields.jobId ? jobs.find((j) => j.id === fields.jobId) : jobs.find((j) => norm(j.title) === norm(position))
+  if (fields.jobId && !job) throw new Error('Tin tuyển dụng này không còn đăng.')
+  const title = job?.title ?? position
+  if ((state.applicants ?? []).some((x) => (job ? x.jobId === job.id : !x.jobId && norm(x.jobTitle) === norm(title)) && x.email === email)) throw new Error('Ứng viên này đã có hồ sơ cho vị trí này.')
+  const at = nowIso()
+  const req = job ? state.requisitions.find((r) => r.jobId === job.id) : null
+  const a = {
+    id: `DEMO-APP-${Date.now().toString(36)}`, name, jobId: job?.id ?? null, jobTitle: title, requisitionId: req?.id ?? job?.requisitionId ?? null,
+    stage: 'new', source: fields.source || 'other', referrer: fields.source === 'referral' ? fields.referrer.trim() : '',
+    email, phone: fields.phone?.trim() ?? '', coverLetter: fields.note?.trim() ?? '', appliedAt: at, cv: fields.cv,
+    history: [{ at, by: state.me.name, action: 'added' }],
+  }
+  state.applicants = [a, ...(state.applicants ?? [])]
+  save()
+  return clone(applicantOut(a, true))
+}
+// Email gửi ứng viên khi Phòng Nhân sự mời phỏng vấn hoặc loại. Lý do loại chỉ lưu nội bộ, không vào email.
+function checkInterview(interview) {
+  const at = interview?.at?.trim()
+  const place = interview?.place?.trim()
+  if (!at || !place) throw new Error('Nhập thời gian và địa điểm phỏng vấn để gửi thư mời.')
+  if (!isFutureLocal(at)) throw new Error('Thời gian phỏng vấn phải sau thời điểm hiện tại.')
+  return { at, place }
+}
+function applicantEmail(a, decision, interview) {
+  const tpl = EMAIL_TEMPLATES[decision]
+  if (!tpl) return null
+  const ctx = {
+    applicant_name: a.name, job_title: a.jobTitle, company: 'THG',
+    interview_time: interview?.at ? fmtPlainDateTime(interview.at) : '', interview_place: interview?.place ?? '',
+  }
+  return { to: a.email, subject: renderTemplate(tpl.subject, ctx), body: renderTemplate(tpl.body, ctx) }
+}
+export async function previewApplicantEmail(id, decision, interview = null) {
+  requireRole('hr', 'Chỉ Phòng Nhân sự xem được email gửi ứng viên.')
+  await delay(120, 220)
+  const a = (state.applicants ?? []).find((x) => x.id === id)
+  if (!a) throw new Error('Không tìm thấy hồ sơ.')
+  const mail = applicantEmail(a, decision, interview)
+  if (!mail) throw new Error('Bước này không gửi email cho ứng viên.')
+  return clone(mail)
+}
+const NOTIFY_REVIEWER = {
+  shortlisted: (a) => ({ title: 'Hồ sơ ứng tuyển cần ý kiến của bạn', body: `${a.name} · ${a.jobTitle}` }),
+  interview: (a) => ({ title: 'Phòng Nhân sự đã mời phỏng vấn', body: `${a.name} · ${a.jobTitle}` }),
+  rejected: (a) => ({ title: 'Phòng Nhân sự đã loại hồ sơ', body: `${a.name} · ${a.jobTitle}` }),
+}
+export async function decideApplicant(id, decision, note = '', interview = null) {
+  await delay(400, 700)
+  const a = (state.applicants ?? []).find((x) => x.id === id)
+  if (!a) throw new Error('Không tìm thấy hồ sơ.')
+  const v = applicantOut(a)
+  const reviewer = reviewerOf(a)
+  let ok = false
+  if (v.canScreen) {
+    // Hồ sơ chưa qua trưởng bộ phận thì "đạt" là chuyển cho trưởng bộ phận; đã có ý kiến (hoặc không có ai xem) thì mời phỏng vấn.
+    const pass = reviewer && a.stage !== 'reviewed' ? 'shortlisted' : 'interview'
+    ok = decision === 'rejected' || (decision === 'hold' && a.stage === 'new') || decision === pass
+  } else if (v.canReview) ok = decision === 'fit' || decision === 'unfit'
+  if (!ok) throw new Error('Hồ sơ này đã được xử lý, hoặc bạn không có quyền với bước này.')
+  if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do để người xem sau hiểu vì sao hồ sơ dừng lại.')
+  if (decision === 'unfit' && !note.trim()) throw new Error('Ghi lý do chưa phù hợp để Phòng Nhân sự nắm được.')
+  const slot = decision === 'interview' ? checkInterview(interview) : null
+  if ((decision === 'interview' || decision === 'rejected') && !a.email) throw new Error('Hồ sơ chưa có email, không gửi được thư cho ứng viên.')
+  const at = nowIso()
+  if (decision === 'fit' || decision === 'unfit') {
+    a.opinion = decision
+    a.stage = 'reviewed'
+  } else a.stage = decision
+  if (slot) { a.interviewAt = slot.at; a.interviewPlace = slot.place }
+  a.history.push({ at, by: state.me.name, action: decision, note: note.trim() || undefined })
+  const mail = applicantEmail(a, decision, slot)
+  if (mail) a.history.push({ at, by: state.me.name, action: 'emailed', note: mail.subject })
+  // Chỉ báo hồ sơ trưởng bộ phận được xem: vừa chuyển cho họ, hoặc đã có ý kiến của họ.
+  // Hồ sơ bị loại ngay ở vòng sàng lọc chưa qua tay trưởng bộ phận nên không báo.
+  const msg = NOTIFY_REVIEWER[decision]
+  if (reviewer && msg && (decision === 'shortlisted' || a.opinion)) {
+    state.notifications.unshift({ id: `n-${a.id}-${Date.now().toString(36)}`, kind: 'applicant', ...msg(a), at, read: false, recipient: reviewer, to: { name: 'applicant', params: { id: a.id } } })
+  }
+  save()
+  return clone(applicantOut(a, true))
 }
 
 // ---------- Thông báo ----------

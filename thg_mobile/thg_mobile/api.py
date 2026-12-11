@@ -10,6 +10,7 @@ Trước khi dùng cần kiểm tra trên bản dev:
 import json
 import re
 from datetime import datetime, time
+from html import unescape as html_unescape
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -455,24 +456,16 @@ def create_request(kind, fields):
             key = f"thg_leave_batch:{f['batch']}"
             frappe.cache().set_value(key, _batch_days(f["batch"]) + flt(f.get("deductDays") or f.get("totalDays")), expires_in_sec=600)
         f["leaveType"] = leave_type
-        if f.get("mode") == "hours":
-            # Leave Application chuẩn không có nghỉ theo giờ. Tạm ghi nửa ngày + giờ trong mô tả.
-            # Cần THG chốt cách tính (PRODUCT.md, Chưa quyết định).
-            date = f["date"]
-            doc = frappe.get_doc({
-                "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
-                "from_date": date, "to_date": date, "half_day": 1, "half_day_date": date,
-                "description": f'{prefix}[{f["fromTime"]}–{f["toTime"]}] {f.get("reason", "")}',
-                "leave_approver": get_leave_approver(me), "status": "Open",
-            })
-        else:
-            half = bool(f.get("halfDay")) and f["from"] == f["to"]
-            doc = frappe.get_doc({
-                "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
-                "from_date": f["from"], "to_date": f["to"], "half_day": cint(half),
-                "half_day_date": f["from"] if half else None, "description": prefix + f.get("reason", ""),
-                "leave_approver": get_leave_approver(me), "status": "Open",
-            })
+        # Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
+        if f.get("mode") not in (None, "full") or not f.get("from") or not f.get("to"):
+            frappe.throw(_("Đơn nghỉ chỉ nhận nghỉ cả ngày hoặc nửa ngày."))
+        half = bool(f.get("halfDay")) and f["from"] == f["to"]
+        doc = frappe.get_doc({
+            "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
+            "from_date": f["from"], "to_date": f["to"], "half_day": cint(half),
+            "half_day_date": f["from"] if half else None, "description": prefix + f.get("reason", ""),
+            "leave_approver": get_leave_approver(me), "status": "Open",
+        })
     elif kind == "wfh":
         doc = frappe.get_doc({
             "doctype": "Attendance Request", "employee": me, "from_date": f["from"], "to_date": f["to"],
@@ -606,43 +599,102 @@ def get_team():
 
 
 # ---------------------------------------------------------------- chấm công
-@frappe.whitelist()
-def get_attendance():
-    me = _employee()
-    start = add_days(nowdate(), -29)
-    logs = frappe.get_all("Employee Checkin", filters={"employee": me, "time": [">=", start]},
+# Quy tắc giờ công THG (chốt ngày 11/12/2026), giống lib/attendance.js ở frontend:
+# - Làm 8 tiếng, nghỉ trưa 1,5 tiếng (tự trừ, không cần chấm): cần có mặt 9,5 tiếng kể từ giờ vào.
+# - Giờ vào tính sớm nhất từ 08:00. Vào 08:00 đủ công lúc 17:30, vào 09:00 đủ công lúc 18:30.
+# - Vào sau 09:00 là chấm công muộn; giờ ra cần có muộn nhất là 18:30. Làm thêm không được cộng.
+# - Quỹ 2 giờ mỗi tháng trừ phần thiếu do vào muộn và về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu sau đó
+#   bị phạt theo quy định công ty (app chỉ báo, không tự tính tiền phạt).
+# Áp chung cho mọi người, không đọc Shift Type. Ngày nghỉ phép, nửa ngày, làm từ xa không tính.
+LATE_ALLOWANCE_MIN = 120
+DAY_START_MIN = 8 * 60
+LATE_AFTER_MIN = 9 * 60
+LUNCH_MIN = 90
+WORK_MIN = 8 * 60
+
+
+def _hhmm(minutes):
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _work_day(in_min, out_min):
+    """(giờ cần ra, phút vào muộn, phút về sớm). out_min None khi chưa chấm ra."""
+    start = max(in_min, DAY_START_MIN)
+    late = max(0, start - LATE_AFTER_MIN)
+    required_end = min(start, LATE_AFTER_MIN) + WORK_MIN + LUNCH_MIN
+    early = max(0, required_end - out_min) if out_min is not None else 0
+    return _hhmm(required_end), late, early
+
+
+def _attendance_rows(me, start, end):
+    """Mỗi ngày làm việc (T2–T6) từ start tới end, mới nhất trước: giờ vào – ra, trạng thái, phút vào muộn,
+    về sớm và phần thiếu trừ vào quỹ."""
+    logs = frappe.get_all("Employee Checkin", filters={"employee": me, "time": ["between", [start, f"{end} 23:59:59"]]},
                           fields=["time", "log_type"], order_by="time asc")
     marks = {str(a.attendance_date): a for a in frappe.get_all(
-        "Attendance", filters={"employee": me, "attendance_date": [">=", start], "docstatus": 1},
-        fields=["attendance_date", "status", "late_entry"])}
+        "Attendance", filters={"employee": me, "attendance_date": ["between", [start, end]], "docstatus": 1},
+        fields=["attendance_date", "status"])}
     days = {}
     for log in logs:
-        d = str(get_datetime(log.time).date())
-        row = days.setdefault(d, {"date": d, "in": None, "out": None})
-        t = _t(get_datetime(log.time).time())
-        if log.log_type == "OUT":
-            row["out"] = t
-        elif not row["in"]:
-            row["in"] = t
+        dt = get_datetime(log.time)
+        row = days.setdefault(str(dt.date()), {"in": None, "out": None})
+        m = dt.hour * 60 + dt.minute
+        # Máy chấm công không ghi IN/OUT thì lần đầu là vào, lần cuối là ra.
+        if log.log_type == "IN" or (not log.log_type and row["in"] is None):
+            if row["in"] is None:
+                row["in"] = m
+        elif row["in"] is None or m > row["in"]:
+            row["out"] = m
+    today = nowdate()
     out = []
-    for i in range(30):
-        d = str(getdate(add_days(nowdate(), -i)))
-        if getdate(d).weekday() >= 5:
-            continue
-        row = days.get(d, {"date": d, "in": None, "out": None})
-        m = marks.get(d)
-        if m and m.status == "On Leave":
-            status = "leave"
-        elif m and m.status == "Work From Home":
-            status = "wfh"
-        elif m and m.late_entry:
-            status = "late"
-        elif row["in"] or (m and m.status == "Present"):
-            status = "present"
-        else:
-            status = "absent"
-        out.append({**row, "status": status})
+    d = getdate(end)
+    while d >= getdate(start):
+        ds = str(d)
+        if d.weekday() < 5:
+            row = days.get(ds, {"in": None, "out": None})
+            m = marks.get(ds)
+            item = {"date": ds, "in": _hhmm(row["in"]) if row["in"] is not None else None,
+                    "out": _hhmm(row["out"]) if row["out"] is not None else None,
+                    "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None}
+            if m and m.status == "On Leave":
+                item["status"] = "leave"
+            elif m and m.status == "Work From Home":
+                item["status"] = "wfh"
+            elif row["in"] is None:
+                item["status"] = "present" if m and m.status in ("Present", "Half Day") else "absent"
+            elif m and m.status == "Half Day":
+                item["status"] = "present"
+            else:
+                required, late, early = _work_day(row["in"], row["out"])
+                item.update({"requiredOut": required, "lateMinutes": late, "earlyMinutes": early, "shortMinutes": late + early})
+                if late:
+                    item["status"] = "late"
+                elif early:
+                    item["status"] = "early"
+                elif row["out"] is None:
+                    # Hôm nay: đang trong ngày làm. Ngày đã qua: thiếu giờ ra, nhân viên gửi đơn sửa giờ.
+                    item["status"] = "working" if ds == today else "incomplete"
+                else:
+                    item["status"] = "present"
+            out.append(item)
+        d = getdate(add_days(d, -1))
     return out
+
+
+@frappe.whitelist()
+def get_attendance():
+    return _attendance_rows(_employee(), add_days(nowdate(), -29), nowdate())
+
+
+@frappe.whitelist()
+def get_late_allowance():
+    today = getdate(nowdate())
+    month_start = today.replace(day=1)
+    days = [{"date": r["date"], "minutes": r["shortMinutes"], "late": r["lateMinutes"], "early": r["earlyMinutes"]}
+            for r in _attendance_rows(_employee(), str(month_start), str(today)) if r["shortMinutes"]]
+    total = sum(x["minutes"] for x in days)
+    return {"month": str(month_start)[:7], "allowance": LATE_ALLOWANCE_MIN, "total": total,
+            "used": min(total, LATE_ALLOWANCE_MIN), "over": max(0, total - LATE_ALLOWANCE_MIN), "days": days}
 
 
 # ---------------------------------------------------------------- phiếu lương
@@ -730,7 +782,9 @@ def get_home():
     appraisal = get_appraisal()
     unread = frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})
     issues = list_issues()
+    late = {k: v for k, v in get_late_allowance().items() if k != "days"}
     return {
+        "late": late,
         "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA)},
         "compOff": others[0] if others else None,
         "today": next((a for a in att if a["date"] == today), None),
@@ -738,9 +792,12 @@ def get_home():
         "upcomingLeave": upcoming[0] if upcoming else None,
         "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles else 0,
         "requisitionsPending": frappe.db.count("Job Requisition", {"status": "Pending"}) if "hr" in roles else 0,
+        "applicantsNew": len(frappe.get_all("Job Applicant", filters={"thg_stage": ["in", ["new", "reviewed"]]},
+                                            or_filters=APP_OR_FILTERS, pluck="name")) if "hr" in roles else 0,
+        "applicantsToReview": sum(1 for a in list_applicants() if a["canReview"]) if "manager" in roles else 0,
         "feedbackPending": len(appraisal["tasks"]),
         "latestIssue": issues[0] if issues else None,
-        "latestJobs": list_jobs()[:2],
+        "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],
         "unread": unread,
     }
 
@@ -925,6 +982,8 @@ def _issue_summary(d, content):
         "year": d.year or None, "range": _issue_range(d), "publishedOn": _d(d.published_on),
         "summary": content.get("summary", ""), "articleCount": len(articles), "sectionCount": len(sections),
         "lead": articles[0]["title"] if articles else "", "parse": d.parse_mode or "text",
+        # Ba bài đầu cho mục "Trong số này" ở thẻ bản tin mới nhất.
+        "headlines": [{"id": a.get("id"), "title": a.get("title", ""), "source": a.get("source", "")} for a in articles[:3]],
     }
 
 
@@ -1039,16 +1098,36 @@ def _job(d, full=False):
         "uploadedBy": _user_name(d.owner), "requisitionId": d.job_requisition or None, "parse": "text",
     }
     if full:
+        # Người cho ý kiến hồ sơ: người Phòng Nhân sự chọn trên tin, nếu không thì người gửi đề nghị tuyển dụng.
+        reviewer = _job_reviewer(d.reviewer, d.job_requisition)
+        out["reviewerId"] = d.reviewer or None
+        out["reviewer"] = frappe.db.get_value("Employee", reviewer, "employee_name") if reviewer else None
+    if full:
         out["sections"] = frappe.parse_json(d.sections_json) or []
     return out
 
 
 JOB_FIELDS = ["name", "title", "department", "location", "summary", "positions", "deadline", "posted_on", "creation",
-              "status", "owner", "job_requisition"]
+              "status", "owner", "job_requisition", "reviewer"]
+
+
+def _job_reviewer(reviewer, requisition):
+    """Employee cho ý kiến hồ sơ của một tin, hoặc None khi Phòng Nhân sự tự sàng lọc."""
+    if reviewer:
+        return reviewer
+    return frappe.db.get_value("Job Requisition", requisition, "requested_by") if requisition else None
+
+
+def _can_see_jobs(roles=None):
+    """Tin tuyển dụng chỉ dành cho Phòng Nhân sự và trưởng bộ phận; nhân viên không xem (chốt ngày 11/12/2026)."""
+    roles = roles or _roles()
+    return "hr" in roles or "manager" in roles
 
 
 @frappe.whitelist()
 def list_jobs():
+    if not _can_see_jobs():
+        frappe.throw(_("Bạn không có quyền xem tin tuyển dụng."), frappe.PermissionError)
     docs = frappe.get_all("THG Job Post", filters={"status": "Published"}, order_by="posted_on desc, creation desc",
                           fields=JOB_FIELDS)
     return [_job(d) for d in docs]
@@ -1056,8 +1135,11 @@ def list_jobs():
 
 @frappe.whitelist()
 def get_job(name):
+    roles = _roles()
+    if not _can_see_jobs(roles):
+        frappe.throw(_("Bạn không có quyền xem tin tuyển dụng."), frappe.PermissionError)
     d = frappe.get_doc("THG Job Post", name)
-    if d.status != "Published" and "hr" not in _roles():
+    if d.status != "Published" and "hr" not in roles:
         frappe.throw(_("Tin tuyển dụng này đã được gỡ."), frappe.DoesNotExistError)
     return _job(d, full=True)
 
@@ -1071,7 +1153,30 @@ def get_job_form_options():
         "designations": frappe.get_all("Designation", pluck="name", order_by="name"),
         # Địa điểm làm việc: lấy từ Branch nếu THG dùng; chưa xác nhận.
         "locations": frappe.get_all("Branch", pluck="name", order_by="name"),
+        "reviewers": _reviewer_options(),
     }
+
+
+def _reviewer_options():
+    """Người Phòng Nhân sự chọn được để cho ý kiến hồ sơ: nhân viên đang làm việc có người báo cáo trực tiếp,
+    hoặc có vai trò duyệt (MANAGER_ROLES). Cùng điều kiện "manager" của _roles()."""
+    heads = set(frappe.get_all("Employee", filters={"status": "Active", "reports_to": ["is", "set"]}, pluck="reports_to"))
+    users = set(frappe.get_all("Has Role", filters={"role": ["in", list(MANAGER_ROLES)], "parenttype": "User"},
+                               pluck="parent"))
+    rows = frappe.get_all("Employee", filters={"status": "Active"},
+                          or_filters={"name": ["in", list(heads) or [""]], "user_id": ["in", list(users) or [""]]},
+                          fields=["name", "employee_name", "department", "designation"], order_by="employee_name")
+    strip = lambda n: (n or "").rsplit(" - ", 1)[0]
+    return [{"id": r.name, "name": r.employee_name, "department": strip(r.department), "designation": r.designation or ""}
+            for r in rows]
+
+
+def _check_reviewer(employee):
+    if not employee:
+        return None
+    if employee not in {r["id"] for r in _reviewer_options()}:
+        frappe.throw(_("Không tìm thấy trưởng bộ phận đã chọn. Chọn lại người cho ý kiến hồ sơ."))
+    return employee
 
 
 def _clean_job(data):
@@ -1086,6 +1191,7 @@ def _clean_job(data):
         "location": (data.get("location") or "").strip(), "positions": cint(data.get("positions")) or None,
         "deadline": data.get("deadline") or None, "summary": (data.get("summary") or "").strip(),
         "sections_json": json.dumps(sections, ensure_ascii=False), "parse_mode": "text",
+        "reviewer": _check_reviewer(data.get("reviewerId")),
     }
 
 
@@ -1108,9 +1214,29 @@ def update_job(name, data):
     _require("hr")
     _, fields = _clean_job(data)
     d = frappe.get_doc("THG Job Post", name)
+    before = _job_reviewer(d.reviewer, d.job_requisition)
     d.update(fields)
     d.save()
+    _notify_new_reviewer(d, before)
     return _job(d, full=True)
+
+
+def _notify_new_reviewer(d, before):
+    """Phòng Nhân sự vừa đổi người cho ý kiến: báo người mới nếu tin đã có hồ sơ đạt vòng sàng lọc đang chờ."""
+    reviewer = _job_reviewer(d.reviewer, d.job_requisition)
+    if not reviewer or reviewer == before:
+        return
+    waiting = frappe.db.count("Job Applicant", {"thg_job_post": d.name, "thg_stage": "shortlisted"})
+    user = frappe.db.get_value("Employee", reviewer, "user_id")
+    if not waiting or not user or user == frappe.session.user:
+        return
+    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+    enqueue_create_notification(user, {
+        "type": "Alert", "document_type": "THG Job Post", "document_name": d.name,
+        "subject": f"Phòng Nhân sự nhờ bạn cho ý kiến hồ sơ ứng tuyển: {d.title} · {waiting} hồ sơ đang chờ",
+        "from_user": frappe.session.user,
+    })
 
 
 @frappe.whitelist()
@@ -1270,6 +1396,342 @@ def mark_requisition_filled(name, unpublish=1):
     return _requisition(d)
 
 
+# ---------------------------------------------------------------- hồ sơ ứng tuyển
+# Doctype chuẩn Job Applicant + trường tùy chỉnh thg_* (setup_fields.py). Quy trình chốt ngày 11/12/2026:
+# - Phòng Nhân sự sàng lọc: Đạt vòng hồ sơ (shortlisted), Tạm giữ (hold), Loại (rejected, bắt buộc lý do).
+# - Hồ sơ đạt chuyển cho người gửi đề nghị tuyển dụng của tin đó. Người này chỉ xem và gửi ý kiến về Phòng Nhân sự:
+#   phù hợp (fit) hoặc chưa phù hợp (unfit, bắt buộc ghi chú); hồ sơ sang vòng reviewed, ý kiến lưu ở thg_opinion.
+# - Chỉ Phòng Nhân sự quyết định mời phỏng vấn (interview) hay loại. Tin không gắn đề nghị thì không qua trưởng bộ phận.
+# - Khi Phòng Nhân sự mời phỏng vấn hoặc loại, app gửi email cho ứng viên theo Email Template (setup_fields.py)
+#   và báo trưởng bộ phận trên app. Lý do loại chỉ lưu nội bộ, không đưa vào email. Phỏng vấn, nhận việc làm ngoài app.
+# Website thehegeo.com gửi hồ sơ vào bằng create_applicant, đăng nhập API key của một tài khoản có vai trò HR User.
+APP_STAGE_STATUS = {"new": "Open", "hold": "Hold", "rejected": "Rejected", "shortlisted": "Open",
+                    "reviewed": "Open", "interview": "Open"}
+APP_SOURCES = ("website", "email", "referral", "other")
+APP_FIELDS = ["name", "applicant_name", "email_id", "phone_number", "thg_job_post", "thg_position", "thg_stage", "thg_opinion", "thg_source",
+              "thg_referrer", "thg_interview_at", "thg_interview_place", "cover_letter", "resume_attachment",
+              "creation", "owner"]
+# Hồ sơ của app: gắn với tin, hoặc có tên vị trí gõ tự do. Hồ sơ Job Applicant khác (từ Job Opening) không hiện.
+APP_OR_FILTERS = {"thg_job_post": ["is", "set"], "thg_position": ["is", "set"]}
+APP_NOTE_RE = re.compile(r"^\[(shortlisted|hold|rejected|fit|unfit|interview|emailed)\]\s*(.*)$", re.S)
+WEEKDAY_VI = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
+# Thông báo trên app cho trưởng bộ phận khi hồ sơ của vị trí họ đề nghị đổi vòng.
+APP_NOTIFY = {
+    "shortlisted": "Hồ sơ ứng tuyển cần ý kiến của bạn",
+    "interview": "Phòng Nhân sự đã mời phỏng vấn",
+    "rejected": "Phòng Nhân sự đã loại hồ sơ",
+}
+
+
+def _applicant_reviewer(job_post):
+    """Employee cho ý kiến hồ sơ của tin: người Phòng Nhân sự chọn trên tin, nếu không thì người gửi đề nghị
+    tuyển dụng. None khi Phòng Nhân sự tự sàng lọc."""
+    if not job_post:
+        return None
+    row = frappe.db.get_value("THG Job Post", job_post, ["reviewer", "job_requisition"], as_dict=True)
+    return _job_reviewer(row.reviewer, row.job_requisition) if row else None
+
+
+def _app_job_title(a):
+    """Tên vị trí: tên tin nếu hồ sơ gắn với tin, nếu không thì tên Phòng Nhân sự gõ."""
+    if a.thg_job_post:
+        return frappe.db.get_value("THG Job Post", a.thg_job_post, "title") or ""
+    return a.get("thg_position") or ""
+
+
+def _norm_title(t):
+    return " ".join((t or "").split()).casefold()
+
+
+def _applicant_access(a, roles=None, me=None):
+    """Trả (hr, reviewer_employee). Không có quyền xem thì ném lỗi như không tồn tại."""
+    roles = roles or _roles()
+    reviewer = _applicant_reviewer(a.thg_job_post)
+    if "hr" in roles:
+        return True, reviewer
+    me = me or _employee(required=False)
+    # Trưởng bộ phận thấy hồ sơ đang chờ mình và hồ sơ mình đã gửi ý kiến.
+    if "manager" in roles and reviewer and reviewer == me and (a.thg_stage == "shortlisted" or a.thg_opinion):
+        return False, reviewer
+    frappe.throw(_("Không tìm thấy hồ sơ này, hoặc bạn không có quyền xem."), frappe.DoesNotExistError)
+
+
+def _applicant_history(a):
+    """Bước nhận hồ sơ lấy từ ngày tạo; mỗi quyết định là một Comment dạng "[stage] ghi chú"."""
+    first = {"at": _iso(a.creation), "by": None if a.thg_source == "website" else _user_name(a.owner),
+             "action": "received" if a.thg_source == "website" else "added"}
+    out = [first]
+    for c in frappe.get_all("Comment", filters={"reference_doctype": "Job Applicant", "reference_name": a.name,
+                                                "comment_type": "Comment"},
+                            fields=["content", "comment_email", "owner", "creation"], order_by="creation asc"):
+        m = APP_NOTE_RE.match(frappe.utils.strip_html(c.content or "").strip())
+        if m:
+            out.append({"at": _iso(c.creation), "by": _user_name(c.owner), "action": m.group(1),
+                        "note": m.group(2).strip() or None})
+    return out
+
+
+def _applicant(a, roles=None, me=None, full=False):
+    hr, reviewer = _applicant_access(a, roles, me)
+    me = me or _employee(required=False)
+    stage = a.thg_stage or "new"
+    out = {
+        "id": a.name, "name": a.applicant_name, "jobId": a.thg_job_post or None, "jobTitle": _app_job_title(a),
+        "stage": stage, "source": a.thg_source or "other", "appliedAt": _iso(a.creation),
+        "reviewer": frappe.db.get_value("Employee", reviewer, "employee_name") if reviewer else None,
+        "opinion": a.thg_opinion or None,
+        "canScreen": hr and stage in ("new", "hold", "reviewed"),
+        "canReview": bool(reviewer) and reviewer == me and stage == "shortlisted",
+    }
+    if not full:
+        return out
+    out.update({
+        "referrer": a.thg_referrer or "", "coverLetter": frappe.utils.strip_html(a.cover_letter or ""),
+        "cv": {"name": (a.resume_attachment or "").rsplit("/", 1)[-1],
+               "url": f"/api/method/thg_mobile.api.applicant_cv?name={a.name}"} if a.resume_attachment else None,
+        "history": _applicant_history(a),
+        # Giờ hệ thống của Frappe (THG đặt Asia/Ho_Chi_Minh), dạng giá trị của <input type="datetime-local">.
+        "interviewAt": get_datetime(a.thg_interview_at).strftime("%Y-%m-%dT%H:%M") if a.thg_interview_at else None,
+        "interviewPlace": a.thg_interview_place or "",
+    })
+    if hr:  # trưởng bộ phận không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên
+        out.update({"email": a.email_id, "phone": a.phone_number or ""})
+    return out
+
+
+@frappe.whitelist()
+def list_applicants(job=None):
+    roles = _roles()
+    if "hr" in roles:
+        filters = {}
+    elif "manager" in roles:
+        me = _employee()
+        reqs = frappe.get_all("Job Requisition", filters={"requested_by": me}, pluck="name")
+        # Tin Phòng Nhân sự chọn mình cho ý kiến, và tin từ đề nghị của mình (chưa chọn người khác).
+        posts = set(frappe.get_all("THG Job Post", filters={"reviewer": me}, pluck="name"))
+        posts |= set(frappe.get_all("THG Job Post", filters={"job_requisition": ["in", reqs or [""]],
+                                                            "reviewer": ["is", "not set"]}, pluck="name"))
+        posts = list(posts)
+        filters = {"thg_job_post": ["in", posts or [""]]}  # _applicant() lọc tiếp theo vòng xử lý
+    else:
+        return []
+    or_filters = None
+    if job:
+        filters["thg_job_post"] = job
+    elif "thg_job_post" not in filters:
+        or_filters = APP_OR_FILTERS  # Phòng Nhân sự: hồ sơ có tin và hồ sơ chỉ có tên vị trí
+    me = _employee(required=False)
+    rows = frappe.get_all("Job Applicant", filters=filters, or_filters=or_filters, fields=APP_FIELDS,
+                          order_by="creation desc", limit=200)
+    out = []
+    for a in rows:
+        try:
+            out.append(_applicant(a, roles, me))
+        except frappe.DoesNotExistError:
+            pass
+    return out
+
+
+@frappe.whitelist()
+def get_applicant(name):
+    a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
+    if not a:
+        frappe.throw(_("Không tìm thấy hồ sơ này, hoặc bạn không có quyền xem."), frappe.DoesNotExistError)
+    return _applicant(a, full=True)
+
+
+@frappe.whitelist()
+def applicant_cv(name):
+    """Mở CV trong trình duyệt. Kiểm tra quyền theo quy trình của app (trưởng bộ phận không có quyền đọc
+    Job Applicant trong Desk nên không mở thẳng file riêng tư được)."""
+    a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
+    if not a or not a.resume_attachment:
+        frappe.throw(_("Hồ sơ này chưa có CV."), frappe.DoesNotExistError)
+    _applicant_access(a)
+    f = frappe.get_doc("File", {"file_url": a.resume_attachment})
+    frappe.local.response.filename = f.file_name
+    frappe.local.response.filecontent = f.get_content()
+    frappe.local.response.type = "download"
+    frappe.local.response.display_content_as = "inline"
+
+
+@frappe.whitelist()
+def create_applicant(fields):
+    """Phòng Nhân sự thêm hồ sơ nhận qua email, người giới thiệu; website gửi hồ sơ vào cũng qua hàm này."""
+    _require("hr")
+    f = frappe.parse_json(fields)
+    name, email = (f.get("name") or "").strip(), (f.get("email") or "").strip().lower()
+    job = f.get("jobId") or None
+    # Vị trí gõ tự do (11/12/2026). Trùng tên một tin đang đăng thì gắn với tin đó để trưởng bộ phận cho ý kiến.
+    position = " ".join((f.get("position") or "").split())[:140]
+    cv_url = (f.get("cv") or {}).get("url")
+    if (not job and not position) or not name or not email or not cv_url:
+        frappe.throw(_("Còn thiếu vị trí, họ tên, email hoặc CV."))
+    if not frappe.utils.validate_email_address(email):
+        frappe.throw(_("Email không hợp lệ."))
+    if job:
+        if frappe.db.get_value("THG Job Post", job, "status") != "Published":
+            frappe.throw(_("Tin tuyển dụng này không còn đăng."))
+        position = ""
+    else:
+        for p in frappe.get_all("THG Job Post", filters={"status": "Published"}, fields=["name", "title"]):
+            if _norm_title(p.title) == _norm_title(position):
+                job, position = p.name, ""
+                break
+    source = f.get("source") if f.get("source") in APP_SOURCES else "other"
+    referrer = (f.get("referrer") or "").strip()[:140]
+    if source == "referral" and not referrer:
+        frappe.throw(_("Nhập tên người giới thiệu."))
+    same = {"thg_job_post": job} if job else {"thg_job_post": ["is", "not set"], "thg_position": position}
+    if frappe.db.exists("Job Applicant", {**same, "email_id": email}):
+        frappe.throw(_("Ứng viên này đã có hồ sơ cho vị trí này."))
+    cv = _own_upload(cv_url)
+    if not cv:
+        frappe.throw(_("Không tìm thấy file CV vừa tải lên. Tải lại file rồi gửi lại."))
+    doc = frappe.get_doc({
+        "doctype": "Job Applicant", "applicant_name": name, "email_id": email,
+        "phone_number": (f.get("phone") or "").strip()[:40], "status": "Open",
+        "cover_letter": (f.get("note") or "").strip()[:2000], "resume_attachment": cv.file_url,
+        "thg_job_post": job, "thg_position": position, "thg_stage": "new", "thg_source": source, "thg_referrer": referrer if source == "referral" else "",
+    }).insert()
+    cv.db_set({"attached_to_doctype": "Job Applicant", "attached_to_name": doc.name, "attached_to_field": "resume_attachment"})
+    return _applicant(frappe.db.get_value("Job Applicant", doc.name, APP_FIELDS, as_dict=True), full=True)
+
+
+def _parse_interview(interview):
+    """{at: 'YYYY-MM-DDTHH:MM', place} → (datetime, place). Bắt buộc cả hai, thời gian sau hiện tại."""
+    data = frappe.parse_json(interview) if interview else {}
+    at, place = (data.get("at") or "").strip(), (data.get("place") or "").strip()
+    if not at or not place:
+        frappe.throw(_("Nhập thời gian và địa điểm phỏng vấn để gửi thư mời."))
+    try:
+        when = datetime.strptime(at[:16], "%Y-%m-%dT%H:%M")
+    except ValueError:
+        frappe.throw(_("Thời gian phỏng vấn không hợp lệ."))
+    if when <= now_datetime():
+        frappe.throw(_("Thời gian phỏng vấn phải sau thời điểm hiện tại."))
+    return when, place[:300]
+
+
+def _html_to_text(html):
+    text = re.sub(r"<br\s*/?>", "\n", html or "", flags=re.I)
+    text = re.sub(r"</p\s*>", "\n\n", text, flags=re.I)
+    return html_unescape(frappe.utils.strip_html(text)).strip()
+
+
+def _applicant_email(a, decision, interview=None):
+    """Trả {to, subject, html} theo Email Template của quyết định, hoặc None khi bước này không gửi email."""
+    from html import escape
+
+    from thg_mobile.setup_fields import EMAIL_TEMPLATES, setup_email_templates
+
+    spec = EMAIL_TEMPLATES.get(decision)
+    if not spec:
+        return None
+    if not frappe.db.exists("Email Template", spec["name"]):
+        setup_email_templates()
+    tpl = frappe.get_doc("Email Template", spec["name"])
+    when, place = interview or (None, "")
+    ctx = {
+        "applicant_name": a.applicant_name or "",
+        "job_title": _app_job_title(a),
+        "company": frappe.defaults.get_global_default("company") or "THG",
+        "interview_time": f"{when:%H:%M}, {WEEKDAY_VI[when.weekday()]}, {when:%d/%m/%Y}" if when else "",
+        "interview_place": place,
+    }
+    body = tpl.response_html if tpl.use_html else tpl.response
+    html = frappe.render_template(body or "", {k: escape(v) for k, v in ctx.items()})
+    subject = frappe.render_template(tpl.subject or "", ctx).strip()
+    return {"to": a.email_id, "subject": subject, "html": html}
+
+
+@frappe.whitelist()
+def preview_applicant_email(name, decision, interview=None):
+    """Phòng Nhân sự xem trước email trước khi xác nhận. Chưa nhập lịch thì phần lịch để trống."""
+    _require("hr")
+    a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
+    if not a:
+        frappe.throw(_("Không tìm thấy hồ sơ."), frappe.DoesNotExistError)
+    slot = None
+    if decision == "interview" and interview:
+        data = frappe.parse_json(interview)
+        try:
+            when = datetime.strptime((data.get("at") or "")[:16], "%Y-%m-%dT%H:%M")
+        except ValueError:
+            when = None
+        slot = (when, (data.get("place") or "").strip()[:300])
+    mail = _applicant_email(a, decision, slot)
+    if not mail:
+        frappe.throw(_("Bước này không gửi email cho ứng viên."))
+    return {"to": mail["to"], "subject": mail["subject"], "body": _html_to_text(mail["html"])}
+
+
+@frappe.whitelist()
+def decide_applicant(name, decision, note="", interview=None):
+    a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
+    if not a:
+        frappe.throw(_("Không tìm thấy hồ sơ."), frappe.DoesNotExistError)
+    v = _applicant(a)
+    reviewer = _applicant_reviewer(a.thg_job_post)
+    stage = a.thg_stage or "new"
+    if v["canScreen"]:
+        # Chưa qua trưởng bộ phận thì "đạt" là chuyển cho trưởng bộ phận; đã có ý kiến hoặc không có ai xem thì mời phỏng vấn.
+        passed = "shortlisted" if reviewer and stage != "reviewed" else "interview"
+        ok = decision == "rejected" or (decision == "hold" and stage == "new") or decision == passed
+    elif v["canReview"]:
+        ok = decision in ("fit", "unfit")
+    else:
+        ok = False
+    if not ok:
+        frappe.throw(_("Hồ sơ này đã được xử lý, hoặc bạn không có quyền với bước này."))
+    note = (note or "").strip()
+    if decision == "rejected" and not note:
+        frappe.throw(_("Nhập lý do để người xem sau hiểu vì sao hồ sơ dừng lại."))
+    if decision == "unfit" and not note:
+        frappe.throw(_("Ghi lý do chưa phù hợp để Phòng Nhân sự nắm được."))
+    slot = _parse_interview(interview) if decision == "interview" else None
+    if decision in ("interview", "rejected") and not a.email_id:
+        frappe.throw(_("Hồ sơ chưa có email, không gửi được thư cho ứng viên."))
+    if decision in ("fit", "unfit"):
+        values = {"thg_stage": "reviewed", "thg_opinion": decision, "status": APP_STAGE_STATUS["reviewed"]}
+    else:
+        values = {"thg_stage": decision, "status": APP_STAGE_STATUS[decision]}
+    if slot:
+        values.update({"thg_interview_at": slot[0], "thg_interview_place": slot[1]})
+    # Trưởng bộ phận không có quyền ghi Job Applicant trong Desk; quyền đã kiểm tra theo quy trình ở trên.
+    frappe.db.set_value("Job Applicant", name, values)
+    _comment = lambda text: frappe.get_doc({  # noqa: E731
+        "doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Job Applicant",
+        "reference_name": name, "content": text}).insert(ignore_permissions=True)
+    _comment(f"[{decision}] {note}".strip())
+
+    mail = _applicant_email(a, decision, slot)
+    if mail:
+        try:
+            frappe.sendmail(recipients=[mail["to"]], subject=mail["subject"], message=mail["html"],
+                            reference_doctype="Job Applicant", reference_name=name,
+                            reply_to=frappe.db.get_value("User", frappe.session.user, "email") or None)
+        except Exception:
+            # Lỗi ở đây (thường là chưa cấu hình Email Account gửi đi) làm hỏng cả quyết định: hồ sơ giữ vòng cũ.
+            frappe.log_error(title="THG Mobile: gửi email ứng viên")
+            frappe.throw(_("Chưa gửi được email cho ứng viên nên hồ sơ chưa đổi vòng. Báo quản trị Frappe kiểm tra "
+                           "tài khoản email gửi đi rồi thử lại."))
+        _comment(f"[emailed] {mail['subject']}")
+
+    reviewer_user = frappe.db.get_value("Employee", reviewer, "user_id") if reviewer else None
+    # Chỉ báo hồ sơ trưởng bộ phận được xem: vừa chuyển cho họ, hoặc đã có ý kiến của họ.
+    # Hồ sơ bị loại ngay ở vòng sàng lọc chưa qua tay trưởng bộ phận nên không báo.
+    seen = decision == "shortlisted" or bool(a.thg_opinion)
+    if reviewer_user and seen and decision in APP_NOTIFY and reviewer_user != frappe.session.user:
+        from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+        enqueue_create_notification(reviewer_user, {
+            "type": "Alert", "document_type": "Job Applicant", "document_name": name,
+            "subject": f"{APP_NOTIFY[decision]}: {a.applicant_name}", "from_user": frappe.session.user,
+        })
+    return _applicant(frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True), full=True)
+
+
 # ---------------------------------------------------------------- thông báo
 @frappe.whitelist()
 def list_notifications():
@@ -1286,11 +1748,13 @@ def list_notifications():
             to = {"name": "job", "params": {"id": n.document_name}}
         elif n.document_type == "Job Requisition":
             to = {"name": "requisition", "params": {"id": n.document_name}}
+        elif n.document_type == "Job Applicant":
+            to = {"name": "applicant", "params": {"id": n.document_name}}
         elif n.document_type in ("Appraisal", "Employee Performance Feedback"):
             to = {"name": "appraisal"}
         else:
             to = {"name": "home"}
-        out.append({"id": n.name, "kind": "result" if kind else "info", "title": frappe.utils.strip_html(n.subject or ""),
+        out.append({"id": n.name, "kind": "result" if kind else "applicant" if n.document_type == "Job Applicant" else "info", "title": frappe.utils.strip_html(n.subject or ""),
                     "body": "", "at": _iso(n.creation), "read": bool(n.read), "to": to})
     return out
 

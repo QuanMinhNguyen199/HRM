@@ -62,7 +62,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disc
 
 <style scoped>
 .appbar-spacer { block-size: calc(var(--appbar-h) + var(--safe-top)); }
-.appbar-spacer--large { block-size: calc(64px + var(--safe-top)); }
+.appbar-spacer--large { block-size: calc(72px + var(--safe-top)); }
 .appbar {
   position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 30;
   background: var(--paper);
@@ -82,18 +82,17 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disc
 .appbar__inner {
   max-inline-size: var(--content-max); margin-inline: auto;
   min-block-size: var(--appbar-h);
-  display: flex; align-items: center; gap: 4px;
-  padding-inline: 8px;
-  padding-block: 4px;
+  display: flex; align-items: center; gap: 8px;
+  padding-inline: 12px;
+  padding-block: 6px;
 }
 .appbar__title {
   flex: 1; min-inline-size: 0;
   font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group);
   padding-inline: 8px; color: var(--ink); text-wrap: balance;
 }
-.appbar--large .appbar__inner { min-block-size: 64px; }
-.appbar--large .appbar__title { font-size: var(--fs-page); font-weight: 600; line-height: var(--lh-page); }
-.appbar__back { margin-inline-start: -4px; }
+.appbar--large .appbar__inner { min-block-size: 72px; }
+.appbar--large .appbar__title { font-size: var(--fs-page); font-weight: 600; line-height: var(--lh-page); letter-spacing: -0.01em; }
 .appbar__back + .appbar__title { padding-inline-start: 4px; }
-.appbar__actions { display: flex; align-items: center; gap: 4px; }
+.appbar__actions { display: flex; align-items: center; gap: 8px; }
 </style>

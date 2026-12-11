@@ -6,6 +6,7 @@ import TabBar from '@/components/TabBar.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { session, hasRole } from '@/stores/session.js'
 import { api } from '@/api/index.js'
+import { isTodo } from '@/lib/applicants.js'
 
 const route = useRoute()
 const showTabs = computed(() => !!route.meta.tab && !!session.me)
@@ -16,12 +17,14 @@ async function refreshCounts() {
   try {
     const n = await api.listNotifications()
     session.unread = n.filter((x) => !x.read).length
-    // Số trên tab Quản lý: đơn chờ duyệt (trưởng bộ phận) cộng đề nghị tuyển dụng chờ duyệt (Phòng Nhân sự).
+    // Số trên tab Quản lý: đơn chờ duyệt (trưởng bộ phận), đề nghị tuyển dụng chờ duyệt (Phòng Nhân sự), hồ sơ ứng tuyển cần xử lý.
     // Mục con góp vào số này có chấm đỏ trong màn Quản lý (ManageView).
     let pending = 0
     if (hasRole('manager')) pending += (await api.listApprovals()).pending.length
     // Tạm hoãn không tính (Phòng Nhân sự đã xử lý một lần), giống Trang chủ.
     if (hasRole('hr')) pending += (await api.listRequisitions()).open.filter((r) => r.status === 'open').length
+    // Hồ sơ ứng tuyển: mới nhận (Phòng Nhân sự) hoặc chờ trưởng bộ phận cho ý kiến.
+    if (hasRole('hr') || hasRole('manager')) pending += (await api.listApplicants()).filter(isTodo).length
     session.approvalsPending = pending
   } catch {}
 }
@@ -47,7 +50,7 @@ watch(() => route.name, refreshCounts, { immediate: true })
 .skip-link {
   position: absolute; inset-inline-start: 8px; inset-block-start: 0; z-index: 100;
   transform: translateY(calc(-100% - 8px));
-  padding: 10px 14px; border-radius: 8px; background: var(--ink); color: var(--on-ink); font-weight: 600;
+  padding: 10px 14px; border-radius: 8px; background: var(--ink-block); color: var(--on-ink); font-weight: 600;
 }
 .skip-link:focus { inset-block-start: calc(8px + var(--safe-top)); transform: none; }
 .offline {

@@ -20,6 +20,10 @@ const routes = [
   { path: '/quan-ly', name: 'manage', component: () => import('@/views/ManageView.vue'), meta: { ...tab('manage'), role: ['manager', 'hr'] } },
   { path: '/quan-ly/de-nghi-tuyen-dung/moi', name: 'requisition-new', component: () => import('@/views/RequisitionFormView.vue'), meta: { role: 'manager' } },
   { path: '/quan-ly/de-nghi-tuyen-dung/:id', name: 'requisition', component: () => import('@/views/RequisitionDetailView.vue'), meta: { role: ['manager', 'hr'] } },
+  // Danh sách hồ sơ nằm trong tab Quản lý → Tuyển dụng → Hồ sơ ứng tuyển; đường dẫn này giữ lại cho link cũ và lối tắt.
+  { path: '/quan-ly/ung-vien', name: 'applicants', redirect: (to) => ({ name: 'manage', query: { ...to.query, tab: 'hiring', xem: 'ho-so' } }) },
+  { path: '/quan-ly/ung-vien/moi', name: 'applicant-new', component: () => import('@/views/ApplicantFormView.vue'), meta: { role: 'hr' } },
+  { path: '/quan-ly/ung-vien/:id', name: 'applicant', component: () => import('@/views/ApplicantDetailView.vue'), meta: { role: ['manager', 'hr'] } },
   { path: '/quan-ly/don/:id', name: 'approval-detail', component: () => import('@/views/RequestDetailView.vue'), meta: { role: 'manager' } },
 
   { path: '/danh-gia', name: 'appraisal', component: () => import('@/views/AppraisalView.vue') },
@@ -32,7 +36,7 @@ const routes = [
   { path: '/tin-tuc/ban-tin/dang', name: 'issue-upload', component: () => import('@/views/IssueUploadView.vue'), meta: { role: 'hr' } },
   { path: '/tin-tuc/tuyen-dung/moi', name: 'job-new', component: () => import('@/views/JobEditView.vue'), meta: { role: 'hr' } },
   { path: '/tin-tuc/tuyen-dung/:id/sua', name: 'job-edit', component: () => import('@/views/JobEditView.vue'), meta: { role: 'hr' } },
-  { path: '/tin-tuc/tuyen-dung/:id', name: 'job', component: () => import('@/views/JobView.vue') },
+  { path: '/tin-tuc/tuyen-dung/:id', name: 'job', component: () => import('@/views/JobView.vue'), meta: { role: ['manager', 'hr'] } },
 
   { path: '/ca-nhan', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: tab('profile') },
   { path: '/ca-nhan/ho-so', name: 'employee', component: () => import('@/views/EmployeeView.vue') },

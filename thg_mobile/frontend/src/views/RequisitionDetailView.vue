@@ -40,7 +40,7 @@ const details = computed(() => {
     ['Bộ phận', x.department],
     ['Số lượng', `${x.positions} người`],
     ['Cần người trước', x.expectedBy ? fmtDate(x.expectedBy) : 'Không đặt hạn'],
-    ['Mức lương dự kiến', x.compensation ? `${fmtNumber(x.compensation)} đ/tháng` : 'Chưa ghi'],
+    ['Mức lương dự kiến', x.compensation ? `${fmtNumber(x.compensation)}\u00A0đ/tháng` : 'Chưa ghi'],
     ['Người đề nghị', x.requestedBy],
   ]
 })

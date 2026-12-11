@@ -35,10 +35,11 @@ const groups = computed(() => {
     <States v-else-if="error && !e" kind="error" :error="error" @retry="run" />
     <template v-else-if="e">
       <header class="head">
-        <span class="avatar avatar--lg" aria-hidden="true">{{ initials(e.name) }}</span>
-        <div>
+        <span class="avatar avatar--xl" aria-hidden="true">{{ initials(e.name) }}</span>
+        <div class="head__body">
           <h1 class="head__name">{{ e.name }}</h1>
-          <p class="lead">{{ e.designation }}</p>
+          <p class="head__job">{{ e.designation }}</p>
+          <p class="lead">{{ e.department }}</p>
         </div>
       </header>
       <section v-for="g in groups" :key="g.title" class="section" :aria-labelledby="`g-${g.title}`">
@@ -72,7 +73,10 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
-.head { display: flex; gap: 14px; align-items: center; padding: 4px 4px 16px; }
+.head { display: flex; gap: 16px; align-items: center; padding: 20px; background: var(--surface); border-radius: var(--r-lg); }
+.head__body { min-inline-size: 0; display: grid; gap: 2px; }
+.head__job { font-weight: 500; }
+@container page (inline-size < 15em) { .head { flex-direction: column; align-items: start; } }
 .head__name { font-size: var(--fs-entity); font-weight: 600; line-height: var(--lh-entity); }
 .kv dd { overflow-wrap: break-word; }
 .contact { font-weight: 500; overflow-wrap: anywhere; }

@@ -43,10 +43,11 @@ async function resetDemo() {
   <AppBar title="Cá nhân" large />
   <main id="main" class="page page--with-tabs">
     <section v-if="me" class="me" aria-label="Thông tin của bạn">
-      <span class="avatar avatar--lg" aria-hidden="true">{{ initials(me.name) }}</span>
+      <span class="avatar avatar--xl" aria-hidden="true">{{ initials(me.name) }}</span>
       <div class="me__body">
         <h2 class="me__name">{{ me.name }}</h2>
-        <p class="me__sub">{{ me.designation }} · {{ me.department }}</p>
+        <p class="me__sub">{{ me.designation }}</p>
+        <p class="me__dept">{{ me.department }}</p>
         <p class="meta num">{{ me.id }} · {{ me.roles.map((r) => ROLE_LABEL[r]).join(', ') }}</p>
       </div>
     </section>
@@ -108,10 +109,13 @@ async function resetDemo() {
 </template>
 
 <style scoped>
-.me { display: flex; gap: 14px; align-items: center; padding: 4px 4px 20px; }
+/* Khối thông tin: avatar chữ cái cỡ vừa, tên và công việc đọc ngay; không dùng ảnh chân dung lớn. */
+.me { display: flex; gap: 16px; align-items: center; padding: 20px; background: var(--surface); border-radius: var(--r-lg); }
 .me__body { min-inline-size: 0; display: grid; gap: 2px; }
 .me__name { font-size: var(--fs-entity); font-weight: 600; line-height: var(--lh-entity); }
-.me__sub { color: var(--text-2); font-weight: 500; }
+.me__sub { font-weight: 500; }
+.me__dept { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
+@container page (inline-size < 15em) { .me { flex-direction: column; align-items: start; } }
 .row--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .foot { text-align: center; padding-block: 8px; }
 .how { padding-inline-start: 1.3em; display: grid; gap: 10px; font-size: var(--fs-body); line-height: var(--lh-body); margin-block-end: 12px; }

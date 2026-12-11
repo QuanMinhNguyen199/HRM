@@ -1,0 +1,1 @@
+var e=e=>e.group||e.title.split(/ · | — /)[0].trim();function t(t=[]){let n=new Map;for(let r of t){let t=e(r);n.has(t)||n.set(t,{id:r.id,title:t,articles:[]}),n.get(t).articles.push(...r.articles.map(e=>({...e,section:r.title})))}return[...n.values()]}var n=e=>e?.lede||e?.points?.[0]||e?.highlight||``,r=e=>e?.highlight||n(e);export{t as n,r,n as t};

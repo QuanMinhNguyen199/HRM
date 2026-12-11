@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, nextTick } from 'vue'
+import { computed, reactive, ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Trash2, LoaderCircle, CircleAlert, Info, RotateCcw, FileUp, FileText } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
@@ -11,18 +11,21 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
-import { todayStr, addDays, workingDaysBetween, compareDates, minutesBetween, isWeekend, fmtDate, nextWorkingDay } from '@/lib/dates.js'
+import { todayStr, addDays, workingDaysBetween, compareDates, isWeekend, fmtDate, fmtRange, nextWorkingDay } from '@/lib/dates.js'
 import { planLeave, suddenDeadline, needsCertificate, POLICY } from '@/lib/leavePolicy.js'
-import { fmtNumber, fmtDuration } from '@/lib/format.js'
+import { fmtNumber } from '@/lib/format.js'
 
 const router = useRouter()
 const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFormOptions())
 
-const blankPeriod = () => ({ from: '', to: '', halfDay: false, date: '', fromTime: '08:30', toTime: '12:00' })
+// Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
+const blankPeriod = () => ({ from: '', to: '', date: '' })
 // choice: cách xử lý khi thiếu phép năm ('advance' tạm ứng | 'unpaid' nghỉ không lương). handover: người nhận việc gấp.
 const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '', handover: '', choice: '' })
 const isDirty = () => !!(form.leaveType || form.reason || form.periods.some((p) => p.from || p.date))
 const guard = useFormGuard('draft-leave', form, { isDirty })
+// Bản nháp cũ có thể còn hình thức 'Theo giờ' đã bỏ.
+watch(() => form.mode, (m) => { if (m !== 'full' && m !== 'half') form.mode = 'full' }, { immediate: true })
 
 const submitted = ref(false)
 const busy = ref(false)
@@ -42,7 +45,6 @@ const typeHint = computed(() => {
   if (t.role === 'maternity') return 'Không trừ vào quỹ phép năm. Gửi được sau khi nghỉ.'
   return 'Loại nghỉ này không trừ vào quỹ phép năm.'
 })
-const WORK_MINUTES = 8 * 60
 
 // Giấy chứng nhận của bệnh viện: bắt buộc với loại nghỉ role 'sick'. File chỉ giữ trong bộ nhớ, không lưu vào bản nháp.
 const CERT_MAX = 10 * 1024 * 1024
@@ -72,12 +74,10 @@ function removeCert() {
 }
 
 function periodDays(p) {
-  if (form.mode === 'hours') return minutesBetween(p.fromTime, p.toTime) / WORK_MINUTES
-  const n = workingDaysBetween(p.from, p.to || p.from)
-  return p.halfDay && n === 1 ? 0.5 : n
+  if (form.mode === 'half') return p.date && !isWeekend(p.date) ? 0.5 : 0
+  return workingDaysBetween(p.from, p.to || p.from)
 }
 const totalDays = computed(() => Math.round(form.periods.reduce((n, p) => n + periodDays(p), 0) * 100) / 100)
-const totalMinutes = computed(() => form.periods.reduce((n, p) => n + minutesBetween(p.fromTime, p.toTime), 0))
 const overBalance = computed(() => selectedType.value?.role !== 'annual' && selectedType.value?.remaining != null && totalDays.value > selectedType.value.remaining)
 
 // Áp chính sách cho từng kỳ nghỉ, theo thứ tự ngày: đột xuất, báo muộn (trừ x1,5), tạm ứng hay nghỉ không lương.
@@ -97,7 +97,7 @@ const afterRows = computed(() => plan.value.rows.some((r) => r.notice === 'after
 const annualDeduct = computed(() => plan.value.rows.filter((r) => !r.unpaid).reduce((n, r) => n + r.deduct, 0))
 const unpaidDays = computed(() => plan.value.rows.filter((r) => r.unpaid).reduce((n, r) => n + r.days, 0))
 const needsChoice = computed(() => plan.value.short > 0 && plan.value.canAdvance)
-// Ngày đi làm lại: ngày làm việc sau kỳ nghỉ cuối (nghỉ theo giờ thì vẫn trong ngày).
+// Ngày đi làm lại: ngày làm việc sau kỳ nghỉ cuối (nghỉ nửa ngày thì vẫn đi làm buổi còn lại).
 const backOn = computed(() => {
   if (form.mode !== 'full') return ''
   const last = form.periods.map((p) => p.to || p.from).filter(Boolean).sort().at(-1)
@@ -108,6 +108,7 @@ function addPeriod() {
   const last = form.periods.at(-1)
   const p = blankPeriod()
   if (form.mode === 'full' && (last.to || last.from)) p.from = p.to = addDays(last.to || last.from, 1)
+  if (form.mode === 'half' && last.date) p.date = nextWorkingDay(last.date)
   form.periods.push(p)
   nextTick(() => document.getElementById(`p${form.periods.length - 1}-from`)?.focus())
 }
@@ -121,6 +122,9 @@ function onFromChange(p) {
 function validate() {
   for (const k of Object.keys(errors)) delete errors[k]
   if (!form.leaveType) errors.leaveType = 'Chọn loại nghỉ.'
+  // Frappe HR từ chối đơn vượt số dư của loại nghỉ có giới hạn (trừ phép năm, đã có tạm ứng/nghỉ không lương ở dưới).
+  else if (overBalance.value) errors.leaveType = `Vượt số ngày ${form.leaveType} còn lại (${fmtNumber(selectedType.value.remaining)} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác.`
+  const dates = []
   form.periods.forEach((p, i) => {
     if (form.mode === 'full') {
       if (!p.from) errors[`p${i}-from`] = 'Chọn ngày bắt đầu.'
@@ -129,7 +133,8 @@ function validate() {
     } else {
       if (!p.date) errors[`p${i}-date`] = 'Chọn ngày nghỉ.'
       else if (isWeekend(p.date)) errors[`p${i}-date`] = 'Ngày này là cuối tuần.'
-      if (minutesBetween(p.fromTime, p.toTime) <= 0) errors[`p${i}-toTime`] = 'Giờ kết thúc phải sau giờ bắt đầu.'
+      else if (dates.includes(p.date)) errors[`p${i}-date`] = 'Ngày này đã có trong một kỳ nghỉ khác.'
+      dates.push(p.date)
     }
   })
   // Các kỳ nghỉ không được chồng nhau.
@@ -146,6 +151,13 @@ function validate() {
   return Object.keys(errors)
 }
 
+// Gửi nhiều kỳ là nhiều lần gọi API. Nếu lỗi giữa chừng: các kỳ đã gửi được bỏ khỏi form và liệt kê ở đầu,
+// lần gửi lại chỉ gửi các kỳ còn lại, dùng lại mã lô và file đã tải lên, nên không tạo đơn trùng.
+const sentPeriods = ref([])
+let batchId = ''
+let uploaded = null
+const periodLabel = (p) => (form.mode === 'full' ? fmtRange(p.from, p.to || p.from) : `${fmtDate(p.date)} (nửa ngày)`)
+
 async function submit() {
   submitted.value = true
   serverError.value = ''
@@ -156,29 +168,41 @@ async function submit() {
     return
   }
   busy.value = true
+  const done = []
   try {
-    const batch = `b-${Date.now().toString(36)}` // các kỳ gửi cùng lần, để kiểm tra "nợ phép cũ" không tính lẫn nhau
+    batchId ||= `b-${Date.now().toString(36)}` // các kỳ gửi cùng lần, để kiểm tra "nợ phép cũ" không tính lẫn nhau
     // Tải giấy chứng nhận lên một lần, các kỳ nghỉ cùng dùng file đó.
-    const certificate = needsCert.value ? await api.uploadAttachment(cert.value) : undefined
+    if (needsCert.value && uploaded?.file !== cert.value) uploaded = { file: cert.value, url: await api.uploadAttachment(cert.value) }
+    const certificate = needsCert.value ? uploaded.url : undefined
     for (const [i, p] of form.periods.entries()) {
       const row = rowOf(i)
       const base = form.mode === 'full'
-        ? { mode: 'full', from: p.from, to: p.to || p.from, halfDay: p.halfDay && p.from === (p.to || p.from), totalDays: periodDays(p) }
-        : { mode: 'hours', date: p.date, fromTime: p.fromTime, toTime: p.toTime, totalDays: Math.round(periodDays(p) * 100) / 100 }
+        ? { mode: 'full', from: p.from, to: p.to || p.from, halfDay: false, totalDays: periodDays(p) }
+        : { mode: 'full', from: p.date, to: p.date, halfDay: true, totalDays: 0.5 }
       const policy = row?.unpaid
         ? { leaveType: unpaidType.value, convertedFrom: form.leaveType, deductDays: base.totalDays }
         : { leaveType: form.leaveType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
       await api.createRequest('leave', {
-        ...base, ...policy, notice: row?.notice ?? 'planned', reason: form.reason.trim(), handover: form.handover.trim() || undefined, certificate, batch,
+        ...base, ...policy, notice: row?.notice ?? 'planned', reason: form.reason.trim(), handover: form.handover.trim() || undefined, certificate, batch: batchId,
       })
+      done.push(i)
+      sentPeriods.value.push(periodLabel(p))
     }
+    const total = sentPeriods.value.length
     guard.done()
-    toast(form.periods.length > 1 ? `Đã gửi ${form.periods.length} đơn nghỉ phép` : 'Đã gửi đơn nghỉ phép', 'success')
+    sentPeriods.value = []
+    batchId = ''
+    uploaded = null
+    toast(total > 1 ? `Đã gửi ${total} đơn nghỉ phép` : 'Đã gửi đơn nghỉ phép', 'success')
     finishTo(router, { name: 'requests' })
   } catch (e) {
+    if (done.length) {
+      form.periods = form.periods.filter((_, i) => !done.includes(i))
+      run() // số dư đã đổi sau các kỳ vừa gửi
+    }
     serverError.value = e.message
     await nextTick()
-    document.getElementById('server-error')?.focus()
+    document.getElementById(sentPeriods.value.length ? 'partial' : 'server-error')?.focus()
   } finally {
     busy.value = false
   }
@@ -196,6 +220,14 @@ function clearErr(k) { delete errors[k] }
 
     <form v-else-if="opts" id="leave-form" novalidate class="stack" aria-labelledby="leave-h" @submit.prevent="submit">
       <h2 id="leave-h" class="visually-hidden">Thông tin đơn nghỉ</h2>
+
+      <div v-if="sentPeriods.length" id="partial" class="notice notice--warn" role="alert" tabindex="-1">
+        <CircleAlert :size="18" aria-hidden="true" />
+        <span>
+          Đã gửi <span class="num">{{ sentPeriods.length }}</span> kỳ: <span class="num">{{ sentPeriods.join('; ') }}</span>.
+          Các kỳ còn lại bên dưới chưa gửi được. Bấm gửi lại để gửi tiếp, các kỳ đã gửi không bị gửi lần nữa.
+        </span>
+      </div>
 
       <p v-if="guard.restored.value" class="notice notice--info">
         <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đơn bạn đang soạn dở.
@@ -217,7 +249,7 @@ function clearErr(k) { delete errors[k] }
 
         <div class="field">
           <span class="field__label" id="mode-label">Hình thức nghỉ</span>
-          <Segmented v-model="form.mode" legend="Hình thức nghỉ" :options="[{ value: 'full', label: 'Cả ngày' }, { value: 'hours', label: 'Theo giờ' }]" />
+          <Segmented v-model="form.mode" legend="Hình thức nghỉ" :options="[{ value: 'full', label: 'Cả ngày' }, { value: 'half', label: 'Nửa ngày' }]" />
         </div>
       </div>
 
@@ -242,9 +274,6 @@ function clearErr(k) { delete errors[k] }
           </div>
           <span v-if="err(`p${i}-from`)" :id="`p${i}-from-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-from`) }}</span>
           <span v-if="err(`p${i}-to`)" :id="`p${i}-to-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-to`) }}</span>
-          <label v-if="p.from && (!p.to || p.to === p.from)" class="check">
-            <input v-model="p.halfDay" type="checkbox" /> Chỉ nghỉ nửa ngày
-          </label>
         </template>
 
         <template v-else>
@@ -253,22 +282,11 @@ function clearErr(k) { delete errors[k] }
             <input :id="`p${i}-date`" v-model="p.date" type="date" class="input" required :aria-invalid="!!err(`p${i}-date`) || undefined" :aria-describedby="`p${i}-date-err`" @change="clearErr(`p${i}-date`)" />
             <span v-if="err(`p${i}-date`)" :id="`p${i}-date-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-date`) }}</span>
           </div>
-          <div class="field-row">
-            <div class="field">
-              <label class="field__label" :for="`p${i}-fromTime`">Từ giờ</label>
-              <input :id="`p${i}-fromTime`" v-model="p.fromTime" type="time" class="input" step="900" />
-            </div>
-            <div class="field">
-              <label class="field__label" :for="`p${i}-toTime`">Đến giờ</label>
-              <input :id="`p${i}-toTime`" v-model="p.toTime" type="time" class="input" step="900" :aria-invalid="!!err(`p${i}-toTime`) || undefined" :aria-describedby="`p${i}-toTime-err`" @change="clearErr(`p${i}-toTime`)" />
-            </div>
-          </div>
-          <span v-if="err(`p${i}-toTime`)" :id="`p${i}-toTime-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-toTime`) }}</span>
         </template>
 
         <p class="meta num" aria-live="polite">
           <template v-if="form.mode === 'full' && p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc</template>
-          <template v-else-if="form.mode === 'hours'">{{ fmtDuration(minutesBetween(p.fromTime, p.toTime)) }}</template>
+          <template v-else-if="form.mode === 'half' && p.date">Nửa ngày, tính 0,5 ngày</template>
         </p>
       </fieldset>
 
@@ -350,13 +368,15 @@ function clearErr(k) { delete errors[k] }
           <input id="handover" v-model="form.handover" class="input" maxlength="140" aria-describedby="handover-hint" />
           <span id="handover-hint" class="field__hint">Không bắt buộc. Người duyệt sẽ thấy ai xử lý việc gấp khi bạn nghỉ.</span>
         </div>
+      </div>
+
+      <!-- Tóm tắt hệ quả trước khi gửi: tổng ngày nghỉ, phần trừ phép năm, tạm ứng, nghỉ không lương. -->
+      <section class="form-card recap" aria-labelledby="recap-h">
+        <h3 id="recap-h" class="card-legend">Trước khi gửi</h3>
         <dl class="kv summary">
           <dt>Tổng thời gian nghỉ</dt>
-          <dd class="num">
-            <template v-if="form.mode === 'full'">{{ fmtNumber(totalDays) }} ngày</template>
-            <template v-else>{{ fmtDuration(totalMinutes) }} ({{ fmtNumber(totalDays) }} ngày)</template>
-          </dd>
-          <template v-if="selectedType?.role === 'annual' && annualDeduct > 0 && annualDeduct !== totalDays">
+          <dd class="num">{{ fmtNumber(totalDays) }} ngày<template v-if="form.periods.length > 1">, {{ form.periods.length }} kỳ</template></dd>
+          <template v-if="selectedType?.role === 'annual' && annualDeduct > 0">
             <dt>Trừ phép năm</dt>
             <dd class="num">{{ fmtNumber(annualDeduct) }} ngày</dd>
           </template>
@@ -377,10 +397,10 @@ function clearErr(k) { delete errors[k] }
         </dl>
         <p v-if="overBalance" class="notice notice--warn">
           <CircleAlert :size="18" aria-hidden="true" />
-          Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Đơn sẽ bị từ chối nếu gửi.
+          <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác để gửi được.</span>
         </p>
-        <p class="meta"><Info :size="14" aria-hidden="true" style="vertical-align: -2px" /> Số ngày trên app là ước tính theo T2–T6. Frappe HR tính chính thức theo lịch nghỉ lễ của công ty.</p>
-      </div>
+        <p class="meta recap__note">Số ngày trên app là ước tính theo T2–T6. Frappe HR tính chính thức theo lịch nghỉ lễ của công ty.</p>
+      </section>
 
       <p v-if="serverError" id="server-error" class="notice notice--error" role="alert" tabindex="-1">
         <CircleAlert :size="18" aria-hidden="true" />{{ serverError }}
@@ -391,7 +411,7 @@ function clearErr(k) { delete errors[k] }
   <div v-if="opts" class="action-bar" v-bar-height="'--action-space'">
     <button type="submit" form="leave-form" class="btn btn--primary btn--block" :disabled="busy">
       <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-      {{ busy ? 'Đang gửi…' : form.periods.length > 1 ? `Gửi ${form.periods.length} đơn nghỉ` : 'Gửi đơn nghỉ' }}
+      {{ busy ? 'Đang gửi…' : sentPeriods.length ? `Gửi lại ${form.periods.length > 1 ? `${form.periods.length} kỳ còn lại` : 'kỳ còn lại'}` : form.periods.length > 1 ? `Gửi ${form.periods.length} đơn nghỉ` : 'Gửi đơn nghỉ' }}
     </button>
   </div>
 
@@ -413,6 +433,8 @@ function clearErr(k) { delete errors[k] }
 .check { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; min-block-size: var(--target-size); cursor: pointer; }
 .check input { inline-size: 20px; block-size: 20px; }
 .summary { padding: 0; }
+.recap { display: grid; gap: 10px; }
+.recap__note { color: var(--text-2); }
 .summary dd { font-weight: 600; }
 .short { display: grid; gap: 4px; }
 .short__legend { font-weight: 600; padding-block: 4px 8px; }

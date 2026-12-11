@@ -25,6 +25,7 @@ export default {
   sections: [
     {
       id: 'trong-nuoc',
+      group: 'Nổi bật',
       title: 'Tin nổi bật trong nước',
       articles: [
         {
@@ -47,6 +48,7 @@ export default {
     },
     {
       id: 'quoc-te',
+      group: 'Nổi bật',
       title: 'Tin nổi bật quốc tế',
       articles: [
         {
@@ -103,6 +105,7 @@ export default {
     },
     {
       id: 'd1-foundation-model',
+      group: 'Mô hình',
       title: 'AI Lab & Foundation Model',
       articles: [
         {
@@ -159,6 +162,7 @@ export default {
     },
     {
       id: 'd1-d2-d3',
+      group: 'Mô hình',
       title: 'Các chủ đề AI/LLM · D1 / D2 / D3',
       articles: [
         {
@@ -215,6 +219,7 @@ export default {
     },
     {
       id: 'd3-d4',
+      group: 'Mô hình',
       title: 'Các chủ đề AI/LLM · D3 / D4',
       articles: [
         {
@@ -271,6 +276,7 @@ export default {
     },
     {
       id: 'd5-inference',
+      group: 'Hạ tầng',
       title: 'Inference & AI Infrastructure',
       articles: [
         {
@@ -327,6 +333,7 @@ export default {
     },
     {
       id: 'd5-d6-d7',
+      group: 'Hạ tầng',
       title: 'Các chủ đề AI/LLM · D5 / D6 / D7',
       articles: [
         {
@@ -383,6 +390,7 @@ export default {
     },
     {
       id: 'd7-governance',
+      group: 'Chính sách',
       title: 'AI Governance, Policy & Law',
       articles: [
         {
@@ -428,6 +436,7 @@ export default {
     },
     {
       id: 'd8-d9',
+      group: 'Ứng dụng',
       title: 'Các chủ đề AI/LLM · D8 / D9',
       articles: [
         {
@@ -473,6 +482,7 @@ export default {
     },
     {
       id: 'github-trending',
+      group: 'GitHub',
       title: 'GitHub Trending — repo đáng chú ý trong tuần',
       articles: [
         {
@@ -495,6 +505,7 @@ export default {
     },
     {
       id: 'github-releases',
+      group: 'GitHub',
       title: 'GitHub Releases — thay đổi cần theo dõi',
       articles: [
         {

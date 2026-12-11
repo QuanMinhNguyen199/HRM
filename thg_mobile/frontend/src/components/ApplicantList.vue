@@ -1,0 +1,138 @@
+<script setup>
+// Danh sách hồ sơ ứng tuyển (Job Applicant) trong tab Quản lý → Tuyển dụng → Hồ sơ ứng tuyển.
+// Phòng Nhân sự sàng lọc và quyết định mọi hồ sơ; trưởng bộ phận chỉ thấy hồ sơ đã đạt vòng hồ sơ cho vị trí mình
+// đề nghị tuyển, và gửi ý kiến về Phòng Nhân sự.
+import { computed } from 'vue'
+import { ChevronRight, Plus, UserList } from '@/lib/icons.js'
+import States from '@/components/States.vue'
+import StatusChip from '@/components/StatusChip.vue'
+import AlertText from '@/components/AlertText.vue'
+import FilterChips from '@/components/FilterChips.vue'
+import { useQueryState } from '@/composables/useQueryState.js'
+import { hasRole } from '@/stores/session.js'
+import { relativeTime } from '@/lib/dates.js'
+import { initials } from '@/lib/format.js'
+import { isSeen } from '@/lib/seen.js'
+import { STAGE, SOURCE, OPINION, isTodo } from '@/lib/applicants.js'
+
+const props = defineProps({
+  items: { type: Array, default: null }, // null khi chưa tải xong
+  error: { type: Object, default: null },
+  loading: { type: Boolean, default: false },
+  job: { type: String, default: '' }, // lọc theo một tin tuyển dụng (từ màn tin)
+})
+defineEmits(['retry'])
+const isHr = hasRole('hr')
+
+const rows = computed(() => (props.items ?? []).filter((a) => !props.job || a.jobId === props.job))
+// Dòng người xem cần xử lý mà chưa mở thì có chấm "chưa xem".
+const todo = isTodo
+const unseen = (a) => todo(a) && !isSeen('applicant', a.id)
+const groups = computed(() => {
+  const r = rows.value
+  if (isHr) {
+    return [
+      // Nhãn chip ngắn để bốn nhóm vừa một hàng ở 360px; nghĩa đầy đủ nằm ở dòng meta (hint).
+      { key: 'screen', title: 'Sàng lọc', hint: 'Hồ sơ mới và hồ sơ tạm giữ', rows: r.filter((a) => ['new', 'hold'].includes(a.stage)), empty: 'Không có hồ sơ nào cần sàng lọc' },
+      { key: 'reviewed', title: 'Có ý kiến', hint: 'Trưởng bộ phận đã cho ý kiến, chờ bạn quyết định', rows: r.filter((a) => a.stage === 'reviewed') },
+      { key: 'wait', title: 'Chờ ý kiến', hint: 'Đã gửi trưởng bộ phận, chưa có ý kiến', rows: r.filter((a) => a.stage === 'shortlisted') },
+      { key: 'done', title: 'Đã xử lý', hint: 'Đã hẹn phỏng vấn hoặc đã loại', rows: r.filter((a) => ['interview', 'rejected'].includes(a.stage)) },
+    ]
+  }
+  return [
+    { key: 'review', title: 'Cần bạn cho ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn' },
+    { key: 'sent', title: 'Đã gửi ý kiến', rows: r.filter((a) => a.stage !== 'shortlisted') },
+  ]
+})
+const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length || (i === 0 && rows.value.length)))
+// Một nhóm một lúc, chọn bằng chip (?nhom=). Mặc định là nhóm đầu tiên có việc cần xử lý.
+const view = useQueryState('nhom', () => visibleGroups.value.map((g) => g.key), () => (visibleGroups.value.find((g) => g.rows.some(todo)) ?? visibleGroups.value[0])?.key ?? '')
+const current = computed(() => visibleGroups.value.find((g) => g.key === view.value))
+const chipOptions = computed(() => visibleGroups.value.map((g) => ({ value: g.key, label: g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
+// Chỉ gắn nhãn cho dòng khác với tiêu đề nhóm: hồ sơ tạm giữ, ý kiến của trưởng bộ phận, và kết quả đã có.
+const chipOf = (g, a) => {
+  if (g.key === 'reviewed') return OPINION[a.opinion]
+  // Hồ sơ còn chờ Phòng Nhân sự thì ghi ở dòng meta; nhãn chỉ dành cho kết quả đã có.
+  if (g.key === 'sent') return a.stage === 'reviewed' ? null : STAGE[a.stage]
+  return g.key === 'done' || a.stage === 'hold' ? STAGE[a.stage] : null
+}
+const metaOf = (g, a) => {
+  if (g.key === 'wait') return `Chờ ${a.reviewer} cho ý kiến`
+  if (g.key === 'reviewed') return `Ý kiến của ${a.reviewer}`
+  if (g.key === 'sent' && a.opinion) return `Bạn thấy ${OPINION[a.opinion].label.toLowerCase()}${a.stage === 'reviewed' ? ' · chờ Phòng Nhân sự' : ''}`
+  return `${SOURCE[a.source] ?? SOURCE.other} · nộp ${relativeTime(a.appliedAt)}`
+}
+const jobTitle = computed(() => rows.value[0]?.jobTitle)
+// Nhóm đang xem đúng bằng các hồ sơ cần xử lý thì không lặp lại số.
+const groupLine = computed(() => {
+  const list = current.value?.rows ?? []
+  return list.length > 0 && list.length !== rows.value.filter(todo).length
+})
+const todoCount = computed(() => rows.value.filter(todo).length)
+const summary = computed(() => {
+  const n = rows.value.filter(todo).length
+  if (!rows.value.length) return ''
+  if (isHr) return n ? `${n} hồ sơ cần bạn xử lý` : 'Không có hồ sơ cần xử lý'
+  return n ? `${n} ứng viên chờ bạn cho ý kiến` : 'Bạn đã gửi ý kiến cho tất cả ứng viên'
+})
+</script>
+
+<template>
+  <RouterLink v-if="isHr" :to="{ name: 'applicant-new', query: job ? { tin: job } : {} }" class="btn btn--primary btn--block cta">
+    <Plus :size="20" aria-hidden="true" /> Thêm hồ sơ
+  </RouterLink>
+
+  <p v-if="job" class="notice notice--info filter">
+    <span>Đang xem hồ sơ của <strong>{{ jobTitle || 'một tin tuyển dụng' }}</strong>.</span>
+    <RouterLink :to="{ name: 'manage', query: { tab: 'hiring', xem: 'ho-so' } }" class="filter__clear">Xem tất cả</RouterLink>
+  </p>
+
+  <States v-if="loading && !items" kind="loading" />
+  <States v-else-if="error && !items" kind="error" :error="error" @retry="$emit('retry')" />
+  <template v-else-if="items">
+    <States
+      v-if="!rows.length"
+      :icon="UserList"
+      :title="isHr ? (job ? 'Tin này chưa có hồ sơ nào' : 'Chưa có hồ sơ ứng tuyển nào') : 'Chưa có ứng viên nào cần bạn xem'"
+      :text="isHr
+        ? 'Hồ sơ nhận qua email hoặc người giới thiệu, bạn bấm Thêm hồ sơ để nhập.'
+        : 'Khi Phòng Nhân sự chọn được hồ sơ đạt cho vị trí bạn đề nghị tuyển, ứng viên sẽ hiện ở đây.'"
+    />
+    <template v-else>
+      <FilterChips v-if="chipOptions.length > 1" v-model="view" :options="chipOptions" legend="Nhóm hồ sơ" />
+      <p class="meta num chips-meta">
+        <strong v-if="todoCount">{{ summary }}</strong><template v-else>{{ summary }}</template>
+        <template v-if="current?.hint"><br />{{ current.hint }}<template v-if="groupLine"> · {{ current.rows.length }} hồ sơ</template></template>
+        <template v-else-if="groupLine"> · nhóm này có {{ current.rows.length }} hồ sơ</template>
+      </p>
+      <section v-if="current" :key="current.key" :aria-labelledby="`ap-${current.key}`">
+        <h2 :id="`ap-${current.key}`" class="visually-hidden">{{ current.title }}</h2>
+        <p v-if="!current.rows.length" class="meta empty-line">{{ current.empty }}</p>
+        <div v-else class="group">
+          <RouterLink
+            v-for="a in current.rows"
+            :key="a.id"
+            :to="{ name: 'applicant', params: { id: a.id } }"
+            class="item"
+            :class="{ 'item--unseen': unseen(a) }"
+          >
+            <span class="avatar" aria-hidden="true">{{ initials(a.name) }}</span>
+            <span class="item__title"><AlertText :text="a.name" :alert="unseen(a) ? 'chưa xem' : ''" /></span>
+            <StatusChip v-if="chipOf(current, a)" :tone="chipOf(current, a).tone" :label="chipOf(current, a).label" />
+            <ChevronRight v-else :size="20" class="row__chev item__end" aria-hidden="true" />
+            <span v-if="!job" class="item__line">{{ a.jobTitle }}</span>
+            <span class="item__meta">{{ metaOf(current, a) }}</span>
+          </RouterLink>
+        </div>
+      </section>
+    </template>
+  </template>
+</template>
+
+<style scoped>
+.cta { margin-block-end: 8px; }
+.filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block-end: 12px; }
+.filter span { flex: 1 1 12rem; }
+.filter__clear { display: inline-flex; align-items: center; min-block-size: var(--target-size); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.empty-line { padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); }
+</style>

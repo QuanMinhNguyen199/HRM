@@ -57,8 +57,8 @@ async function next() {
 <style scoped>
 legend.section__title { margin-block: 8px 8px; }
 .pick { cursor: pointer; }
-@media (hover: hover) { .pick:hover { background: var(--interactive-hover); } }
-.pick:active { background: var(--interactive-pressed); }
+@media (hover: hover) { .pick:hover { background: var(--interactive-soft); } }
+.pick:active { background: var(--interactive-hover); }
 .pick:has(:checked) .row__title { font-weight: 600; }
 
 .pick__error { margin-block-start: 12px; padding-inline: 4px; }

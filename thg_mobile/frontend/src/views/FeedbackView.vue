@@ -67,7 +67,7 @@ async function submit() {
       </div>
       <p class="meta intro">
         {{ t.cycle }} ·
-        <span class="num">{{ done ? `Đã gửi ${relativeTime(t.submittedAt)}` : `Hạn ${fmtDate(t.dueDate)}` }}</span>
+        <span class="num nowrap">{{ done ? `Đã gửi ${relativeTime(t.submittedAt)}` : `Hạn ${fmtDate(t.dueDate)}` }}</span>
       </p>
 
       <details v-if="t.template.kras?.length" class="group kras">

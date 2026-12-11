@@ -234,14 +234,14 @@ async function confirmDecide() {
 .head__top { display: flex; align-items: center; justify-content: space-between; margin-block-end: 10px; }
 .head__icon {
   display: grid; place-items: center; inline-size: 44px; block-size: 44px;
-  border-radius: var(--r-md); background: var(--neutral-bg); color: var(--text-2);
+  border-radius: 50%; background: var(--field); color: var(--ink);
 }
 .head__person {
   display: flex; align-items: center; gap: 12px;
   margin-block-start: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--hairline);
 }
 .head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; margin-block-end: 4px; line-height: var(--lh-entity); }
-.kv--card { padding: 14px 16px; }
+.kv--card { padding: 2px 12px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 14px; }
 

@@ -8,7 +8,7 @@ File này bổ sung cho `c:\Users\admin\Desktop\CLAUDE.md` (quy trình UX/UI và
 |---|---|
 | Sản phẩm | App nội bộ di động **mới** cho THG. App trong moodboard chỉ là app tham chiếu của đơn vị khác |
 | Phạm vi bản đầu | Các tính năng như app tham chiếu (thông tin nhân viên, nghỉ phép, chấm công, duyệt đơn, quản lý bộ phận…), cộng tin tuyển dụng và bản tin hàng tuần |
-| Tin tuyển dụng | **Đổi ngày 10/12/2026:** Phòng Nhân sự tạo và sửa tin bằng form ngay trong app, không đăng từ PDF. Trưởng bộ phận gửi đề nghị tuyển dụng (Job Requisition), Phòng Nhân sự duyệt hoặc từ chối, rồi tạo tin từ đề nghị đã duyệt. Nhân viên chỉ xem |
+| Tin tuyển dụng | **Đổi ngày 10/12/2026:** Phòng Nhân sự tạo và sửa tin bằng form ngay trong app, không đăng từ PDF. Trưởng bộ phận gửi đề nghị tuyển dụng (Job Requisition), Phòng Nhân sự duyệt hoặc từ chối, rồi tạo tin từ đề nghị đã duyệt. **Đổi ngày 11/12/2026:** nhân viên không xem tin tuyển dụng; chỉ Phòng Nhân sự và trưởng bộ phận thấy |
 | PDF | Chỉ dùng cho bản tin hằng ngày. Phòng Nhân sự tải PDF lên, server tách mỗi mục thành một bài. Nhân viên đọc trong app, không tải hay mở file PDF |
 | Icon | Phosphor (`@phosphor-icons/vue`), qua `src/lib/icons.js`. Tab đang chọn dùng bản `fill` (đổi từ Lucide ngày 10/12/2026) |
 | Đánh giá theo cấp bậc | Mỗi cấp (Nhân viên, Team Lead, Quản lý, Giám đốc, Ban Giám đốc…) một Appraisal Template, HR gán cho từng người trong kỳ. Trưởng bộ phận xem nhóm ở Quản lý → Đánh giá |

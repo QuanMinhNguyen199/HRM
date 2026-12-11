@@ -1,0 +1,81 @@
+"""Trường tùy chỉnh THG Mobile thêm vào doctype chuẩn của Frappe HR.
+
+Job Applicant chuẩn gắn với Job Opening, còn tin tuyển dụng của app là THG Job Post. Các trường dưới đây
+gắn hồ sơ với tin trên app và lưu vòng xử lý theo quy trình THG (chốt ngày 11/12/2026):
+Phòng Nhân sự sàng lọc, người gửi đề nghị tuyển dụng gửi ý kiến (phù hợp / chưa phù hợp),
+rồi Phòng Nhân sự quyết định mời phỏng vấn hay loại. Khi mời hoặc loại, app gửi email cho ứng viên theo hai
+Email Template bên dưới (Phòng Nhân sự sửa được trong Desk; setup() không ghi đè bản đã sửa).
+"""
+import frappe
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+STAGES = "new\nhold\nrejected\nshortlisted\nreviewed\ninterview"
+OPINIONS = "\nfit\nunfit"
+SOURCES = "website\nemail\nreferral\nother"
+
+CUSTOM_FIELDS = {
+    "Job Applicant": [
+        {"fieldname": "thg_section", "fieldtype": "Section Break", "label": "THG Mobile", "insert_after": "notes",
+         "collapsible": 1},
+        {"fieldname": "thg_job_post", "fieldtype": "Link", "options": "THG Job Post", "label": "Tin tuyển dụng (app)",
+         "insert_after": "thg_section", "in_standard_filter": 1},
+        # Vị trí Phòng Nhân sự gõ tự do khi không có tin đang đăng cho vị trí đó (11/12/2026).
+        # Hồ sơ gắn với tin thì để trống; khi đó tên vị trí lấy từ tin.
+        {"fieldname": "thg_position", "fieldtype": "Data", "label": "Vị trí (không có tin)", "length": 140,
+         "insert_after": "thg_job_post", "depends_on": "eval:!doc.thg_job_post"},
+        {"fieldname": "thg_stage", "fieldtype": "Select", "options": STAGES, "default": "new",
+         "label": "Vòng xử lý (app)", "insert_after": "thg_position", "in_list_view": 1, "in_standard_filter": 1},
+        {"fieldname": "thg_opinion", "fieldtype": "Select", "options": OPINIONS,
+         "label": "Ý kiến trưởng bộ phận (app)", "insert_after": "thg_stage", "read_only": 1},
+        {"fieldname": "thg_source", "fieldtype": "Select", "options": SOURCES, "default": "website",
+         "label": "Nguồn hồ sơ (app)", "insert_after": "thg_opinion"},
+        {"fieldname": "thg_referrer", "fieldtype": "Data", "label": "Người giới thiệu", "insert_after": "thg_source",
+         "depends_on": "eval:doc.thg_source=='referral'"},
+        {"fieldname": "thg_interview_at", "fieldtype": "Datetime", "label": "Lịch phỏng vấn (app)",
+         "insert_after": "thg_referrer", "read_only": 1},
+        {"fieldname": "thg_interview_place", "fieldtype": "Data", "label": "Địa điểm hoặc link phỏng vấn (app)",
+         "insert_after": "thg_interview_at", "read_only": 1},
+    ],
+}
+
+# Tên Email Template ↔ quyết định trong app. Nội dung giống frontend/src/data/emailTemplates.js (bản minh họa).
+# Biến Jinja: applicant_name, job_title, company, interview_time, interview_place. Giá trị đã được escape.
+EMAIL_TEMPLATES = {
+    "interview": {
+        "name": "THG - Thư mời phỏng vấn",
+        "subject": "Thư mời phỏng vấn vị trí {{ job_title }}",
+        "response": (
+            "<p>Chào {{ applicant_name }},</p>"
+            "<p>Cảm ơn bạn đã ứng tuyển vị trí {{ job_title }} tại {{ company }}. Hồ sơ của bạn đã qua vòng xét duyệt, "
+            "chúng tôi mời bạn tham gia phỏng vấn:</p>"
+            "<p>Thời gian: {{ interview_time }}<br>Địa điểm hoặc link họp: {{ interview_place }}</p>"
+            "<p>Nếu thời gian này chưa phù hợp, bạn vui lòng trả lời email này để chúng tôi sắp xếp lại.</p>"
+            "<p>Trân trọng,<br>Phòng Nhân sự {{ company }}</p>"
+        ),
+    },
+    "rejected": {
+        "name": "THG - Thư từ chối ứng viên",
+        "subject": "Kết quả ứng tuyển vị trí {{ job_title }}",
+        "response": (
+            "<p>Chào {{ applicant_name }},</p>"
+            "<p>Cảm ơn bạn đã quan tâm và dành thời gian ứng tuyển vị trí {{ job_title }} tại {{ company }}. "
+            "Sau khi xem xét, chúng tôi rất tiếc chưa thể tiếp tục với hồ sơ của bạn ở thời điểm này.</p>"
+            "<p>Chúc bạn sớm tìm được công việc phù hợp.</p>"
+            "<p>Trân trọng,<br>Phòng Nhân sự {{ company }}</p>"
+        ),
+    },
+}
+
+
+def setup():
+    create_custom_fields(CUSTOM_FIELDS, update=True)
+    setup_email_templates()
+
+
+def setup_email_templates():
+    """Tạo hai mẫu email nếu chưa có. Mẫu đã có (kể cả do Phòng Nhân sự sửa) giữ nguyên."""
+    for t in EMAIL_TEMPLATES.values():
+        if frappe.db.exists("Email Template", t["name"]):
+            continue
+        frappe.get_doc({"doctype": "Email Template", "name": t["name"], "subject": t["subject"],
+                        "use_html": 0, "response": t["response"]}).insert(ignore_permissions=True)

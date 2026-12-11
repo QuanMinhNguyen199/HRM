@@ -26,7 +26,7 @@ export function buildDemo() {
     dateOfJoining: D(-2 * 365 - 40),
     employmentType: 'Chính thức',
     reportsTo: 'Trịnh Văn Khôi',
-    shift: 'Ca hành chính (08:30–17:30)',
+    shift: 'Ca hành chính',
     roles: ['employee', 'manager'],
   }
 
@@ -100,7 +100,7 @@ export function buildDemo() {
     }
   })
 
-  const shiftTypes = ['Ca hành chính (08:30–17:30)', 'Ca sớm (07:00–16:00)', 'Ca muộn (10:00–19:00)']
+  const shiftTypes = ['Ca hành chính', 'Ca sớm (07:00–16:00)', 'Ca muộn (10:00–19:00)']
 
   const leaveFields = (leaveType, from, to, reason, extra = {}) => {
     const totalDays = workingDaysBetween(from, to)
@@ -151,17 +151,25 @@ export function buildDemo() {
     mk('leave', bao, 'rejected', leaveFields('Nghỉ phép năm', W(-1), W(1), 'Du lịch'), { days: 6 }, { note: 'Trùng đợt nghiệm thu với khách hàng, đề nghị dời sang tuần sau.' }),
   ]
 
-  // Chấm công 30 ngày gần nhất của tôi.
+  // Chấm công 30 ngày gần nhất của tôi. Chỉ lưu giờ vào – ra; trạng thái đi muộn, về sớm do adapter tính theo
+  // quy tắc giờ công (lib/attendance.js). Ngày thường: vào 08:10–08:29, ra sau khi đủ 9,5 tiếng.
+  const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
   const attendance = []
   for (let i = 0; i < 30; i++) {
     const date = D(-i)
     if (isWeekend(date)) continue
     let row
-    if (i === 0) row = { date, status: 'present', in: '08:24', out: null }
-    else if (date === myRequests[2].fields.from) row = { date, status: 'wfh', in: '08:31', out: '17:36' }
-    else if (i % 11 === 4) row = { date, status: 'late', in: '08:47', out: '17:52' }
-    else if (date === myRequests[3].fields.date) row = { date, status: 'present', in: '08:25', out: '17:40' }
-    else row = { date, status: 'present', in: `08:${String(15 + (i * 7) % 15).padStart(2, '0')}`, out: `17:${String(32 + (i * 5) % 25).padStart(2, '0')}` }
+    if (i === 0) row = { date, in: '08:24', out: null }
+    else if (date === myRequests[2].fields.from) row = { date, status: 'wfh', in: '08:31', out: '18:05' }
+    else if (i === 1) row = { date, in: '09:22', out: '18:30' } // vào muộn 22 phút
+    else if (i % 11 === 4) row = { date, in: '08:47', out: '17:52' } // về sớm 25 phút
+    else if (i === 8) row = { date, in: '08:40', out: '17:40' } // về sớm 30 phút
+    else if (i === 9) row = { date, in: '09:05', out: '18:45' } // vào muộn 5 phút, ra sau 18:30 không bù
+    else if (date === myRequests[3].fields.date) row = { date, in: '08:25', out: '18:00' }
+    else {
+      const start = 8 * 60 + 10 + ((i * 7) % 20)
+      row = { date, in: hhmm(start), out: hhmm(start + 570 + ((i * 5) % 25)) }
+    }
     attendance.push(row)
   }
 
@@ -302,8 +310,68 @@ export function buildDemo() {
     },
   ].map((r) => ({ ...r, history: r.history ?? reqHistory(r.createdAt, r.requestedBy) }))
 
+  // Hồ sơ ứng tuyển của người ngoài công ty (Job Applicant). Tên, email, số điện thoại là giả lập.
+  // Vị trí MLOps gắn đề nghị DEMO-JR-0004 của trưởng bộ phận minh họa, nên hồ sơ đạt vòng HR được chuyển cho người đó.
+  // AI Engineer và Business Analyst không gắn đề nghị: Phòng Nhân sự tự quyết đến bước mời phỏng vấn.
+  const hrName = personas.hr.name
+  const APPLICANT_JOBS = {
+    'mlops-engineer': { jobTitle: 'MLOps Engineer (AI Platform)', requisitionId: 'DEMO-JR-0004' },
+    'ai-engineer': { jobTitle: 'AI Engineer (LLM, Agents & Workflow)', requisitionId: null },
+    'business-analyst': { jobTitle: 'Business Analyst', requisitionId: null },
+  }
+  const applicant = (n, name, jobId, source, ago, { stage = 'new', opinion = null, email, steps = [], referrer = '', coverLetter = '', addedBy = null } = {}) => {
+    const appliedAt = instantAgo(ago)
+    return {
+      id: `DEMO-APP-${String(n).padStart(2, '0')}`, name, jobId, ...APPLICANT_JOBS[jobId], stage, opinion, source, referrer,
+      email, phone: `0900 000 ${200 + n}`, coverLetter, appliedAt,
+      cv: { name: `cv-${email.split('@')[0]}.pdf`, url: null },
+      history: [{ at: appliedAt, by: addedBy, action: addedBy ? 'added' : 'received' }, ...steps],
+    }
+  }
+  const applicants = [
+    applicant(1, 'Trương Minh Đức', 'mlops-engineer', 'website', { days: 1 }, {
+      email: 'minhduc.truong@example.com', coverLetter: 'Ba năm vận hành cụm Kubernetes cho hệ thống ML, quen Kubeflow và MLflow.',
+    }),
+    applicant(2, 'Lý Thu Hằng', 'mlops-engineer', 'website', { days: 4 }, {
+      stage: 'shortlisted', email: 'thuhang.ly@example.com',
+      coverLetter: 'Đã triển khai model serving bằng Triton cho hệ thống nhận dạng ảnh.',
+      steps: [{ at: instantAgo({ days: 2 }), by: hrName, action: 'shortlisted', note: 'Có kinh nghiệm model serving, đúng yêu cầu chính của đề nghị.' }],
+    }),
+    applicant(3, 'Phan Quốc Bảo', 'mlops-engineer', 'email', { days: 6 }, {
+      stage: 'rejected', email: 'quocbao.phan@example.com', addedBy: hrName,
+      steps: [{ at: instantAgo({ days: 5 }), by: hrName, action: 'rejected', note: 'Chưa làm Kubernetes, là yêu cầu bắt buộc của vị trí.' }],
+    }),
+    applicant(4, 'Đặng Thị Mai', 'mlops-engineer', 'referral', { days: 9 }, {
+      stage: 'interview', opinion: 'fit', email: 'thimai.dang@example.com', referrer: 'Vũ Ngọc Lan', addedBy: hrName,
+      steps: [
+        { at: instantAgo({ days: 7 }), by: hrName, action: 'shortlisted' },
+        { at: instantAgo({ days: 6 }), by: me.name, action: 'fit', note: 'Nên phỏng vấn kỹ thuật, ưu tiên trong tuần.' },
+        { at: instantAgo({ days: 5 }), by: hrName, action: 'interview', note: 'Phỏng vấn kỹ thuật cùng trưởng bộ phận.' },
+        { at: instantAgo({ days: 5 }), by: hrName, action: 'emailed', note: 'Thư mời phỏng vấn vị trí MLOps Engineer (AI Platform)' },
+      ],
+    }),
+    applicant(8, 'Tạ Quang Vinh', 'mlops-engineer', 'website', { days: 8 }, {
+      stage: 'reviewed', opinion: 'unfit', email: 'quangvinh.ta@example.com',
+      coverLetter: 'Một năm làm DevOps, đang học thêm về MLOps.',
+      steps: [
+        { at: instantAgo({ days: 6 }), by: hrName, action: 'shortlisted' },
+        { at: instantAgo({ hours: 20 }), by: me.name, action: 'unfit', note: 'Kinh nghiệm Kubernetes còn ít so với yêu cầu, chưa làm model serving.' },
+      ],
+    }),
+    applicant(5, 'Hồ Gia Khánh', 'ai-engineer', 'email', { hours: 3 }, { email: 'giakhanh.ho@example.com', addedBy: hrName }),
+    applicant(6, 'Ngô Thanh Tâm', 'ai-engineer', 'referral', { days: 5 }, {
+      stage: 'hold', email: 'thanhtam.ngo@example.com', referrer: 'Bùi Đức Long', addedBy: hrName,
+      steps: [{ at: instantAgo({ days: 3 }), by: hrName, action: 'hold', note: 'Chờ ứng viên gửi thêm dự án RAG đã làm.' }],
+    }),
+    applicant(7, 'Lâm Hoài An', 'business-analyst', 'website', { days: 2 }, {
+      email: 'hoaian.lam@example.com', coverLetter: 'Hai năm làm BA cho dự án cổng dịch vụ công.',
+    }),
+  ]
+  // Lịch phỏng vấn minh họa: ngày làm việc thứ ba kể từ hôm nay, link họp giả.
+  Object.assign(applicants.find((a) => a.id === 'DEMO-APP-04'), { interviewAt: `${W(3)}T09:30`, interviewPlace: 'https://meet.example.com/thg-mlops' })
+
   return {
     me, personas, team, leaveTypes, annualInfo, payslips, shiftTypes, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
-    uploads: [], issues: [], requisitions, departments, designations, locations,
+    uploads: [], issues: [], requisitions, applicants, departments, designations, locations,
   }
 }

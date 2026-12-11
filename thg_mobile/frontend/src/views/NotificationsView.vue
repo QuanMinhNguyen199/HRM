@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, CheckCheck, Inbox, Newspaper, ClipboardCheck, CircleCheck, BriefcaseBusiness } from '@/lib/icons.js'
+import { Bell, CheckCheck, Inbox, Newspaper, ClipboardCheck, CircleCheck, BriefcaseBusiness, UserList } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -11,7 +11,7 @@ import { relativeTime } from '@/lib/dates.js'
 
 const router = useRouter()
 const { data, error, loading, run } = useAsync(() => api.listNotifications())
-const ICON = { approval: Inbox, newsletter: Newspaper, appraisal: ClipboardCheck, result: CircleCheck, job: BriefcaseBusiness }
+const ICON = { approval: Inbox, newsletter: Newspaper, appraisal: ClipboardCheck, result: CircleCheck, job: BriefcaseBusiness, applicant: UserList }
 const unread = computed(() => (data.value ?? []).filter((n) => !n.read).length)
 const marking = ref(false)
 

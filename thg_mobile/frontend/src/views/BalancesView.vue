@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue'
 import { Info } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
@@ -7,6 +8,8 @@ import { useAsync } from '@/composables/useAsync.js'
 import { fmtNumber } from '@/lib/format.js'
 
 const { data, error, loading, run } = useAsync(() => api.getLeaveBalances())
+const counted = computed(() => (data.value ?? []).filter((t) => t.remaining != null))
+const free = computed(() => (data.value ?? []).filter((t) => t.remaining == null))
 </script>
 
 <template>
@@ -16,13 +19,10 @@ const { data, error, loading, run } = useAsync(() => api.getLeaveBalances())
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
     <template v-else-if="data">
       <ul class="balances">
-        <li v-for="t in data" :key="t.name" class="bal">
-          <div class="bal__head">
-            <h2 class="bal__name">{{ t.name }}</h2>
-            <p v-if="t.remaining != null" class="bal__remain num"><b>{{ fmtNumber(t.remaining) }}</b> ngày còn lại</p>
-            <p v-else class="bal__remain">Không trừ quỹ phép</p>
-          </div>
-          <dl v-if="t.allocated != null" class="bal__grid num">
+        <li v-for="t in counted" :key="t.name" class="bal">
+          <h2 class="bal__name">{{ t.name }}</h2>
+          <p class="bal__remain num"><b>{{ fmtNumber(t.remaining) }}</b> ngày còn lại</p>
+          <dl v-if="t.allocated != null" class="stats bal__stats">
             <div><dt>{{ t.role === 'annual' ? 'Đã tích lũy' : 'Được cấp' }}</dt><dd>{{ fmtNumber(t.allocated) }}</dd></div>
             <div><dt>Đã nghỉ</dt><dd>{{ fmtNumber(t.used) }}</dd></div>
             <div><dt>Chờ duyệt</dt><dd>{{ fmtNumber(t.pending) }}</dd></div>
@@ -32,10 +32,21 @@ const { data, error, loading, run } = useAsync(() => api.getLeaveBalances())
             Cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa <span class="num">{{ t.quota }}</span> ngày/năm.
             <template v-if="t.debt > 0"> Đang tạm ứng <span class="num">{{ fmtNumber(t.debt) }}</span> ngày.</template>
           </p>
-          <!-- "Không trừ quỹ phép" đã nói ở đầu thẻ, không lặp ghi chú cùng nghĩa ở dòng này. -->
-          <p v-else class="meta">Đã nghỉ năm nay: <span class="num">{{ fmtNumber(t.used) }}</span> ngày</p>
         </li>
       </ul>
+
+      <!-- Loại nghỉ không trừ quỹ: nói "không trừ quỹ" một lần ở tiêu đề mục, mỗi dòng chỉ còn số ngày đã nghỉ. -->
+      <section v-if="free.length" class="section" aria-labelledby="free-title">
+        <h2 id="free-title" class="section__title">Không trừ quỹ phép</h2>
+        <ul class="group">
+          <li v-for="t in free" :key="t.name" class="row">
+            <span class="row__body">
+              <span class="row__title">{{ t.name }}</span>
+              <span class="row__sub num">Đã nghỉ năm nay: {{ fmtNumber(t.used) }} ngày</span>
+            </span>
+          </li>
+        </ul>
+      </section>
       <p class="notice notice--info hint">
         <Info :size="18" aria-hidden="true" />
         Số ngày lấy từ Frappe HR. Ngày đang chờ duyệt đã được tạm trừ khỏi số còn lại.
@@ -46,14 +57,10 @@ const { data, error, loading, run } = useAsync(() => api.getLeaveBalances())
 
 <style scoped>
 .balances { list-style: none; display: grid; gap: 12px; }
-.bal { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); padding: 14px 16px; display: grid; gap: 10px; }
-.bal__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.bal__name { font-size: var(--fs-row); font-weight: 600; line-height: var(--lh-row); }
+.bal { background: var(--surface); border-radius: var(--r-lg); padding: 18px 20px; display: grid; gap: 4px; }
+.bal__name { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--text-2); }
 .bal__remain { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
-.bal__remain b { color: var(--ink); font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
-.bal__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
-.bal__grid div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
-.bal__grid dt { font-size: var(--fs-meta); color: var(--text-3); line-height: var(--lh-meta); }
-.bal__grid dd { margin: 0; font-weight: 600; }
+.bal__remain b { color: var(--ink); font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin-inline-end: 2px; }
+.bal__stats { margin-block: 12px 4px; padding-block-start: 12px; border-block-start: 1px solid var(--hairline); }
 .hint { margin-block-start: 16px; }
 </style>

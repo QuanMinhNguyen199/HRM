@@ -84,13 +84,15 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 | Nhóm | Tính năng | Mức hiểu hiện tại |
 |---|---|---|
 | Nhân viên | Thông tin nhân viên | Chỉ có tên tính năng |
-| Nghỉ phép | Đăng ký nghỉ (cả ngày/theo giờ, nhiều kỳ), số dư phép, loại nghỉ | Có ảnh màn hình tham chiếu |
+| Nghỉ phép | Đăng ký nghỉ (cả ngày hoặc nửa ngày, nhiều kỳ), số dư phép, loại nghỉ | Bỏ nghỉ theo giờ ngày 11/12/2026 |
+| Chấm công | Giờ vào – ra 30 ngày, đi muộn sau 9:00, về sớm khi chưa đủ 9,5 tiếng, quỹ 2 giờ mỗi tháng | Chốt ngày 11/12/2026, xem mục "Chưa quyết định" số 13 |
 | Chấm công | Đăng ký công tác/WFH, thay đổi phân ca, sửa giờ vào–ra, đăng ký OT | Có ảnh màn tab và màn OT |
 | Duyệt đơn | Quản lý yêu cầu: tab Yêu cầu / Thẩm định / Phê duyệt, bộ lọc, danh sách | Có ảnh màn hình tham chiếu |
 | Quản lý bộ phận | Thông tin CBNV cấp dưới, chấm công bộ phận, quỹ phép bộ phận | Chỉ có tên mục trong menu |
 | Đánh giá nhân viên | Nhân viên tự đánh giá và xem kết quả. Người được giao nhận xét chấm sao và viết nhận xét. Quản lý theo dõi kỳ đánh giá | Có tài liệu cấu hình Frappe HR của THG. Đây có thể là phần tương ứng "Quản lý Đánh giá hợp đồng" của app tham chiếu (diễn giải, cần xác nhận) |
 | Khác (theo menu tham chiếu) | Tạo đề xuất, Hỗ trợ chuẩn bị nhận việc | Chỉ có tên mục trong menu, chưa rõ nghiệp vụ |
-| Tin tuyển dụng | Trưởng bộ phận gửi đề nghị → Phòng Nhân sự duyệt → Phòng Nhân sự tạo tin bằng form → nhân viên đọc trong app. Phòng Nhân sự sửa hoặc gỡ tin bất kỳ lúc nào | Đã chốt ngày 10/12/2026 |
+| Tin tuyển dụng | Trưởng bộ phận gửi đề nghị → Phòng Nhân sự duyệt → Phòng Nhân sự tạo tin bằng form. Phòng Nhân sự sửa hoặc gỡ tin bất kỳ lúc nào. **Nhân viên không xem tin tuyển dụng** (đổi ngày 11/12/2026); chỉ Phòng Nhân sự và trưởng bộ phận thấy | Đã chốt ngày 10/12/2026, sửa ngày 11/12/2026 |
+| Hồ sơ ứng tuyển | Hồ sơ người ngoài (Job Applicant) gắn với tin đã đăng → Phòng Nhân sự sàng lọc → trưởng bộ phận đã gửi đề nghị xem và gửi ý kiến → Phòng Nhân sự quyết định mời phỏng vấn hay loại, tự liên hệ ứng viên | Đã chốt ngày 11/12/2026, xem mục "Chưa quyết định" số 5 |
 | Bản tin hằng ngày | Phòng Nhân sự tải PDF lên → server tách mỗi mục thành một bài → nhân viên đọc trong app | Chưa có PDF bản tin hằng ngày mẫu |
 | Bản tin | Danh sách các số theo tuần. Mỗi số đọc theo chuyên mục và từng bài trong app, có link tới nguồn gốc | Có một số mẫu (W49). Chưa chốt cách đưa dữ liệu vào app |
 
@@ -117,7 +119,31 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
    - có gửi thông báo khi có tin mới không.
 
    Lưu bằng một doctype riêng, file để ở chế độ private để chỉ người đã đăng nhập mới xem được.
-5. Ứng tuyển và giới thiệu ứng viên từ app: chưa nằm trong phạm vi đã xác nhận.
+5. Hồ sơ ứng tuyển của người ngoài. **Đã chốt ngày 11/12/2026:**
+   - Mỗi hồ sơ là một Job Applicant chuẩn của Frappe HR, gắn với tin tuyển dụng của app qua trường tùy chỉnh `thg_job_post`. Giai đoạn sàng lọc lưu ở `thg_stage` (mới, tạm giữ, loại, đạt vòng hồ sơ, mời phỏng vấn, không phù hợp); app đồng bộ thêm trường `status` chuẩn (Open, Hold, Rejected). Nguồn hồ sơ ở `thg_source`, người giới thiệu ở `thg_referrer`. Mỗi quyết định ghi một Comment dạng `[giai đoạn] ghi chú`.
+   - Hồ sơ vào app theo hai đường: form trên thehegeo.com gửi vào (khi dev website kết nối), hoặc Phòng Nhân sự bấm Thêm hồ sơ và nhập tay kèm CV cho hồ sơ nhận qua email, người giới thiệu.
+   - **Đổi ngày 11/12/2026:** ô Vị trí khi thêm hồ sơ cho gõ tự do, có gợi ý từ tin đang đăng. Tên gõ trùng tên một tin đang đăng thì hồ sơ gắn với tin đó và đi đủ luồng có trưởng bộ phận. Không trùng thì hồ sơ chỉ lưu tên vị trí (trường `thg_position` của Job Applicant) và Phòng Nhân sự tự sàng lọc, không có người cho ý kiến.
+   - Phòng Nhân sự sàng lọc: Đạt vòng hồ sơ, Tạm giữ, hoặc Loại (bắt buộc lý do). Hồ sơ đạt chuyển cho trưởng bộ phận đã gửi đề nghị tuyển dụng của tin đó.
+   - **Sửa ngày 11/12/2026:** trưởng bộ phận chỉ xem hồ sơ và gửi ý kiến về Phòng Nhân sự: Phù hợp hoặc Chưa phù hợp (bắt buộc lý do). Ý kiến lưu ở trường `thg_opinion`, hồ sơ sang vòng `reviewed`. **Chỉ Phòng Nhân sự** quyết định Mời phỏng vấn hoặc Loại, kể cả khi ý kiến là chưa phù hợp.
+   - ~~App không gửi email cho ứng viên.~~ **Sửa ngày 11/12/2026:** khi Phòng Nhân sự xác nhận Mời phỏng vấn hoặc Loại, server gửi email cho ứng viên theo mẫu và báo trên app cho trưởng bộ phận của vị trí.
+     - Mời phỏng vấn: Phòng Nhân sự nhập thời gian và địa điểm hoặc link họp (bắt buộc, thời gian phải sau hiện tại), xem trước email rồi xác nhận. Lịch lưu ở `thg_interview_at`, `thg_interview_place`.
+     - Loại: mọi lần loại đều gửi thư từ chối, kể cả loại ngay ở vòng sàng lọc. Lý do loại chỉ lưu nội bộ, không đưa vào email.
+     - Hai mẫu là Email Template trong Frappe: "THG - Thư mời phỏng vấn", "THG - Thư từ chối ứng viên". Patch tạo bản đầu nếu chưa có; Phòng Nhân sự sửa nội dung trong Desk, patch không ghi đè. Email trả lời về địa chỉ của người bấm xác nhận.
+     - Không gửi được email (thường do chưa cấu hình Email Account gửi đi) thì quyết định không được lưu, hồ sơ giữ vòng cũ, app báo lỗi.
+     - Trưởng bộ phận nhận thông báo khi hồ sơ chuyển cho họ, và khi hồ sơ họ đã cho ý kiến được mời phỏng vấn hoặc bị loại. Hồ sơ bị loại ngay ở vòng sàng lọc chưa qua tay họ nên không báo.
+   - Thư mời nhận việc, kết quả phỏng vấn làm ngoài app.
+
+   Quyết định tạm của bản dựng (đề xuất, chờ THG xác nhận):
+   - Trưởng bộ phận không thấy email và số điện thoại ứng viên, chỉ thấy CV, nguồn và ghi chú.
+   - **Đổi ngày 11/12/2026:** Phòng Nhân sự chọn được trưởng bộ phận cho ý kiến ngay trên tin (trường `reviewer` của THG Job Post), kể cả tin Phòng Nhân sự tự tạo. Người được chọn nhận thông báo khi có hồ sơ chờ. Để trống thì người gửi đề nghị cho ý kiến; tin không gắn đề nghị và không chọn ai thì Phòng Nhân sự bấm Mời phỏng vấn luôn.
+   - Hồ sơ tạm giữ không tính vào số việc cần làm trên tab Quản lý. Hồ sơ đã có ý kiến trưởng bộ phận thì có tính.
+   - Khi hồ sơ đang chờ trưởng bộ phận, Phòng Nhân sự không quyết định thay được; phải chờ ý kiến.
+   - Chưa có thông báo trong app khi hồ sơ được chuyển cho trưởng bộ phận; người này thấy chấm đỏ và số trên tab Quản lý.
+
+   Còn chờ người quản trị Frappe và dev website:
+   - Chạy `bench migrate` để patch `add_job_applicant_fields` tạo các trường `thg_*` trên Job Applicant. Kiểm tra Job Applicant của THG có trường `notes` (trường mới chèn sau trường này) và `cover_letter`.
+   - Website gửi hồ sơ bằng `thg_mobile.api.create_applicant` với API key của một tài khoản dịch vụ có vai trò HR User, sau khi tải CV lên bằng `upload_file` của chính tài khoản đó. Không mở endpoint cho khách chưa đăng nhập. Dev website cần xác nhận làm được cách này.
+   - Hồ sơ đã có trong Frappe HR mà không gắn `thg_job_post` sẽ không hiện trong app.
 6. Bản tin:
    - Dev có xuất thêm được JSON không (xem mục 3).
    - Kênh gửi hiện tại là gì, và có đưa các số cũ vào app không.
@@ -128,7 +154,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
    - Nhân viên có được xem điểm và nhận xét của người khác về mình không. Frappe Desk hiện hiển thị tên người nhận xét. Đây là câu hỏi chính sách nhân sự, không phải câu hỏi giao diện.
    - Mục "Quản lý Đánh giá hợp đồng" của app tham chiếu có phải chính là phần này không.
 8. Thông báo đẩy (đơn chờ duyệt, bản tin mới). Trên iOS, PWA chỉ nhận được thông báo đẩy khi đã cài vào màn hình chính. Cần tra lại trước khi hứa.
-9. Nghỉ theo giờ. Leave Application chuẩn của Frappe HR chỉ có nghỉ cả ngày và nửa ngày. App tham chiếu có nghỉ theo giờ. Bản dựng đầu tạm ghi đơn theo giờ thành nghỉ nửa ngày, kèm khung giờ trong phần mô tả. THG cần chọn: bỏ nghỉ theo giờ, quy đổi giờ ra ngày theo quy tắc riêng, hay thêm trường tùy chỉnh vào Leave Application.
+9. ~~Nghỉ theo giờ.~~ **Đã chốt ngày 11/12/2026:** bỏ nghỉ theo giờ. Đơn nghỉ chỉ có Cả ngày hoặc Nửa ngày, khớp Leave Application chuẩn (`half_day`). Đi muộn được xử lý bằng quỹ đi muộn ở mục 13. Chưa hỏi nửa ngày buổi sáng hay buổi chiều: Leave Application chuẩn không có trường này.
 10. Người duyệt đơn Công tác/WFH. Attendance Request của Frappe HR không có trường người duyệt và không có trạng thái chờ duyệt: đơn lưu nháp, nộp là có hiệu lực. Bản dựng đầu coi quản lý trực tiếp (Reports To) là người duyệt; duyệt là nộp đơn, từ chối là xóa nháp kèm ghi chú. Nếu THG đã có Workflow cho doctype này thì cần đổi theo Workflow.
 11. ~~Loại nghỉ nào là "phép năm".~~ Đã có câu trả lời một phần (11/12/2026): là loại nghỉ chọn ở `Leave Advance Settings` → Leave Type (ví dụ `Annual Leave`). Server đọc trường đó, không có thì lấy Leave Type có Earned Leave. Còn chờ người quản trị Frappe xác nhận:
     - Tên trường trong `Leave Advance Settings` (app đang giả định `leave_type`, `fallback_lwp_leave_type`, `max_advance_days_per_request`).
@@ -141,6 +167,17 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
     - Email Queue và Communication có bị dọn sau một thời gian không. Nếu bị dọn, phiếu cũ sẽ biến khỏi app; khi đó cần lưu dấu "đã gửi" vào một trường riêng trên Salary Slip.
     - Nhân viên có được xem từng khoản thu nhập và khấu trừ trên điện thoại không, hay chỉ xem số thực nhận.
     - Tạm ứng, Chi phí (Expense Claim, Employee Advance) và Tiền lương sẽ đưa lên app khi nào và theo quy trình nào.
+13. Giờ làm và quỹ đi muộn. **Đã chốt ngày 11/12/2026 (sửa lần hai cùng ngày):**
+    - Giờ vào tính từ 8:00. Vào sau 9:00 là đi muộn. Mỗi ngày phải có mặt đủ 9,5 tiếng tính từ giờ vào: 8 tiếng làm và 1,5 tiếng nghỉ trưa. Nghỉ trưa không cần chấm, app tự trừ. Vào 8:00 thì về từ 17:30, vào 9:00 thì về từ 18:30. Vào trước 8:00 vẫn tính từ 8:00. Vào sau 9:00 thì giờ về tối thiểu vẫn là 18:30.
+    - Phần thiếu trong ngày = phút vào sau 9:00 + phút về trước giờ đủ công. Làm quá giờ không được tính thêm và không cộng vào quỹ.
+    - Mỗi tháng mỗi người có quỹ 2 giờ, chỉ trừ phần thiếu ở trên. Dùng hết thì các lần sau bị phạt. App hiện quỹ còn lại ở Cá nhân → Chấm công và ở trang chủ, mỗi ngày ghi "vào muộn n phút" hoặc "về sớm n phút". Hôm nay chưa chấm ra thì hiện "Chưa chấm ra" và giờ đủ công. App chỉ báo, không tính tiền phạt.
+    - Trên server: giờ vào là lần chấm đầu tiên, giờ ra là lần chấm cuối cùng trong ngày (Employee Checkin). Không dùng giờ ca trong Shift Assignment. Ngày nghỉ phép, nửa ngày, làm từ xa không tính.
+    - Còn chờ THG xác nhận:
+      - Ngày đã qua mà thiếu giờ ra: app hiện "Thiếu giờ ra" và **không trừ quỹ**, chờ nhân viên gửi đơn sửa giờ. Hay phải trừ ngay.
+      - Mức phạt và ai ghi nhận phạt (bảng lương hay Phòng Nhân sự). App không hiện số tiền.
+      - Tháng tính theo lịch (ngày 1 tới cuối tháng) hay theo kỳ lương. App đang tính theo tháng lịch.
+      - Shift Type trong Frappe HR của THG có cần chỉnh cho khớp quy tắc này không, để Attendance tự động đánh dấu đi muộn giống app.
+
 
 ### Phương án mặc định cho bản dựng đầu (đề xuất, chờ THG xác nhận)
 
@@ -149,7 +186,7 @@ Người dùng yêu cầu dựng app hoàn chỉnh ngày 10/12/2026. Những ch�
 | Chủ đề | Phương án trong bản dựng | Lý do |
 |---|---|---|
 | Điều hướng | 5 tab: Trang chủ, Đơn từ, Quản lý (chỉ hiện với quản lý), Tin tức, Cá nhân | Thao tác nhân viên dùng nhiều nhất nằm ở tab thứ hai. Phần duyệt đơn tách riêng nên nhân viên không thấy mục thừa |
-| Vai trò | Nhân viên (chỉ xem tin), Trưởng bộ phận (duyệt đơn, xem bộ phận, đánh giá nhân viên trong nhóm, gửi đề nghị tuyển dụng), Phòng Nhân sự (đăng bản tin từ PDF, duyệt đề nghị tuyển dụng, tạo/sửa/gỡ tin tuyển dụng). Một người có thể giữ nhiều vai trò. Phòng Nhân sự ánh xạ sang vai trò chuẩn HR User / HR Manager của Frappe HR, không tạo vai trò riêng | Người dùng chốt ngày 10/12/2026: chỉ HR được đăng, nhân viên chỉ xem |
+| Vai trò | Nhân viên (xem bản tin, không xem tin tuyển dụng), Trưởng bộ phận (duyệt đơn, xem bộ phận, đánh giá nhân viên trong nhóm, gửi đề nghị tuyển dụng, xem tin tuyển dụng, gửi ý kiến về hồ sơ ứng tuyển), Phòng Nhân sự (đăng bản tin từ PDF, duyệt đề nghị tuyển dụng, tạo/sửa/gỡ tin tuyển dụng). Một người có thể giữ nhiều vai trò. Phòng Nhân sự ánh xạ sang vai trò chuẩn HR User / HR Manager của Frappe HR, không tạo vai trò riêng | Người dùng chốt ngày 10/12/2026: chỉ HR được đăng, nhân viên chỉ xem |
 | Loại đơn | Nghỉ phép, Công tác/WFH, Đổi ca, Sửa giờ vào–ra, Làm thêm giờ (OT) | Theo app tham chiếu. Danh sách loại nghỉ trong dữ liệu minh họa không phải danh sách thật của THG |
 | Luồng duyệt | Một cấp: người duyệt nghỉ phép của nhân viên trong Frappe HR (Leave Approver) | Frappe HR mặc định một cấp. App tham chiếu có hai cấp (thẩm định → phê duyệt), THG cần cho biết có dùng không |
 | Đánh giá | Nhân viên xem kỳ đánh giá của mình, làm tự đánh giá, xem điểm tổng hợp. Người được giao nhận xét thì chấm sao và viết nhận xét. **Nhân viên không thấy tên người nhận xét mình**, chỉ thấy điểm trung bình và nội dung nhận xét | Đây là phương án an toàn hơn, chờ HR quyết định chính sách |

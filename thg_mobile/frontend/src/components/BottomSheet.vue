@@ -57,7 +57,7 @@ defineExpose({ open, close })
   margin: auto auto 0;
   padding: 0;
   border: 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0;
-  background: var(--surface); color: var(--ink);
+  background: var(--paper); color: var(--ink);
   box-shadow: var(--shadow-sheet);
   overscroll-behavior: contain;
 }
@@ -70,8 +70,8 @@ defineExpose({ open, close })
 .sheet[open]::backdrop { animation: fade-in 240ms var(--ease-out); }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: 0.4; } }
 @keyframes fade-in { from { opacity: 0; } }
-.sheet__grip { inline-size: 36px; block-size: 4px; border-radius: 2px; background: var(--hairline); margin: 8px auto 0; }
-.sheet__head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px 20px; }
+.sheet__grip { inline-size: 40px; block-size: 5px; border-radius: 3px; background: var(--skeleton); margin: 10px auto 0; }
+.sheet__head { display: flex; align-items: center; gap: 8px; padding: 8px 12px 4px 20px; }
 .sheet__title { flex: 1; font-size: var(--fs-sheet); line-height: var(--lh-sheet); font-weight: 600; }
 .sheet__body { padding: 8px 20px 16px; overflow-y: auto; }
 .sheet__foot {

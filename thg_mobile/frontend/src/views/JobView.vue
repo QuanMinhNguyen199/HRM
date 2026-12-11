@@ -2,19 +2,35 @@
 // Trang đọc một tin tuyển dụng. Nhân viên chỉ xem; Phòng Nhân sự sửa hoặc gỡ tin bằng hai nút trên thanh tiêu đề.
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Pencil, Trash2, LoaderCircle, Building, MapPin, UsersThree, Hourglass } from '@/lib/icons.js'
+import { Pencil, Trash2, LoaderCircle, Building, MapPin, UsersThree, Hourglass, UserList, ChevronRight } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
-import { hasRole, toast } from '@/stores/session.js'
+import { hasRole, session, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, relativeTime } from '@/lib/dates.js'
+import { isTodo } from '@/lib/applicants.js'
 
 const route = useRoute()
 const router = useRouter()
 const { data: job, error, loading, run } = useAsync(() => api.getJob(route.params.id))
 const isHr = computed(() => hasRole('hr'))
+// Lối tắt tới hồ sơ ứng tuyển của tin này: Phòng Nhân sự, và trưởng bộ phận được nhờ cho ý kiến.
+const isReviewer = computed(() => !!job.value?.reviewer && job.value.reviewer === session.me?.name)
+const showApplicants = computed(() => isHr.value || isReviewer.value)
+const applicants = useAsync(() => (hasRole('hr') || hasRole('manager') ? api.listApplicants({ job: route.params.id }) : null))
+const applicantLine = computed(() => {
+  const list = applicants.data.value
+  if (!list) return ''
+  if (!isHr.value) {
+    const waiting = list.filter((a) => a.canReview).length
+    return waiting ? `${waiting} hồ sơ chờ ý kiến của bạn` : 'Chưa có hồ sơ nào chờ ý kiến của bạn'
+  }
+  const fresh = list.filter(isTodo).length
+  if (!list.length) return 'Chưa có hồ sơ nào'
+  return fresh ? `${list.length} hồ sơ, ${fresh} hồ sơ cần bạn xử lý` : `${list.length} hồ sơ`
+})
 const postedAt = computed(() => job.value && (job.value.postedAt ?? `${job.value.postedOn}T02:00:00Z`))
 const facts = computed(() => {
   const j = job.value
@@ -84,6 +100,18 @@ async function confirmRemove() {
           </div>
         </dl>
       </header>
+
+      <div v-if="showApplicants" class="group job__applicants">
+        <RouterLink :to="{ name: 'applicants', query: { tin: job.id } }" class="row row--has-icon">
+          <span class="row__icon" aria-hidden="true"><UserList :size="22" /></span>
+          <span class="row__body">
+            <span class="row__title">Hồ sơ ứng tuyển</span>
+            <span v-if="applicantLine" class="row__sub num">{{ applicantLine }}</span>
+            <span v-if="isHr" class="row__sub">{{ job.reviewer ? `Trưởng bộ phận cho ý kiến: ${job.reviewer}` : 'Không gửi trưởng bộ phận cho ý kiến' }}</span>
+          </span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </RouterLink>
+      </div>
 
       <div v-if="sections.length" class="card job__body">
         <section v-for="(s, si) in sections" :key="s.heading" class="block" :aria-labelledby="`b-${si}`">

@@ -7,6 +7,7 @@ import { CircleAlert, LoaderCircle, Plus, RotateCcw, Trash2 } from '@/lib/icons.
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import SuggestInput from '@/components/SuggestInput.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
@@ -21,6 +22,7 @@ const blank = () => ({
   title: '', department: '', location: '', positions: '', deadline: '', summary: '',
   sections: DEFAULT_SECTIONS.map((heading) => ({ heading, body: '' })),
   requisitionId: fromReq,
+  reviewerId: null,
 })
 const form = reactive(blank())
 let initial = JSON.stringify(form)
@@ -56,6 +58,7 @@ async function load() {
         positions: job.positions ?? '', deadline: job.deadline ?? '', summary: job.summary ?? '',
         sections: job.sections.map((s) => ({ heading: s.heading, body: toBody(s) })),
         requisitionId: job.requisitionId ?? null,
+        reviewerId: job.reviewerId ?? null,
       })
     } else if (req) {
       Object.assign(form, {
@@ -109,6 +112,7 @@ async function submit() {
     positions: form.positions === '' ? null : Number(form.positions), deadline: form.deadline, summary: form.summary,
     sections: form.sections.filter((s) => s.heading.trim() && s.body.trim()).map((s) => fromBody(s.heading, s.body)),
     requisitionId: form.requisitionId,
+    reviewerId: form.reviewerId,
   }
   try {
     if (editId) {
@@ -130,6 +134,12 @@ async function submit() {
     busy.value = false
   }
 }
+// Người cho ý kiến hồ sơ: trưởng bộ phận cùng bộ phận với tin đứng đầu danh sách.
+const reviewers = computed(() => {
+  const list = opts.value?.reviewers ?? []
+  return [...list.filter((r) => r.department === form.department), ...list.filter((r) => r.department !== form.department)]
+})
+const reviewerDefault = computed(() => (form.requisitionId ? 'Người gửi đề nghị tuyển dụng' : 'Phòng Nhân sự tự sàng lọc'))
 const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } : { name: 'news', query: { tab: 'jobs' } }))
 </script>
 
@@ -150,7 +160,11 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="title">Tên vị trí <span class="field__req" aria-hidden="true">*</span></label>
-          <input id="title" v-model="form.title" class="input" required :aria-invalid="!!err('title') || undefined" aria-describedby="title-err" @input="clearErr('title')" />
+          <!-- Gợi ý từ chức danh đã có trong Frappe HR (Designation); vị trí chưa có vẫn gõ được như thường. -->
+          <SuggestInput
+            id="title" v-model="form.title" :options="opts.designations ?? []" group-label="Chức danh có sẵn"
+            :invalid="!!err('title')" describedby="title-err" @input="clearErr('title')" @pick="clearErr('title')"
+          />
           <span v-if="err('title')" id="title-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('title') }}</span>
         </div>
         <div class="field">
@@ -182,6 +196,17 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
           <label class="field__label" for="summary">Tóm tắt</label>
           <textarea id="summary" v-model="form.summary" class="textarea" rows="2" aria-describedby="summary-hint" />
           <span id="summary-hint" class="field__hint">Một hai câu, hiện dưới tên vị trí trong danh sách tin.</span>
+        </div>
+      </div>
+
+      <div class="form-card">
+        <div class="field">
+          <label class="field__label" for="reviewer">Trưởng bộ phận cho ý kiến hồ sơ</label>
+          <select id="reviewer" v-model="form.reviewerId" class="select" aria-describedby="reviewer-hint">
+            <option :value="null">{{ reviewerDefault }}</option>
+            <option v-for="r in reviewers" :key="r.id" :value="r.id">{{ r.name }} · {{ r.department }}</option>
+          </select>
+          <span id="reviewer-hint" class="field__hint">Hồ sơ đạt vòng sàng lọc được gửi người này cho ý kiến trước khi Phòng Nhân sự mời phỏng vấn. Người được chọn nhận thông báo khi có hồ sơ chờ.</span>
         </div>
       </div>
 

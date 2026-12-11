@@ -43,7 +43,8 @@ export function fmtDateLong(s) {
 // "Tháng 11/2026": kỳ lương gọi theo tháng của ngày kết thúc kỳ.
 export function fmtMonth(s) {
   const d = pd(s)
-  return `Tháng ${d.month}/${d.year}`
+  // Khoảng trắng không ngắt: "Tháng" không bị tách khỏi số khi chữ to.
+  return `Tháng\u00A0${d.month}/${d.year}`
 }
 
 export function fmtRange(a, b) {
@@ -123,4 +124,19 @@ export function greeting() {
   if (h < 14) return 'Chào buổi trưa'
   if (h < 18) return 'Chào buổi chiều'
   return 'Chào buổi tối'
+}
+
+// Giờ hẹn (ví dụ lịch phỏng vấn) lưu dạng 'YYYY-MM-DDTHH:MM' theo giờ Việt Nam, giống giá trị của <input type="datetime-local">.
+// Việt Nam không đổi giờ theo mùa nên không có giờ bị bỏ qua hay lặp lại.
+export function fmtPlainDateTime(s) {
+  const [d, t] = s.split('T')
+  return `${t.slice(0, 5)}, ${fmtDateLong(d)}`
+}
+export function nowLocalInput() {
+  return T().Now.plainDateTimeISO(TZ).toString().slice(0, 16)
+}
+// Lịch hẹn gắn với giờ Việt Nam: so thời điểm thật (ZonedDateTime → Instant) với bây giờ.
+export function isFutureLocal(s) {
+  const at = T().PlainDateTime.from(s).toZonedDateTime(TZ).toInstant()
+  return T().Instant.compare(at, T().Now.instant()) > 0
 }

@@ -4,6 +4,8 @@ import { ChevronRight, ClipboardCheck, MessageSquareQuote, Target } from '@/lib/
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import FilterChips from '@/components/FilterChips.vue'
+import { useQueryState } from '@/composables/useQueryState.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtRange, relativeTime } from '@/lib/dates.js'
@@ -26,6 +28,19 @@ const finalScore = computed(() => {
   const vals = scores.value.map((s) => s.value).filter((v) => v != null)
   return vals.length === 3 ? vals.reduce((a, b) => a + b, 0) / 3 : null
 })
+
+// Phần dưới thẻ kỳ đánh giá: một danh sách một lúc, chọn bằng chip (?nhom=). Việc chưa xong đứng đầu.
+const views = computed(() => {
+  const d = data.value
+  if (!d) return []
+  return [
+    { value: 'tasks', label: 'Cần bạn nhận xét', alert: d.tasks.length ? 'có phiếu cần bạn nhận xét' : undefined },
+    { value: 'goals', label: 'Mục tiêu' },
+    { value: 'received', label: 'Nhận xét bạn nhận được' },
+    ...(d.done.length ? [{ value: 'done', label: 'Đã gửi' }] : []),
+  ]
+})
+const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => (data.value?.tasks.length ? 'tasks' : 'goals'))
 </script>
 
 <template>
@@ -64,8 +79,27 @@ const finalScore = computed(() => {
         </div>
       </section>
 
-      <section class="section" aria-labelledby="g-title">
-        <h2 id="g-title" class="section__title">Mục tiêu</h2>
+      <div class="section">
+        <FilterChips v-model="view" :options="views" legend="Phần của kỳ đánh giá" />
+      </div>
+      <!-- Việc chưa xong lên trước: phiếu cần bạn nhận xét. -->
+      <section v-if="view === 'tasks'" aria-labelledby="t-title">
+        <h2 id="t-title" class="visually-hidden">Cần bạn nhận xét</h2>
+        <p v-if="data.tasks.length" class="meta num chips-meta"><strong>{{ data.tasks.length }} phiếu chưa gửi</strong>, hạn gần nhất ở trên</p>
+        <States v-if="!data.tasks.length" :icon="ClipboardCheck" :title="data.done.length ? 'Đã gửi hết phiếu nhận xét' : 'Không có phiếu nào'" :text="data.done.length ? 'Phiếu bạn đã gửi nằm ở mục Đã gửi.' : 'Khi được giao nhận xét một đồng nghiệp, phiếu sẽ hiện ở đây.'" />
+        <div v-else class="group">
+          <RouterLink v-for="t in data.tasks" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
+            <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
+            <span class="item__title">{{ t.employee.name }}</span>
+            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+            <span class="item__line">{{ t.cycle }}</span>
+            <span class="item__meta num">Hạn {{ fmtDate(t.dueDate) }}</span>
+          </RouterLink>
+        </div>
+      </section>
+
+      <section v-else-if="view === 'goals'" aria-labelledby="g-title">
+        <h2 id="g-title" class="visually-hidden">Mục tiêu</h2>
         <States v-if="!mine.goals.length" :icon="Target" title="Chưa có mục tiêu" text="Quản lý của bạn sẽ giao mục tiêu cho kỳ đánh giá này." />
         <div v-else class="group">
           <div v-for="g in mine.goals" :key="g.title" class="goal">
@@ -79,8 +113,8 @@ const finalScore = computed(() => {
         </div>
       </section>
 
-      <section class="section" aria-labelledby="fb-title">
-        <h2 id="fb-title" class="section__title">Nhận xét bạn nhận được</h2>
+      <section v-else-if="view === 'received'" aria-labelledby="fb-title">
+        <h2 id="fb-title" class="visually-hidden">Nhận xét bạn nhận được</h2>
         <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét từ quản lý và đồng nghiệp sẽ hiện ở đây khi được gửi." />
         <div v-else class="group">
           <figure v-for="(f, i) in mine.feedbackReceived" :key="i" class="fb">
@@ -94,19 +128,15 @@ const finalScore = computed(() => {
         <p class="meta note">Tên người nhận xét được ẩn theo quy định đánh giá.</p>
       </section>
 
-      <section class="section" aria-labelledby="t-title">
-        <h2 id="t-title" class="section__title">Phiếu bạn cần nhận xét</h2>
-        <States v-if="!data.tasks.length && !data.done.length" :icon="ClipboardCheck" title="Không có phiếu nào" text="Khi được giao nhận xét một đồng nghiệp, phiếu sẽ hiện ở đây." />
-        <div v-else class="group">
-          <RouterLink v-for="t in [...data.tasks, ...data.done]" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="row row--has-icon">
+      <section v-else-if="view === 'done'" aria-labelledby="d-title">
+        <h2 id="d-title" class="visually-hidden">Đã gửi</h2>
+        <div class="group">
+          <RouterLink v-for="t in data.done" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
             <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
-            <span class="row__body">
-              <span class="row__title">{{ t.employee.name }}</span>
-              <span class="row__sub">{{ t.cycle }}</span>
-              <span class="meta num">{{ t.status === 'pending' ? `Hạn ${fmtDate(t.dueDate)}` : `Đã gửi ${relativeTime(t.submittedAt)}` }}</span>
-            </span>
-            <StatusChip v-if="t.status !== 'pending'" tone="approved" label="Đã gửi" />
-            <ChevronRight v-else :size="20" class="row__chev" aria-hidden="true" />
+            <span class="item__title">{{ t.employee.name }}</span>
+            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+            <span class="item__line">{{ t.cycle }}</span>
+            <span class="item__meta num">Đã gửi {{ relativeTime(t.submittedAt) }}</span>
           </RouterLink>
         </div>
       </section>
@@ -115,11 +145,19 @@ const finalScore = computed(() => {
 </template>
 
 <style scoped>
-.cycle { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); padding: 16px; display: grid; gap: 6px; }
+.cycle { background: var(--surface); border-radius: var(--r-lg); padding: 20px; display: grid; gap: 6px; }
 .cycle__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cycle__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }
-.scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 4px; }
-.score { background: var(--surface-2); border-radius: var(--r-md); padding: 10px; min-inline-size: 0; }
+/* Ba điểm đặt cạnh nhau, ngăn bằng đường mảnh, không lồng thẻ trong thẻ. */
+.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 0 4px; padding-block: 12px; border-block: 1px solid var(--hairline); }
+.score { min-inline-size: 0; padding-inline: 12px; }
+.score:first-child { padding-inline-start: 0; }
+.score + .score { border-inline-start: 1px solid var(--hairline); }
+@container page (inline-size < 18em) {
+  .scores { grid-template-columns: 1fr; gap: 10px; }
+  .score { padding-inline: 0; }
+  .score + .score { border-inline-start: 0; }
+}
 .score dt { font-size: var(--fs-meta); color: var(--text-2); font-weight: 600; line-height: var(--lh-meta); }
 .score dd { margin: 0; }
 .score__v { font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
@@ -127,12 +165,12 @@ const finalScore = computed(() => {
 .score__hint { display: block; font-size: var(--fs-meta); color: var(--text-3); line-height: var(--lh-meta); }
 .cycle .btn { margin-block-start: 10px; }
 
-.goal { padding: 12px 16px; }
+.goal { padding: 14px 16px; }
 .goal + .goal { border-block-start: 1px solid var(--hairline); }
 .goal__title { font-weight: 500; margin-block: 2px 8px; }
 .goal__row { display: flex; align-items: center; gap: 10px; }
-.goal__bar { flex: 1; block-size: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--hairline); }
-.goal__bar::-webkit-progress-bar { background: var(--hairline); }
+.goal__bar { flex: 1; block-size: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--skeleton); }
+.goal__bar::-webkit-progress-bar { background: var(--skeleton); }
 .goal__bar::-webkit-progress-value { background: var(--neutral-text); border-radius: 4px; }
 .goal__bar::-moz-progress-bar { background: var(--neutral-text); }
 .goal__pct { font-weight: 600; min-inline-size: 3ch; text-align: end; }

@@ -1,31 +1,84 @@
 <script setup>
-import { computed } from 'vue'
-import { Clock } from '@/lib/icons.js'
+import { computed, ref, watch } from 'vue'
+import { Clock, CircleAlert, ChevronLeft, ChevronRight, ClockIn, ClockOut } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDateShort, todayStr, minutesBetween } from '@/lib/dates.js'
+import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd } from '@/lib/dates.js'
 import { fmtDuration } from '@/lib/format.js'
 
 const { data, error, loading, run } = useAsync(() => api.getAttendance())
+// Quỹ 2 giờ mỗi tháng cho phần thiếu do vào sau 9:00 hoặc về trước khi đủ 8 tiếng (lib/attendance.js).
+const late = useAsync(() => api.getLateAllowance())
+const lateLeft = computed(() => {
+  const l = late.data.value
+  return l ? Math.max(0, l.allowance - l.total) : 0
+})
+const lateShare = computed(() => {
+  const l = late.data.value
+  return l ? Math.min(100, (l.used / l.allowance) * 100) : 0
+})
 
+// short: nhãn ngắn trong ô lịch, để trạng thái không chỉ dựa vào màu. attention: ngày cần người dùng để ý.
 const STATUS = {
-  present: { label: 'Đủ công', tone: 'approved' },
-  late: { label: 'Đi muộn', tone: 'warning' }, // không dùng màu "chờ duyệt" cho một vi phạm giờ giấc
-  wfh: { label: 'Làm từ xa', tone: 'info' },
-  absent: { label: 'Vắng', tone: 'rejected' },
-  leave: { label: 'Nghỉ phép', tone: 'neutral' },
+  present: { label: 'Đủ công', short: 'Đủ', tone: 'approved' },
+  late: { label: 'Đi muộn', short: 'Muộn', tone: 'warning', attention: true }, // không dùng màu "chờ duyệt" cho một vi phạm giờ giấc
+  early: { label: 'Về sớm', short: 'Sớm', tone: 'warning', attention: true },
+  incomplete: { label: 'Thiếu giờ ra', short: 'Thiếu', tone: 'warning', attention: true },
+  working: { label: 'Chưa chấm ra', short: 'Đang làm', tone: 'neutral' },
+  wfh: { label: 'Làm từ xa', short: 'WFH', tone: 'info' },
+  absent: { label: 'Vắng', short: 'Vắng', tone: 'rejected', attention: true },
+  leave: { label: 'Nghỉ phép', short: 'Nghỉ', tone: 'neutral' },
 }
+
+const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])))
 const summary = computed(() => {
   const list = data.value ?? []
   return {
     days: list.length,
-    late: list.filter((a) => a.status === 'late').length,
+    short: list.filter((a) => a.shortMinutes > 0).length,
     wfh: list.filter((a) => a.status === 'wfh').length,
   }
 })
+const attention = computed(() => (data.value ?? []).filter((a) => STATUS[a.status]?.attention))
+
+// Các tháng có dữ liệu, mới nhất trước. Lịch chỉ hiện T2–T6 vì công tính theo ngày làm việc.
+const months = computed(() => [...new Set((data.value ?? []).map((a) => a.date.slice(0, 7)))].sort().reverse())
+const month = ref('')
+const selected = ref('')
+watch(data, (list) => {
+  if (!list?.length) return
+  if (!month.value) month.value = months.value[0]
+  if (!selected.value) selected.value = byDate.value.has(todayStr()) ? todayStr() : list.map((a) => a.date).sort().at(-1)
+}, { immediate: true })
+const monthIdx = computed(() => months.value.indexOf(month.value))
+// step -1: tháng trước, +1: tháng sau.
+function goMonth(step) {
+  const m = months.value[monthIdx.value - step]
+  if (!m) return
+  month.value = m
+  const days = (data.value ?? []).map((a) => a.date).filter((d) => d.startsWith(m)).sort()
+  if (!selected.value.startsWith(m)) selected.value = step > 0 ? days[0] : days.at(-1)
+}
+
+const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6']
+const cells = computed(() => {
+  if (!month.value) return []
+  const first = pd(`${month.value}-01`)
+  const out = []
+  // Ô trống trước ngày làm việc đầu tiên của tháng (tháng bắt đầu bằng T7/CN thì không cần).
+  const lead = first.dayOfWeek >= 6 ? 0 : first.dayOfWeek - 1
+  for (let k = 0; k < lead; k++) out.push({ key: `pad-${k}` })
+  for (let d = first; d.month === first.month; d = d.add({ days: 1 })) {
+    if (d.dayOfWeek >= 6) continue
+    const date = d.toString()
+    out.push({ key: date, date, day: d.day, rec: byDate.value.get(date) })
+  }
+  return out
+})
+const sel = computed(() => byDate.value.get(selected.value))
 </script>
 
 <template>
@@ -35,25 +88,101 @@ const summary = computed(() => {
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
     <States v-else-if="!data?.length" :icon="Clock" title="Chưa có dữ liệu chấm công" text="Giờ vào – ra từ máy chấm công sẽ hiện ở đây." />
     <template v-else>
-      <dl class="tiles">
-        <div class="tile"><dt>Ngày công</dt><dd class="num">{{ summary.days }}</dd></div>
-        <div class="tile"><dt>Đi muộn</dt><dd class="num">{{ summary.late }}</dd></div>
-        <div class="tile"><dt>Làm từ xa</dt><dd class="num">{{ summary.wfh }}</dd></div>
-      </dl>
-      <p class="meta range">30 ngày gần nhất, không tính T7 và CN.</p>
 
-      <div class="group">
-        <div v-for="a in data" :key="a.date" class="row day">
-          <span class="row__body">
-            <span class="row__title num">{{ fmtDateShort(a.date) }}<template v-if="a.date === todayStr()"> · Hôm nay</template></span>
-            <span class="row__sub num">
-              Vào {{ a.in ?? '—' }} · Ra {{ a.out ?? (a.date === todayStr() ? 'chưa chấm' : '—') }}
-              <template v-if="a.in && a.out"> · {{ fmtDuration(minutesBetween(a.in, a.out)) }}</template>
-            </span>
-          </span>
-          <StatusChip :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
+      <!-- Quỹ đi muộn: con số cần nhìn nhất của màn này. -->
+      <section v-if="late.data.value" class="late" aria-labelledby="late-title">
+        <h2 id="late-title" class="late__title">Quỹ đi muộn, về sớm {{ fmtMonth(`${late.data.value.month}-01`).toLowerCase() }}</h2>
+        <p class="late__value num">
+          <template v-if="late.data.value.over">Đã hết</template>
+          <template v-else>Còn {{ fmtDuration(lateLeft) }}</template>
+        </p>
+        <div class="bar" role="img" :aria-label="`Đã dùng ${fmtDuration(late.data.value.used)} trên ${fmtDuration(late.data.value.allowance)}`">
+          <span class="bar__used" :style="{ inlineSize: `${lateShare}%` }" />
         </div>
-      </div>
+        <p class="meta num">Đã dùng {{ fmtDuration(late.data.value.used) }} / {{ fmtDuration(late.data.value.allowance) }}. Quỹ trừ phần thiếu khi vào sau 9:00 hoặc về trước khi đủ 8 tiếng làm. Làm thêm không được cộng vào quỹ.</p>
+        <p v-if="late.data.value.over" class="notice notice--warn">
+          <CircleAlert :size="18" aria-hidden="true" />
+          <span class="num">Đã thiếu quá {{ fmtDuration(late.data.value.over) }} so với quỹ tháng này. Phần vượt bị phạt theo quy định công ty.</span>
+        </p>
+      </section>
+
+      <section class="sum" aria-labelledby="sum-title">
+        <h2 id="sum-title" class="late__title">30 ngày gần nhất</h2>
+        <dl class="stats">
+          <div><dt>Ngày công</dt><dd>{{ summary.days }}</dd></div>
+          <div><dt>Thiếu giờ</dt><dd>{{ summary.short }}</dd></div>
+          <div><dt>Làm từ xa</dt><dd>{{ summary.wfh }}</dd></div>
+        </dl>
+        <p class="meta">Vào từ 8:00 đến 9:00, có mặt đủ 9,5 tiếng (8 tiếng làm, 1,5 tiếng nghỉ trưa).</p>
+      </section>
+
+      <section class="section cal" aria-labelledby="cal-title">
+        <div class="cal__head">
+          <button type="button" class="icon-btn" :disabled="monthIdx >= months.length - 1" aria-label="Tháng trước" @click="goMonth(-1)">
+            <ChevronLeft :size="20" aria-hidden="true" />
+          </button>
+          <h2 id="cal-title" class="cal__title num" aria-live="polite">{{ fmtMonth(`${month}-01`) }}</h2>
+          <button type="button" class="icon-btn" :disabled="monthIdx <= 0" aria-label="Tháng sau" @click="goMonth(1)">
+            <ChevronRight :size="20" aria-hidden="true" />
+          </button>
+        </div>
+
+        <!-- Nhóm radio: một điểm Tab, phím mũi tên đổi ngày. Ngày không có dữ liệu không chọn được. -->
+        <fieldset class="cal__grid">
+          <legend class="visually-hidden">Chọn ngày để xem giờ vào – ra</legend>
+          <span v-for="w in WEEK" :key="w" class="cal__dow" aria-hidden="true">{{ w }}</span>
+          <template v-for="c in cells" :key="c.key">
+            <span v-if="!c.date" class="cal__pad" aria-hidden="true" />
+            <label
+              v-else-if="c.rec"
+              class="cal__day"
+              :class="[`cal__day--${STATUS[c.rec.status].tone}`, { 'is-today': c.date === todayStr() }]"
+            >
+              <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" />
+              <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
+              <span class="cal__short" aria-hidden="true">{{ STATUS[c.rec.status].short }}</span>
+              <span class="visually-hidden">{{ fmtDateShort(c.date) }}<template v-if="c.date === todayStr()">, hôm nay</template>: {{ STATUS[c.rec.status].label }}</span>
+            </label>
+            <span v-else class="cal__day cal__day--none" :class="{ 'is-today': c.date === todayStr() }">
+              <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
+              <span class="visually-hidden">{{ fmtDateShort(c.date) }}: không có dữ liệu</span>
+            </span>
+          </template>
+        </fieldset>
+
+
+        <!-- Chi tiết ngày đang chọn, nói bằng chữ. -->
+        <div v-if="sel" class="detail" aria-live="polite">
+          <div class="detail__head">
+            <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
+            <StatusChip :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
+          </div>
+          <dl v-if="sel.status !== 'wfh' && sel.status !== 'leave'" class="detail__times num">
+            <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? ['time', sel.lateMinutes ? 'time--off' : 'time--ok'] : 'none'">{{ sel.in ?? '—' }}</dd></div>
+            <div>
+              <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="time" :class="sel.earlyMinutes ? 'time--off' : 'time--ok'">{{ sel.out }}</dd></template>
+              <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt><dd class="time--forecast">{{ sel.requiredOut }}</dd></template>
+              <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
+            </div>
+          </dl>
+          <p v-if="sel.lateMinutes || sel.earlyMinutes" class="meta num detail__note">
+            <template v-if="sel.lateMinutes">Vào muộn {{ sel.lateMinutes }} phút</template><template v-if="sel.lateMinutes && sel.earlyMinutes"> · </template><template v-if="sel.earlyMinutes">về sớm {{ sel.earlyMinutes }} phút</template>
+          </p>
+        </div>
+      </section>
+
+      <section v-if="attention.length" class="section" aria-labelledby="attn-title">
+        <div class="section__head"><h2 id="attn-title" class="section__title">Ngày cần để ý</h2></div>
+        <div class="group">
+          <div v-for="a in attention" :key="a.date" class="item">
+            <span class="item__title num">{{ fmtDateShort(a.date) }}</span>
+            <StatusChip :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
+            <span class="item__line num">
+              Vào <b :class="a.in && ['time', a.lateMinutes ? 'time--off' : 'time--ok']">{{ a.in ?? '—' }}</b> · Ra <b :class="a.out && ['time', a.earlyMinutes ? 'time--off' : 'time--ok']">{{ a.out ?? '—' }}</b><template v-if="a.lateMinutes"> · muộn {{ a.lateMinutes }} phút</template><template v-if="a.earlyMinutes"> · sớm {{ a.earlyMinutes }} phút</template>
+            </span>
+          </div>
+        </div>
+      </section>
 
       <RouterLink :to="{ name: 'request-new', params: { kind: 'checkin' } }" class="btn btn--secondary btn--block fix">Giờ chấm công bị sai? Gửi đơn sửa giờ</RouterLink>
     </template>
@@ -61,10 +190,77 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
-.tile { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-md); padding: 10px 12px; }
-.tile dt { font-size: var(--fs-meta); color: var(--text-2); line-height: var(--lh-meta); }
-.tile dd { margin: 2px 0 0; font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
-.range { padding: 8px 4px 12px; }
-.fix { margin-block-start: 16px; text-wrap: balance; text-align: center; }
+.sum { margin-block-start: 12px; background: var(--surface); border-radius: var(--r-lg); padding: 18px 20px; display: grid; gap: 10px; }
+
+.late { background: var(--surface); border-radius: var(--r-lg); padding: 18px 20px; display: grid; gap: 8px; }
+.late__title { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--text-2); }
+.late__value { font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+.bar { display: flex; block-size: 8px; border-radius: 4px; background: var(--skeleton); overflow: hidden; margin-block: 4px; }
+.bar__used { background: var(--data-used); }
+
+.cal__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
+.cal__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; }
+/* Chữ hệ thống rất to: "Tháng 12/2026" không vừa giữa hai nút (đo: tràn từ khoảng 170% ở 360px).
+   Tên tháng lên hàng riêng, hai nút xuống hàng dưới, thay vì tách "Tháng" và số ra hai dòng. */
+.cal { container: cal / inline-size; }
+@container cal (inline-size < 12rem) {
+  .cal__head { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: 4px; }
+  .cal__title { grid-column: 1 / -1; grid-row: 1; }
+}
+.cal__grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+  background: var(--surface); border-radius: var(--r-lg); padding: 12px;
+}
+.cal__dow { text-align: center; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); line-height: var(--lh-meta); padding-block-end: 4px; }
+.cal__day {
+  position: relative; display: grid; justify-items: center; align-content: center;
+  min-block-size: 56px; padding: 6px 2px; border-radius: 12px;
+  background: var(--field); color: var(--ink); cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.cal__num { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.cal__short { font-size: 0.6875rem; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.cal__day--approved { background: var(--approved-bg); }
+.cal__day--approved .cal__short { color: var(--approved-text); }
+.cal__day--warning { background: var(--warning-bg); }
+.cal__day--warning .cal__short { color: var(--warning-text); }
+.cal__day--info { background: var(--info-bg); }
+.cal__day--info .cal__short { color: var(--info-text); }
+.cal__day--rejected { background: var(--rejected-bg); }
+.cal__day--rejected .cal__short { color: var(--rejected-text); }
+.cal__day--neutral { background: var(--neutral-bg); }
+.cal__day--neutral .cal__short { color: var(--neutral-text); }
+.cal__day--none { background: transparent; color: var(--text-3); cursor: default; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.cal__day--none .cal__num { font-weight: 400; }
+/* Hôm nay: viền xanh than quanh ô (không gạch chân số). Ngày đang chọn: nền xanh than, chữ trắng;
+   nếu hôm nay đang được chọn thì thêm vòng trắng bên trong để vẫn nhận ra. */
+.cal__day.is-today { box-shadow: inset 0 0 0 2px var(--ink-block); }
+.cal__day:has(input:checked) { background: var(--ink-block); color: var(--on-ink); }
+.cal__day:has(input:checked) .cal__short { color: var(--on-ink); }
+.cal__day.is-today:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ink-block), inset 0 0 0 4px var(--on-ink); }
+.cal__day:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .cal__day:has(input:checked) { outline: 3px solid Highlight; }
+}
+@media (prefers-reduced-motion: reduce) { .cal__day { transition: none; } }
+/* Chữ phóng to: bỏ nhãn ngắn trong ô; trạng thái vẫn đọc được ở chú giải, phần chi tiết và nhãn cho trình đọc màn hình. */
+@container page (inline-size < 20em) {
+  .cal__short { display: none; }
+  .cal__grid { gap: 4px; padding: 8px; }
+}
+
+
+.detail { margin-block-start: 16px; background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }
+.detail__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.detail__date { font-weight: 600; font-size: var(--fs-row); line-height: var(--lh-row); }
+.detail__times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.detail__times dt { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-label); }
+.detail__times dd { font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
+.detail__times dd.time--forecast { font-weight: 500; }
+.detail__times dd.none { color: var(--text-3); font-weight: 500; font-size: var(--fs-body); padding-block: 2px; }
+.item__line b:not(.time) { font-weight: 400; }
+.detail__note { color: var(--text-2); }
+@container page (inline-size < 15em) { .detail__times { grid-template-columns: 1fr; } }
+
+.fix { margin-block-start: 20px; text-wrap: balance; text-align: center; }
 </style>

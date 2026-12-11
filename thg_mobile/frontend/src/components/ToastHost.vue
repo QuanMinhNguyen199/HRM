@@ -29,13 +29,13 @@ const ICON = { success: Check, error: CircleAlert, info: Info }
   inset-block-end: calc(16px + var(--safe-bottom));
   display: grid; justify-items: center; gap: 8px; padding-inline: 16px;
 }
-.toasts--tabs { inset-block-end: calc(var(--tabbar-h) + var(--safe-bottom) + 12px); }
+.toasts--tabs { inset-block-end: calc(var(--tabbar-space, calc(var(--tabbar-h) + var(--safe-bottom))) + 8px); }
 .toast {
   pointer-events: auto;
   inline-size: min(100%, 520px);
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 6px 10px 14px; border-radius: 12px;
-  background: var(--ink); color: var(--on-ink);
+  padding: 4px 4px 4px 16px; border-radius: 20px;
+  background: var(--ink-block); color: var(--on-ink);
   box-shadow: var(--shadow-toast);
   font-size: var(--fs-secondary); font-weight: 500; line-height: var(--lh-secondary);
 }
@@ -43,7 +43,7 @@ const ICON = { success: Check, error: CircleAlert, info: Info }
 .toast--error svg:first-child { color: var(--on-ink-error); }
 .toast__msg { flex: 1; }
 .toast__x {
-  display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: 8px;
+  flex: none; display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 16px;
   border: 0; background: transparent; color: var(--on-ink); cursor: pointer;
 }
 @media (hover: hover) { .toast__x:hover { background: var(--on-ink-hover); } }

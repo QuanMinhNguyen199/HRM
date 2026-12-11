@@ -6,6 +6,7 @@
 // CalendarClock = lịch nghỉ đã duyệt (có dấu tích), CalendarDays = loại đơn Nghỉ phép.
 export {
   PhArrowLeft as ArrowLeft,
+  PhArrowUpRight as ArrowUpRight,
   PhMedal as Award,
   PhProhibit as Ban,
   PhBell as Bell,
@@ -16,6 +17,7 @@ export {
   PhCalendarDots as CalendarDays,
   PhCheck as Check,
   PhChecks as CheckCheck,
+  PhCaretDown as ChevronDown,
   PhCaretLeft as ChevronLeft,
   PhCaretRight as ChevronRight,
   PhCircle as Circle,
@@ -59,6 +61,7 @@ export {
   PhTimer as Timer,
   PhTrash as Trash2,
   PhUserPlus as UserPlus,
+  PhUserList as UserList,
   PhUsersThree as UsersThree,
   PhWallet as Wallet,
   PhReceipt as Receipt,
