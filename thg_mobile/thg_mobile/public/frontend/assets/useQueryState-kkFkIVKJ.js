@@ -1,0 +1,1 @@
+import{b as e}from"./vue.runtime.esm-bundler-Fx7kXCuQ.js";import{n as t,r as n}from"./_plugin-vue_export-helper-CrnnhIrR.js";function r(r,i,a){let o=t(),s=n(),c=()=>typeof i==`function`?i():i,l=()=>typeof a==`function`?a():a;return e({get:()=>c().includes(o.query[r])?o.query[r]:l(),set:e=>{let{[r]:t,...n}=o.query;s.replace({query:e===l()?n:{...n,[r]:e}})}})}export{r as t};

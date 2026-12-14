@@ -6,7 +6,7 @@
 // Phòng Nhân sự xem trước email trong sheet trước khi xác nhận. Lý do loại không đưa vào email.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleAlert, ExternalLink, FileText, Info, LoaderCircle } from '@/lib/icons.js'
+import { CircleAlert, ExternalLink, FileText, Info, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
@@ -14,6 +14,7 @@ import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
 import { can, toast } from '@/stores/session.js'
+import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateTime, fmtPlainDateTime, isFutureLocal, nowLocalInput, relativeTime } from '@/lib/dates.js'
 import { markSeen } from '@/lib/seen.js'
@@ -38,11 +39,10 @@ const hasBar = computed(() => a.value?.canScreen || a.value?.canReview)
 const details = computed(() => {
   const x = a.value
   if (!x) return []
+  // Vị trí và ngày nộp đã có ở thẻ đầu trang, không nhắc lại ở đây.
   return [
-    ['Vị trí', x.jobTitle],
     ['Nguồn', SOURCE[x.source] ?? SOURCE.other],
     x.referrer && ['Người giới thiệu', x.referrer],
-    ['Ngày nộp', fmtDateTime(x.appliedAt)],
     isHr && x.reviewer && ['Trưởng bộ phận xem hồ sơ', x.reviewer],
     x.interviewAt && ['Lịch phỏng vấn', fmtPlainDateTime(x.interviewAt)],
   ].filter(Boolean)
@@ -57,6 +57,7 @@ const timeline = computed(() => {
   if (x.stage === 'reviewed') items.push({ pending: true, label: 'Chờ Phòng Nhân sự quyết định' })
   return items
 })
+const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // ----- Quyết định -----
 const sheet = ref(null)
@@ -250,7 +251,12 @@ async function confirmDecide() {
       <section class="section" aria-labelledby="ap-steps">
         <h2 id="ap-steps" class="section__title">Quá trình xử lý</h2>
         <ol class="card timeline">
-          <li v-for="(h, i) in timeline" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
+          <li v-if="tlCanToggle" class="tl-more-row">
+            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
+              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
+            </button>
+          </li>
+          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
             <span class="tl__dot" aria-hidden="true" />
             <div>
               <p class="tl__title">{{ h.label }}<template v-if="h.by"> · {{ h.by }}</template></p>
@@ -361,6 +367,7 @@ async function confirmDecide() {
 a.file .file__name { text-decoration: underline; text-underline-offset: 3px; }
 
 .timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
+.tl-more-row { padding-block-start: 0; }
 .tl { position: relative; display: grid; grid-template-columns: 12px 1fr; gap: 12px; padding-block-end: 16px; }
 .tl:not(:last-child)::before {
   content: ''; position: absolute; inset-inline-start: 5px; inset-block: 18px 0;

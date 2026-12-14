@@ -1,13 +1,14 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Inbox, ChevronRight, Plus, UserPlus, UsersThree } from '@/lib/icons.js'
+import { Inbox, ChevronRight, Plus, UserPlus, UsersThree, FileXls, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import Segmented from '@/components/Segmented.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
+import { useProgressiveList } from '@/composables/useProgressiveList.js'
 import AlertText from '@/components/AlertText.vue'
 import ApplicantList from '@/components/ApplicantList.vue'
 import AttendanceBoard from '@/components/AttendanceBoard.vue'
@@ -31,6 +32,8 @@ const reqDecider = can('requisitions.decide') || hasRole('director')
 const showApplicants = isManager || can('applicants.manage')
 const SECTION_TITLES = { approvals: 'Duyệt đơn', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
 const tab = computed(() => route.meta.section)
+// Chấm công toàn công ty: nút tải Excel nằm ở thanh trên, trạng thái lấy từ bảng chấm công (tháng, bộ phận đang lọc).
+const board = ref(null)
 const is = (s) => tab.value === s
 
 // Chỉ tải dữ liệu của mục đang mở.
@@ -41,9 +44,9 @@ const teamAppraisal = useAsync(() => (isManager && is('appraisal') ? api.getTeam
 const appraisalGroups = computed(() => {
   const m = teamAppraisal.data.value?.members ?? []
   return [
-    { key: 'todo', title: 'Cần bạn nhận xét', rows: m.filter((x) => x.feedback?.status === 'pending') },
-    { key: 'done', title: 'Đã nhận xét', rows: m.filter((x) => x.feedback?.status === 'submitted') },
-    { key: 'none', title: 'Chưa có trong kỳ đánh giá', rows: m.filter((x) => !x.inCycle) },
+    { key: 'todo', title: 'Cần bạn nhận xét', short: 'Cần nhận xét', rows: m.filter((x) => x.feedback?.status === 'pending') },
+    { key: 'done', title: 'Đã nhận xét', short: 'Đã nhận xét', rows: m.filter((x) => x.feedback?.status === 'submitted') },
+    { key: 'none', title: 'Chưa có trong kỳ đánh giá', short: 'Chưa vào kỳ', rows: m.filter((x) => !x.inCycle) },
   ].filter((g) => g.rows.length)
 })
 const appraisalSummary = computed(() => {
@@ -66,6 +69,13 @@ const hiringView = computed({
     router.replace({ query: { ...rest, ...(v === 'applicants' ? { xem: 'ho-so' } : {}) } })
   },
 })
+const barAction = computed(() => {
+  if (tab.value !== 'hiring') return null
+  if (hiringView.value === 'applicants') {
+    return can('applicants.manage') ? { to: { name: 'applicant-new', query: jobFilter.value ? { tin: jobFilter.value } : {} }, aria: 'Thêm hồ sơ ứng tuyển' } : null
+  }
+  return isManager ? { to: { name: 'requisition-new' }, aria: 'Đề nghị tuyển dụng mới' } : null
+})
 const jobFilter = computed(() => (typeof route.query.tin === 'string' ? route.query.tin : ''))
 
 const pendingCount = computed(() => approvals.data.value?.pending.length ?? 0)
@@ -76,10 +86,15 @@ const apOptions = computed(() => [
   { value: 'pending', label: 'Chờ bạn duyệt', alert: pendingCount.value ? 'có đơn chờ bạn duyệt' : undefined },
   { value: 'processed', label: 'Đã xử lý' },
 ])
-const teamView = useQueryState('nhom', ['today', 'attendance', 'leave'], 'today')
-const teamOptions = [{ value: 'today', label: 'Hôm nay' }, { value: 'attendance', label: 'Chấm công' }, { value: 'leave', label: 'Quỹ phép năm' }]
+// Bộ phận: hai phần. "Hôm nay" trước đây trùng với Chấm công (Chấm công mở sẵn ngày hôm nay, có đủ người đi muộn,
+// chưa chấm công, làm từ xa, nghỉ phép), nên bỏ (14/12/2026).
+// Danh sách đơn của phần đang chọn, vẽ dần khi cuộn.
+const apRows = computed(() => approvals.data.value?.[apView.value] ?? [])
+const { shown: apShown, more: apMore, sentinel: apSentinel, supported: ioOk, loadMore: apLoadMore } = useProgressiveList(apRows, { resetOn: apView })
+const teamView = useQueryState('nhom', ['attendance', 'leave'], 'attendance')
+const teamOptions = [{ value: 'attendance', label: 'Chấm công' }, { value: 'leave', label: 'Phép năm' }]
 const appraisalView = useQueryState('nhom', () => appraisalGroups.value.map((g) => g.key), () => appraisalGroups.value[0]?.key ?? 'todo')
-const appraisalOptions = computed(() => appraisalGroups.value.map((g) => ({ value: g.key, label: g.title, alert: g.key === 'todo' ? 'có phiếu cần bạn nhận xét' : undefined })))
+const appraisalOptions = computed(() => appraisalGroups.value.map((g) => ({ value: g.key, label: g.short, alert: g.key === 'todo' ? 'có phiếu cần bạn nhận xét' : undefined })))
 const appraisalGroup = computed(() => appraisalGroups.value.find((g) => g.key === appraisalView.value))
 const reqView = useQueryState('nhom', ['open', 'processed'], 'open')
 // Đề nghị chờ người này quyết định (server tính canDecide theo bước). Tạm hoãn đã xử lý một lần nên không tính.
@@ -87,35 +102,45 @@ const hiringTodo = computed(() => (hiring.data.value?.open ?? []).filter((r) => 
 // Đề nghị chờ người này quyết định mà người này chưa mở.
 const unseenReq = (r) => reqCanDecide(r) && r.status !== 'on_hold' && !isSeen('requisition', r.id)
 const reqOptions = computed(() => [
-  { value: 'open', label: reqDecider ? 'Chờ bạn duyệt' : 'Đang chờ duyệt', alert: hiringTodo.value ? 'có đề nghị chờ bạn duyệt' : undefined },
+  // Nhóm này gồm cả đề nghị tạm hoãn và đề nghị ở bước của người khác, nên không gọi là "Chờ bạn duyệt".
+  { value: 'open', label: 'Đang xét duyệt', alert: hiringTodo.value ? 'có đề nghị chờ bạn duyệt' : undefined },
   { value: 'processed', label: 'Đã xử lý' },
 ])
 const hiringOptions = computed(() => [
   { value: 'requisitions', label: 'Đề nghị tuyển dụng', alert: hiringTodo.value ? 'có đề nghị chờ bạn duyệt' : undefined },
   { value: 'applicants', label: 'Hồ sơ ứng tuyển', alert: applicantTodo.value ? 'có hồ sơ cần xử lý' : undefined },
 ])
+// Đề nghị chờ chính người này lên đầu; tạm hoãn và bước khác xuống sau, giữ thứ tự server trong từng phần.
+const openReqs = computed(() => {
+  const list = hiring.data.value?.open ?? []
+  const mineFirst = (r) => (reqCanDecide(r) && r.status !== 'on_hold' ? 0 : 1)
+  return [...list].sort((a, b) => mineFirst(a) - mineFirst(b))
+})
 const reqLine = (r) => `${r.department} · cần ${r.positions} người`
 const reqChip = (r) => {
   if (r.status === 'approved') return r.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
   return null
 }
 
-const TODAY = {
-  present: { label: 'Có mặt', tone: 'approved' },
-  wfh: { label: 'Làm từ xa', tone: 'info' },
-  leave: { label: 'Nghỉ phép', tone: 'neutral' },
-  absent: { label: 'Chưa chấm công', tone: 'pending' },
-}
-const todayCounts = computed(() => {
-  const list = team.data.value?.today ?? []
-  const c = { present: 0, wfh: 0, leave: 0, absent: 0 }
-  list.forEach((m) => c[m.today.status]++)
-  return c
-})
 </script>
 
 <template>
-  <AppBar :title="SECTION_TITLES[tab]" :back="{ name: 'manage' }" />
+  <AppBar :title="SECTION_TITLES[tab]" :back="{ name: 'manage' }">
+    <!-- Thao tác tạo của Tuyển dụng nằm ở thanh trên (như nút thêm của ứng dụng iOS/Android), không chen giữa thanh chọn
+         và danh sách. Đổi theo phần đang xem. -->
+    <template v-if="barAction" #actions>
+      <RouterLink :to="barAction.to" class="bar-action" :aria-label="barAction.aria" :title="barAction.aria">
+        <Plus :size="24" aria-hidden="true" />
+      </RouterLink>
+    </template>
+    <template v-else-if="tab === 'attendance' && board?.canExport" #actions>
+      <button type="button" class="bar-action bar-action--excel" :disabled="board.exporting" :aria-busy="board.exporting"
+        :aria-label="board.exportLabel" :title="board.exportLabel" @click="board.exportMonth()">
+        <LoaderCircle v-if="board.exporting" :size="24" class="spin" aria-hidden="true" />
+        <FileXls v-else :size="24" aria-hidden="true" />
+      </button>
+    </template>
+  </AppBar>
   <main id="main" class="page">
 
     <!-- Duyệt đơn -->
@@ -123,14 +148,14 @@ const todayCounts = computed(() => {
       <States v-if="approvals.loading.value && !approvals.data.value" kind="loading" />
       <States v-else-if="approvals.error.value && !approvals.data.value" kind="error" :error="approvals.error.value" @retry="approvals.run" />
       <template v-else-if="approvals.data.value">
-        <FilterChips v-model="apView" :options="apOptions" legend="Nhóm đơn" />
+        <Segmented v-model="apView" :options="apOptions" legend="Nhóm đơn" class="switch" />
         <section v-if="apView === 'pending'" aria-labelledby="p-title">
           <h2 id="p-title" class="visually-hidden">Chờ bạn duyệt</h2>
           <p v-if="pendingCount" class="meta num chips-meta"><strong>{{ pendingCount }} đơn chờ bạn duyệt</strong>, mới nhất ở trên</p>
           <States v-if="!pendingCount" :icon="Inbox" title="Không còn đơn nào chờ duyệt" text="Đơn mới của nhóm sẽ hiện ở đây." />
           <div v-else class="group">
             <RouterLink
-              v-for="r in approvals.data.value.pending"
+              v-for="r in apShown"
               :key="r.id"
               :to="{ name: 'approval-detail', params: { id: r.id } }"
               class="item"
@@ -150,7 +175,7 @@ const todayCounts = computed(() => {
           <p v-if="approvals.data.value.processed.length" class="meta num chips-meta">{{ approvals.data.value.processed.length }} đơn bạn đã duyệt hoặc từ chối gần đây</p>
           <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn nào được xử lý" text="Đơn bạn duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
-            <RouterLink v-for="r in approvals.data.value.processed" :key="r.id" :to="{ name: 'approval-detail', params: { id: r.id } }" class="item">
+            <RouterLink v-for="r in apShown" :key="r.id" :to="{ name: 'approval-detail', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
               <span class="item__title">{{ r.employeeName }}</span>
               <StatusChip :status="r.status" />
@@ -159,6 +184,9 @@ const todayCounts = computed(() => {
             </RouterLink>
           </div>
         </section>
+        <div v-if="apMore" ref="apSentinel" class="sentinel">
+          <button v-if="!ioOk" type="button" class="btn btn--secondary btn--block" @click="apLoadMore">Xem thêm</button>
+        </div>
       </template>
 
     </template>
@@ -175,7 +203,7 @@ const todayCounts = computed(() => {
           text="Phòng Nhân sự mở kỳ đánh giá và gán mẫu theo cấp bậc. Khi đó cả nhóm sẽ hiện ở đây."
         />
         <template v-else>
-        <FilterChips v-if="appraisalOptions.length > 1" v-model="appraisalView" :options="appraisalOptions" legend="Nhóm nhân viên" />
+        <Segmented v-if="appraisalOptions.length > 1" v-model="appraisalView" :options="appraisalOptions" legend="Nhóm nhân viên" class="switch" />
         <p class="meta num chips-meta">{{ appraisalSummary }}</p>
         <section v-if="appraisalGroup" :key="appraisalGroup.key" :aria-labelledby="`ap-${appraisalGroup.key}`">
           <h2 :id="`ap-${appraisalGroup.key}`" class="visually-hidden">{{ appraisalGroup.title }}</h2>
@@ -207,7 +235,7 @@ const todayCounts = computed(() => {
 
     <!-- Chấm công toàn công ty (Phòng Nhân sự) -->
     <template v-else-if="tab === 'attendance'">
-      <AttendanceBoard scope="company" can-edit />
+      <AttendanceBoard ref="board" scope="company" can-edit />
     </template>
 
     <!-- Tuyển dụng: đề nghị tuyển dụng (Job Requisition) và hồ sơ ứng tuyển -->
@@ -224,25 +252,22 @@ const todayCounts = computed(() => {
       />
 
       <template v-else>
-      <RouterLink v-if="isManager" :to="{ name: 'requisition-new' }" class="btn btn--primary btn--block cta">
-        <Plus :size="20" aria-hidden="true" /> Gửi đề nghị tuyển dụng
-      </RouterLink>
       <States v-if="hiring.loading.value && !hiring.data.value" kind="loading" />
       <States v-else-if="hiring.error.value && !hiring.data.value" kind="error" :error="hiring.error.value" @retry="hiring.run" />
       <template v-else-if="hiring.data.value">
         <FilterChips v-model="reqView" :options="reqOptions" legend="Nhóm đề nghị tuyển dụng" />
         <section v-if="reqView === 'open'" aria-labelledby="h-open">
-          <h2 id="h-open" class="visually-hidden">{{ reqDecider ? 'Chờ bạn duyệt' : 'Đang chờ duyệt' }}</h2>
+          <h2 id="h-open" class="visually-hidden">Đang xét duyệt</h2>
           <p v-if="hiring.data.value.open.length" class="meta num chips-meta"><template v-if="hiringTodo"><strong>{{ hiringTodo }} đề nghị chờ bạn duyệt</strong><template v-if="hiring.data.value.open.length > hiringTodo"> · {{ hiring.data.value.open.length - hiringTodo }} đề nghị ở bước khác hoặc tạm hoãn</template></template><template v-else>{{ hiring.data.value.open.length }} đề nghị đang chờ duyệt</template></p>
           <States
             v-if="!hiring.data.value.open.length"
             :icon="UserPlus"
             :title="reqDecider ? 'Không có đề nghị nào chờ duyệt' : 'Chưa có đề nghị nào đang chờ'"
-            :text="reqDecider ? 'Đề nghị tuyển dụng của các bộ phận sẽ hiện ở đây.' : 'Cần thêm người cho nhóm? Gửi đề nghị để Phòng Nhân sự xem xét.'"
+            :text="reqDecider ? 'Đề nghị tuyển dụng của các bộ phận sẽ hiện ở đây.' : 'Cần thêm người cho nhóm? Bấm nút + ở góc trên để gửi đề nghị cho Phòng Nhân sự.'"
           />
           <div v-else class="group">
             <RouterLink
-              v-for="r in hiring.data.value.open"
+              v-for="r in openReqs"
               :key="r.id"
               :to="{ name: 'requisition', params: { id: r.id } }"
               class="item"
@@ -281,29 +306,8 @@ const todayCounts = computed(() => {
       <States v-if="team.loading.value && !team.data.value" kind="loading" />
       <States v-else-if="team.error.value && !team.data.value" kind="error" :error="team.error.value" @retry="team.run" />
       <template v-else-if="team.data.value">
-        <FilterChips v-model="teamView" :options="teamOptions" legend="Thông tin bộ phận" />
-        <section v-if="teamView === 'today'" aria-labelledby="t-title">
-          <h2 id="t-title" class="visually-hidden">Hôm nay</h2>
-          <div class="today-card">
-            <dl class="stats">
-              <div v-for="(conf, key) in TODAY" :key="key">
-                <dt>{{ conf.label }}</dt>
-                <dd class="num">{{ todayCounts[key] }}</dd>
-              </div>
-            </dl>
-          </div>
-          <div class="group">
-            <div v-for="m in team.data.value.today" :key="m.id" class="item">
-              <span class="avatar" aria-hidden="true">{{ initials(m.name) }}</span>
-              <span class="item__title">{{ m.name }}</span>
-              <StatusChip :tone="TODAY[m.today.status].tone" :label="TODAY[m.today.status].label" />
-              <span class="item__line">{{ m.designation }}</span>
-              <span v-if="m.today.in || m.today.note" class="item__meta"><template v-if="m.today.in">Vào <span class="num">{{ m.today.in }}</span></template><template v-if="m.today.in && m.today.note"> · </template>{{ m.today.note }}</span>
-            </div>
-          </div>
-        </section>
-
-        <section v-else-if="teamView === 'attendance'" aria-label="Chấm công của bộ phận">
+        <Segmented v-model="teamView" :options="teamOptions" legend="Thông tin bộ phận" class="switch" />
+        <section v-if="teamView === 'attendance'" aria-label="Chấm công của bộ phận">
           <AttendanceBoard scope="team" />
         </section>
 
@@ -342,9 +346,7 @@ const todayCounts = computed(() => {
 
 <style scoped>
 .switch { margin-block-end: 16px; }
-.cta { margin-block-end: 8px; }
-/* Bốn số của hôm nay trong một khối (.stats chung): đủ chỗ thì một hàng, thiếu thì 2×2, nhãn không xuống dòng. */
-.today-card { margin: 0 0 12px; padding: 16px 20px; background: var(--surface); border-radius: var(--r-lg); }
+.sentinel { min-block-size: 1px; margin-block-start: 12px; }
 
 .legend-note { padding-inline: 4px; margin-block: -4px 8px; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-block-end: 8px; padding-inline: 4px; }

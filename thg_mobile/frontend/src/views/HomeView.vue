@@ -66,6 +66,7 @@ const bar = computed(() => {
     <template v-else-if="data">
       <!-- Phép năm: điểm nhấn duy nhất của Trang chủ (PRODUCT.md: số dư phép là việc nhân viên xem nhiều nhất, giả định chưa đo). -->
       <!-- Ban Giám đốc tạm thời không gửi đơn (14/12/2026): không có thẻ phép và danh sách đơn của mình. -->
+      <!-- Bấm vào bất kỳ đâu trên thẻ để mở Số dư phép: link mũi tên phủ cả thẻ bằng ::after; nút Tạo đơn nằm trên lớp phủ nên vẫn bấm riêng. -->
       <section v-if="data.annual && filesRequests()" class="leave" aria-labelledby="leave-title">
         <div class="leave__head">
           <h2 id="leave-title" class="leave__label">{{ data.annual.name }} còn lại</h2>
@@ -165,7 +166,7 @@ const bar = computed(() => {
           <h2 id="news-title" class="section__title">Bản tin mới nhất</h2>
           <RouterLink :to="{ name: 'news' }" class="section__go" aria-label="Xem tất cả bản tin" title="Tất cả bản tin"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
         </div>
-        <RouterLink :to="{ name: 'issue', params: { id: data.latestIssue.id } }" class="issue">
+        <RouterLink :to="{ name: 'issue', params: { id: data.latestIssue.id } }" class="issue news-card">
           <span class="issue__meta meta num">
             <template v-if="data.latestIssue.week">Tuần {{ data.latestIssue.week }} · </template>{{ data.latestIssue.range ? fmtRange(data.latestIssue.range.from, data.latestIssue.range.to) : fmtDate(data.latestIssue.publishedOn) }}<template v-if="data.latestIssue.articleCount"> · {{ data.latestIssue.articleCount }} bài</template>
           </span>
@@ -204,9 +205,18 @@ const bar = computed(() => {
 
 /* Khối phép năm: một khối mực duy nhất trên nền sáng. Màu chữ trên nền mực lấy từ nhóm --on-ink-* (tương phản ghi ở base.css). */
 .leave {
+  position: relative;
   background: var(--ink-block); color: var(--on-ink);
   border-radius: var(--r-lg); padding: 20px 20px 16px; display: grid; gap: 4px;
+  transition: background-color var(--dur) var(--ease-out);
 }
+/* Cả thẻ là vùng bấm của link Số dư phép. Hover, nhấn và focus vẽ trên thẻ, không trên lớp phủ. */
+.leave__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.leave__link:focus-visible { outline: none; }
+.leave:has(.leave__link:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 3px; }
+@media (hover: hover) { .leave:has(.leave__link:hover) { background: var(--ink-block-hover); } }
+.leave:has(.leave__link:active) { background: var(--ink-block-pressed); }
+.leave > .btn { position: relative; z-index: 1; }
 .leave__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .leave__label { font-size: var(--fs-secondary); font-weight: 500; color: var(--on-ink-2); line-height: var(--lh-secondary); }
 .leave__link {
@@ -254,14 +264,14 @@ const bar = computed(() => {
 .att :deep(.dln) { grid-column: 1 / -1; }
 @container page (inline-size < 15em) { .att { grid-template-columns: 1fr; } }
 
-/* Bản tin: thẻ đọc, tiêu đề và tóm tắt lên trước. */
+/* Bản tin: thẻ đọc trên nền giấy có dải đỏ (.news-card), tiêu đề và tóm tắt lên trước. */
 .issue {
   position: relative;
-  display: grid; gap: 6px; padding: 18px 20px; border-radius: var(--r-lg);
-  background: var(--surface); color: inherit; text-decoration: none;
+  display: grid; gap: 6px; padding: 22px 20px 18px; border-radius: var(--r-lg);
+  text-decoration: none;
 }
-@media (hover: hover) { .issue:hover { background: var(--interactive-soft); } }
-.issue:active { background: var(--interactive-hover); }
+@media (hover: hover) { .issue:hover { background: var(--news-paper-hover); } }
+.issue:active { background: var(--news-paper-pressed); }
 .issue__title { font-weight: 600; font-size: var(--fs-group); line-height: var(--lh-group); }
 .issue__lead { font-size: var(--fs-secondary); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-secondary); }
 .meta strong.att__over { color: var(--rejected-text); }

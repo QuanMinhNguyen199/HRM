@@ -8,6 +8,9 @@
   --brand-red-pressed: #9a1023;
   --brand-red-dark: #9a1023;   /* chữ đỏ đậm trên nền đỏ nhạt, dấu * bắt buộc */
   --brand-red-tint: #fbe9eb;
+  --excel-green: #107c41;         /* chỉ cho nút xuất Excel */
+  --excel-green-hover: #0d6a37;
+  --excel-green-pressed: #0b5a2f;
   --on-brand: #ffffff;
   /* Thang xám hơi lạnh (zinc), một tông cho nền, chữ và viền. Đỏ THG nổi rõ trên nền này. */
   --ink: #18181b;
@@ -58,6 +61,13 @@
   --ink-block: #172337;
   --ink-block-hover: #1f2d45;
   --ink-block-pressed: #2a3a56;
+  /* Khối bản tin (14/12/2026): nền giấy ấm (--brand-paper của thehegeo.com) và dải đỏ thương hiệu ở cạnh trên, để
+     bản tin tách khỏi thanh tab xanh than. Tương phản trên --news-paper: --ink 15.7:1, --text-2 9.25:1, --text-3 4.88:1;
+     trên --news-paper-pressed: --text-3 4.54:1. Dải đỏ là nhận diện, không phải nút. */
+  --news-paper: #f2f1ef;
+  --news-paper-hover: #efeeeb;
+  --news-paper-pressed: #ebe9e5;
+  --news-rule: var(--brand-red);
   /* Chữ và dữ liệu trên khối tối. Tương phản đo trên --ink-block. */
   --on-ink: #ffffff;            /* 15.77:1 */
   --on-ink-2: #a8b3c7;          /* 7.46:1 */
@@ -720,3 +730,42 @@ fieldset.form-card > legend + * { clear: both; }
 .toggle-switch:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 3px; }
 .toggle-switch:disabled { opacity: 0.5; cursor: default; }
 @media (forced-colors: active) { .toggle-switch { border: 1px solid CanvasText; } .toggle-switch::before { background: CanvasText; } }
+
+/* Nút mở các bước cũ của "Quá trình xử lý" (useHistoryPreview). Nằm đầu dòng thời gian, vì bước cũ ở trên. */
+.tl-more {
+  display: flex; align-items: center; gap: 6px; inline-size: 100%; min-block-size: var(--target-size);
+  margin-block: -12px 4px; padding: 0; border: 0; background: none; font: inherit;
+  font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--ink);
+  text-align: start; cursor: pointer;
+}
+.tl-more:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 2px; border-radius: var(--r-sm, 6px); }
+
+/* Khối bản tin (Tin tức: số mới nhất; trang số bản tin: bài dẫn đầu; Trang chủ: bản tin mới nhất). Dải đỏ 4px vẽ
+   bằng bóng trong để đi theo bo góc. Viền mảnh để khối không chìm vào nền trắng. */
+.news-card {
+  background: var(--news-paper); color: var(--ink);
+  box-shadow: inset 0 4px 0 var(--news-rule), inset 0 0 0 1px var(--hairline);
+  transition: background-color var(--dur) var(--ease-out);
+}
+@media (forced-colors: active) { .news-card { border: 1px solid CanvasText; border-block-start-width: 4px; } }
+
+/* Nút thêm/tạo ở thanh trên cùng (AppBar #actions), vị trí quen thuộc của nút thêm trên iOS và Android.
+   Dùng cho thao tác tạo không phải việc chính hằng ngày của màn (Thêm hồ sơ, Gửi đề nghị tuyển dụng, Đăng bản tin,
+   Tạo tin tuyển dụng), để màn không có nút đỏ to chen giữa thanh chọn và danh sách. Nền xám nhạt, chữ mực: không đỏ.
+   Chữ hiện ngắn ("Thêm"); aria-label nói đủ và luôn chứa chữ đang hiện. */
+.bar-action {
+  display: inline-grid; place-items: center; flex: none;
+  inline-size: var(--target-size); block-size: var(--target-size); border-radius: 50%;
+  border: 0; background: var(--brand-red); color: var(--on-brand); text-decoration: none; cursor: pointer;
+  transition: background-color var(--dur) var(--ease-out);
+}
+@media (hover: hover) { .bar-action:hover:not(:disabled) { background: var(--brand-red-hover); } }
+.bar-action:active:not(:disabled) { background: var(--brand-red-pressed); }
+.bar-action:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.bar-action:disabled { cursor: progress; }
+/* Xuất Excel: màu xanh của Excel để nhận ra ngay là file bảng tính. Chữ trắng trên #107c41 đạt 5.3:1. */
+.bar-action--excel { background: var(--excel-green); }
+@media (hover: hover) { .bar-action--excel:hover:not(:disabled) { background: var(--excel-green-hover); } }
+.bar-action--excel:active:not(:disabled) { background: var(--excel-green-pressed); }
+.bar-action--excel:focus-visible { outline-color: var(--excel-green); }
+@media (forced-colors: active) { .bar-action { border: 1px solid ButtonText; } }

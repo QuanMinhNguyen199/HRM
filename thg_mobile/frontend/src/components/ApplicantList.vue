@@ -3,7 +3,7 @@
 // Phòng Nhân sự sàng lọc và quyết định mọi hồ sơ; trưởng bộ phận chỉ thấy hồ sơ đã đạt vòng hồ sơ cho vị trí mình
 // đề nghị tuyển, và gửi ý kiến về Phòng Nhân sự.
 import { computed } from 'vue'
-import { ChevronRight, Plus, UserList } from '@/lib/icons.js'
+import { ChevronRight, UserList } from '@/lib/icons.js'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import AlertText from '@/components/AlertText.vue'
@@ -27,14 +27,16 @@ const isHr = can('applicants.manage') // Phòng Nhân sự, hoặc người đư
 const rows = computed(() => (props.items ?? []).filter((a) => !props.job || a.jobId === props.job))
 // Dòng người xem cần xử lý mà chưa mở thì có chấm "chưa xem".
 const todo = isTodo
+const TODO_ORDER = { reviewed: 0, new: 1, hold: 2 }
 const unseen = (a) => todo(a) && !isSeen('applicant', a.id)
 const groups = computed(() => {
   const r = rows.value
   if (isHr) {
     return [
-      // Nhãn chip ngắn để bốn nhóm vừa một hàng ở 360px; nghĩa đầy đủ nằm ở dòng meta (hint).
-      { key: 'screen', title: 'Sàng lọc', hint: 'Hồ sơ mới và hồ sơ tạm giữ', rows: r.filter((a) => ['new', 'hold'].includes(a.stage)), empty: 'Không có hồ sơ nào cần sàng lọc' },
-      { key: 'reviewed', title: 'Có ý kiến', hint: 'Trưởng bộ phận đã cho ý kiến, chờ bạn quyết định', rows: r.filter((a) => a.stage === 'reviewed') },
+      // Ba nhóm, vừa một hàng ở 360px (14/12/2026: gộp "Sàng lọc" và "Có ý kiến" vì đều là việc của Phòng Nhân sự,
+      // và "Có ý kiến" với "Chờ ý kiến" gần như trùng chữ). Chip trên từng dòng phân biệt Mới, Tạm giữ, ý kiến.
+      // Hồ sơ đã có ý kiến (sẵn sàng quyết định) lên trước, rồi hồ sơ mới, rồi tạm giữ.
+      { key: 'todo', title: 'Cần xử lý', hint: 'Hồ sơ mới, tạm giữ và hồ sơ trưởng bộ phận đã cho ý kiến', rows: r.filter((a) => ['reviewed', 'new', 'hold'].includes(a.stage)).sort((a, b) => TODO_ORDER[a.stage] - TODO_ORDER[b.stage]), empty: 'Không có hồ sơ nào cần bạn xử lý' },
       { key: 'wait', title: 'Chờ ý kiến', hint: 'Đã gửi trưởng bộ phận, chưa có ý kiến', rows: r.filter((a) => a.stage === 'shortlisted') },
       { key: 'done', title: 'Đã xử lý', hint: 'Đã hẹn phỏng vấn hoặc đã loại', rows: r.filter((a) => ['interview', 'rejected'].includes(a.stage)) },
     ]
@@ -45,20 +47,22 @@ const groups = computed(() => {
   ]
 })
 const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length || (i === 0 && rows.value.length)))
-// Một nhóm một lúc, chọn bằng chip (?nhom=). Mặc định là nhóm đầu tiên có việc cần xử lý.
+// Một nhóm một lúc, chọn bằng chip (?nhom=). Mặc định là nhóm đầu tiên có việc cần xử lý. Chip đang chọn không có chấm
+// (FilterChips ẩn chấm của mục đang chọn), nên chỉ còn chấm ở nhóm khác có việc.
 const view = useQueryState('nhom', () => visibleGroups.value.map((g) => g.key), () => (visibleGroups.value.find((g) => g.rows.some(todo)) ?? visibleGroups.value[0])?.key ?? '')
 const current = computed(() => visibleGroups.value.find((g) => g.key === view.value))
 const chipOptions = computed(() => visibleGroups.value.map((g) => ({ value: g.key, label: g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
-// Chỉ gắn nhãn cho dòng khác với tiêu đề nhóm: hồ sơ tạm giữ, ý kiến của trưởng bộ phận, và kết quả đã có.
+// Nhãn trên dòng: ở "Cần xử lý" nói hồ sơ đang ở đâu (Mới, Tạm giữ, hoặc ý kiến của trưởng bộ phận); ở nhóm khác chỉ
+// gắn cho kết quả đã có.
 const chipOf = (g, a) => {
-  if (g.key === 'reviewed') return OPINION[a.opinion]
+  if (g.key === 'todo') return a.stage === 'reviewed' ? OPINION[a.opinion] : STAGE[a.stage]
   // Hồ sơ còn chờ Phòng Nhân sự thì ghi ở dòng meta; nhãn chỉ dành cho kết quả đã có.
   if (g.key === 'sent') return a.stage === 'reviewed' ? null : STAGE[a.stage]
   return g.key === 'done' || a.stage === 'hold' ? STAGE[a.stage] : null
 }
 const metaOf = (g, a) => {
   if (g.key === 'wait') return `Chờ ${a.reviewer} cho ý kiến`
-  if (g.key === 'reviewed') return `Ý kiến của ${a.reviewer}`
+  if (g.key === 'todo' && a.stage === 'reviewed') return `Ý kiến của ${a.reviewer}`
   if (g.key === 'sent' && a.opinion) return `Bạn thấy ${OPINION[a.opinion].label.toLowerCase()}${a.stage === 'reviewed' ? ' · chờ Phòng Nhân sự' : ''}`
   return `${SOURCE[a.source] ?? SOURCE.other} · nộp ${relativeTime(a.appliedAt)}`
 }
@@ -78,9 +82,7 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <RouterLink v-if="isHr" :to="{ name: 'applicant-new', query: job ? { tin: job } : {} }" class="btn btn--primary btn--block cta">
-    <Plus :size="20" aria-hidden="true" /> Thêm hồ sơ
-  </RouterLink>
+  <!-- Nút Thêm hồ sơ nằm ở thanh trên cùng (ManageSectionView), như nút thêm của ứng dụng iOS/Android. -->
 
   <p v-if="job" class="notice notice--info filter">
     <span>Đang xem hồ sơ của <strong>{{ jobTitle || 'một tin tuyển dụng' }}</strong>.</span>
@@ -95,7 +97,7 @@ const summary = computed(() => {
       :icon="UserList"
       :title="isHr ? (job ? 'Tin này chưa có hồ sơ nào' : 'Chưa có hồ sơ ứng tuyển nào') : 'Chưa có ứng viên nào cần bạn xem'"
       :text="isHr
-        ? 'Hồ sơ nhận qua email hoặc người giới thiệu, bạn bấm Thêm hồ sơ để nhập.'
+        ? 'Hồ sơ nhận qua email hoặc người giới thiệu, bạn bấm nút + ở góc trên để nhập.'
         : 'Khi Phòng Nhân sự chọn được hồ sơ đạt cho vị trí bạn đề nghị tuyển, ứng viên sẽ hiện ở đây.'"
     />
     <template v-else>
@@ -130,7 +132,6 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
-.cta { margin-block-end: 8px; }
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block-end: 12px; }
 .filter span { flex: 1 1 12rem; }
 .filter__clear { display: inline-flex; align-items: center; min-block-size: var(--target-size); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }

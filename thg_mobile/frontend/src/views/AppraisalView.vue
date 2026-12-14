@@ -4,7 +4,7 @@ import { ChevronRight, ClipboardCheck, MessageSquareQuote, Target } from '@/lib/
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
-import FilterChips from '@/components/FilterChips.vue'
+import Segmented from '@/components/Segmented.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -14,7 +14,7 @@ import { fmtScore, fmtNumber, initials } from '@/lib/format.js'
 const { data, error, loading, run } = useAsync(() => api.getAppraisal())
 const mine = computed(() => data.value?.mine)
 
-// Frappe HR mặc định lấy trung bình ba điểm; kỳ đánh giá có thể cấu hình công thức khác.
+// Ba điểm thành phần. Điểm tổng chỉ lấy từ Frappe HR (final_score theo công thức của kỳ), app không tự cộng trung bình.
 const scores = computed(() => {
   const m = mine.value
   if (!m) return []
@@ -24,23 +24,21 @@ const scores = computed(() => {
     { key: 'fb', label: 'Nhận xét', value: m.feedbackAvg, hint: `${m.feedbackReceived.length} phiếu` },
   ]
 })
-const finalScore = computed(() => {
-  const vals = scores.value.map((s) => s.value).filter((v) => v != null)
-  return vals.length === 3 ? vals.reduce((a, b) => a + b, 0) / 3 : null
-})
+const selfTodo = computed(() => mine.value?.status === 'open' && mine.value.selfScore == null)
+const hasTodo = computed(() => selfTodo.value || !!data.value?.tasks.length)
 
-// Phần dưới thẻ kỳ đánh giá: một danh sách một lúc, chọn bằng chip (?nhom=). Việc chưa xong đứng đầu.
+// Phần tham khảo bên dưới: một danh sách một lúc, chọn bằng chip (?nhom=). Phiếu cần làm đã nằm trên cùng.
 const views = computed(() => {
   const d = data.value
   if (!d) return []
   return [
-    { value: 'tasks', label: 'Cần nhận xét', alert: d.tasks.length ? 'có phiếu cần bạn nhận xét' : undefined },
     { value: 'goals', label: 'Mục tiêu' },
-    { value: 'received', label: 'Đã nhận' },
-    ...(d.done.length ? [{ value: 'done', label: 'Đã gửi' }] : []),
+    { value: 'received', label: 'Nhận xét' },
+    ...(d.done.length ? [{ value: 'done', label: 'Phiếu đã gửi' }] : []),
   ]
 })
-const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => (data.value?.tasks.length ? 'tasks' : 'goals'))
+const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 'goals')
+const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c.title) ?? [])
 </script>
 
 <template>
@@ -50,15 +48,39 @@ const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
 
     <template v-else-if="data">
-      <section class="section" aria-labelledby="cycle-title">
-        <div class="cycle">
-          <div class="cycle__top">
-            <p class="meta">{{ mine.template.title }}</p>
-            <StatusChip :tone="mine.status === 'open' ? 'info' : 'neutral'" :label="mine.status === 'open' ? 'Đang mở' : 'Đã khóa'" />
-          </div>
-          <h1 id="cycle-title" class="cycle__title">{{ mine.cycle }}</h1>
-          <p class="meta num">{{ fmtRange(mine.period.from, mine.period.to) }}</p>
+      <header class="cycle-head">
+        <p class="meta">{{ mine.template.title }} · <span class="num nowrap">{{ fmtRange(mine.period.from, mine.period.to) }}</span></p>
+        <div class="cycle-head__row">
+          <h1 id="cycle-title" class="cycle-head__title">{{ mine.cycle }}</h1>
+          <StatusChip :tone="mine.status === 'open' ? 'info' : 'neutral'" :label="mine.status === 'open' ? 'Đang mở' : 'Đã khóa'" />
+        </div>
+      </header>
 
+      <!-- Việc cần làm trong kỳ đứng trước điểm số: tự đánh giá (nếu chưa làm) và phiếu nhận xét được giao. -->
+      <section v-if="hasTodo" class="section" aria-labelledby="todo-title">
+        <h2 id="todo-title" class="section__title">Cần bạn làm</h2>
+        <p v-if="data.tasks.length" class="meta num chips-meta">{{ data.tasks.length }} phiếu nhận xét chưa gửi, hạn gần nhất ở trên</p>
+        <div class="group">
+          <RouterLink v-if="selfTodo" :to="{ name: 'self-appraisal' }" class="item">
+            <span class="row__icon" aria-hidden="true"><ClipboardCheck :size="20" /></span>
+            <span class="item__title">Tự đánh giá</span>
+            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+            <span class="item__line">Chấm {{ mine.template.criteria.length }} tiêu chí của bạn</span>
+            <span class="item__meta num">Hạn {{ fmtDate(mine.period.to) }}</span>
+          </RouterLink>
+          <RouterLink v-for="t in data.tasks" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
+            <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
+            <span class="item__title">Nhận xét {{ t.employee.name }}</span>
+            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+            <span class="item__line">{{ t.cycle }}</span>
+            <span class="item__meta num">Hạn {{ fmtDate(t.dueDate) }}</span>
+          </RouterLink>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="score-title">
+        <h2 id="score-title" class="section__title">Điểm của bạn</h2>
+        <div class="cycle">
           <dl class="scores">
             <div v-for="s in scores" :key="s.key" class="score">
               <dt>{{ s.label }}</dt>
@@ -69,36 +91,20 @@ const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 
             </div>
           </dl>
           <p class="meta">
-            <template v-if="finalScore != null">Điểm tổng tạm tính: <strong class="num">{{ fmtScore(finalScore) }}/5</strong>. </template>
-            Điểm tổng chính thức do Frappe HR tính theo công thức của kỳ đánh giá.
+            <template v-if="mine.finalScore != null">Điểm tổng: <strong class="num">{{ fmtScore(mine.finalScore) }}/5</strong>, do Frappe HR tính theo công thức của kỳ.</template>
+            <template v-else>Điểm tổng có khi kỳ đánh giá khóa, do Frappe HR tính theo công thức của kỳ.</template>
           </p>
-
-          <RouterLink :to="{ name: 'self-appraisal' }" class="btn btn--block" :class="mine.selfScore == null ? 'btn--primary' : 'btn--secondary'">
-            {{ mine.selfScore == null ? 'Tự đánh giá' : 'Xem / sửa tự đánh giá' }}
+          <RouterLink v-if="!selfTodo" :to="{ name: 'self-appraisal' }" class="btn btn--secondary btn--block">
+            {{ mine.status === 'open' ? 'Xem / sửa tự đánh giá' : 'Xem tự đánh giá' }}
           </RouterLink>
         </div>
       </section>
 
       <div class="section">
-        <FilterChips v-model="view" :options="views" legend="Phần của kỳ đánh giá" />
+        <Segmented v-model="view" :options="views" legend="Thông tin của kỳ đánh giá" />
       </div>
-      <!-- Việc chưa xong lên trước: phiếu cần bạn nhận xét. -->
-      <section v-if="view === 'tasks'" aria-labelledby="t-title">
-        <h2 id="t-title" class="visually-hidden">Cần bạn nhận xét</h2>
-        <p v-if="data.tasks.length" class="meta num chips-meta"><strong>{{ data.tasks.length }} phiếu chưa gửi</strong>, hạn gần nhất ở trên</p>
-        <States v-if="!data.tasks.length" :icon="ClipboardCheck" :title="data.done.length ? 'Đã gửi hết phiếu nhận xét' : 'Không có phiếu nào'" :text="data.done.length ? 'Phiếu bạn đã gửi nằm ở mục Đã gửi.' : 'Khi được giao nhận xét một đồng nghiệp, phiếu sẽ hiện ở đây.'" />
-        <div v-else class="group">
-          <RouterLink v-for="t in data.tasks" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
-            <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
-            <span class="item__title">{{ t.employee.name }}</span>
-            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
-            <span class="item__line">{{ t.cycle }}</span>
-            <span class="item__meta num">Hạn {{ fmtDate(t.dueDate) }}</span>
-          </RouterLink>
-        </div>
-      </section>
 
-      <section v-else-if="view === 'goals'" aria-labelledby="g-title">
+      <section v-if="view === 'goals'" aria-labelledby="g-title">
         <h2 id="g-title" class="visually-hidden">Mục tiêu</h2>
         <States v-if="!mine.goals.length" :icon="Target" title="Chưa có mục tiêu" text="Quản lý của bạn sẽ giao mục tiêu cho kỳ đánh giá này." />
         <div v-else class="group">
@@ -116,20 +122,31 @@ const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 
       <section v-else-if="view === 'received'" aria-labelledby="fb-title">
         <h2 id="fb-title" class="visually-hidden">Nhận xét bạn đã nhận</h2>
         <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét từ quản lý và đồng nghiệp sẽ hiện ở đây khi được gửi." />
-        <div v-else class="group">
-          <figure v-for="(f, i) in mine.feedbackReceived" :key="i" class="fb">
-            <blockquote class="fb__text">{{ f.comment }}</blockquote>
-            <figcaption class="meta">
-              Nhận xét {{ i + 1 }} · {{ relativeTime(f.at) }} ·
-              <span class="num">{{ Object.entries(f.ratings).map(([k, v]) => `${k} ${v}/5`).join(' · ') }}</span>
-            </figcaption>
-          </figure>
-        </div>
-        <p class="meta note">Tên người nhận xét được ẩn theo quy định đánh giá.</p>
+        <template v-else>
+          <p class="meta chips-meta">Tên người nhận xét được ẩn theo quy định đánh giá.</p>
+          <div class="group">
+            <figure v-for="(f, i) in mine.feedbackReceived" :key="i" class="fb">
+              <figcaption class="meta">Nhận xét {{ i + 1 }} · {{ relativeTime(f.at) }}</figcaption>
+              <blockquote class="fb__text">{{ f.comment }}</blockquote>
+              <details class="fb__detail">
+                <summary class="fb__sum">Điểm từng tiêu chí</summary>
+                <table class="fb__table">
+                  <caption class="visually-hidden">Điểm từng tiêu chí của nhận xét {{ i + 1 }}</caption>
+                  <tbody>
+                    <tr v-for="title in criteriaTitles.filter((c) => f.ratings[c] != null)" :key="title">
+                      <th scope="row">{{ title }}</th>
+                      <td class="num">{{ f.ratings[title] }}/5</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </details>
+            </figure>
+          </div>
+        </template>
       </section>
 
       <section v-else-if="view === 'done'" aria-labelledby="d-title">
-        <h2 id="d-title" class="visually-hidden">Đã gửi</h2>
+        <h2 id="d-title" class="visually-hidden">Phiếu đã gửi</h2>
         <div class="group">
           <RouterLink v-for="t in data.done" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
             <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
@@ -145,11 +162,12 @@ const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 
 </template>
 
 <style scoped>
-.cycle { background: var(--surface); border-radius: var(--r-lg); padding: 20px; display: grid; gap: 6px; }
-.cycle__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.cycle__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }
+.cycle-head { display: grid; gap: 4px; padding-inline: 4px; margin-block-end: 20px; }
+.cycle-head__row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.cycle-head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }
+.cycle { background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px 20px; display: grid; gap: 6px; }
 /* Ba điểm đặt cạnh nhau, ngăn bằng đường mảnh, không lồng thẻ trong thẻ. */
-.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 0 4px; padding-block: 12px; border-block: 1px solid var(--hairline); }
+.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 4px; padding-block-end: 12px; border-block-end: 1px solid var(--hairline); }
 .score { min-inline-size: 0; padding-inline: 12px; }
 .score:first-child { padding-inline-start: 0; }
 .score + .score { border-inline-start: 1px solid var(--hairline); }
@@ -177,6 +195,11 @@ const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 
 
 .fb { margin: 0; padding: 14px 16px; }
 .fb + .fb { border-block-start: 1px solid var(--hairline); }
-.fb__text { margin: 0 0 6px; font-size: var(--fs-body); line-height: var(--lh-body); }
-.note { padding: 8px 4px 0; }
+.fb__text { margin: 4px 0 0; font-size: var(--fs-body); line-height: var(--lh-body); }
+.fb__detail { margin-block-start: 4px; }
+.fb__sum { display: list-item; padding-block: 13px; min-block-size: 48px; font-size: var(--fs-label); font-weight: 600; color: var(--text-2); cursor: pointer; }
+.fb__table { inline-size: 100%; border-collapse: collapse; }
+.fb__table th { text-align: start; font-weight: 400; padding: 8px 12px 8px 0; line-height: var(--lh-row); }
+.fb__table td { text-align: end; font-weight: 600; padding-block: 8px; white-space: nowrap; vertical-align: top; }
+.fb__table tr + tr > * { border-block-start: 1px solid var(--hairline); }
 </style>

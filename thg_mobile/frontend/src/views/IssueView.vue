@@ -31,7 +31,8 @@ const shownOf = (g) => {
 }
 const hiddenIn = (g) => view.value === 'all' && g.articles.length > shownOf(g).length + (lead.value && g === groups.value[0] ? 1 : 0)
 const chipsMeta = computed(() => {
-  if (view.value === 'all') return `${count.value} bài trong ${groups.value.length} chuyên mục`
+  // Tổng số bài đã có ở đầu trang; ở "Tất cả" không nhắc lại.
+  if (view.value === 'all') return ''
   return `${visible.value[0]?.articles.length ?? 0} bài`
 })
 function showGroup(g) {
@@ -76,11 +77,11 @@ const when = computed(() => {
 
       <div v-if="groups.length > 1" id="issue-chips" class="chips-wrap">
         <FilterChips v-model="view" :options="chipOptions" legend="Chuyên mục" />
-        <p class="meta num chips-meta">{{ chipsMeta }}</p>
+        <p v-if="chipsMeta" class="meta num chips-meta">{{ chipsMeta }}</p>
       </div>
 
       <!-- Bài dẫn đầu: khối mực duy nhất của màn. Tiêu đề là link, vùng bấm phủ cả khối (stretched link). -->
-      <article v-if="lead" class="lead" aria-labelledby="lead-h">
+      <article v-if="lead" class="lead news-card" aria-labelledby="lead-h">
         <h2 id="lead-h" class="lead__title"><RouterLink :to="to(lead)" class="lead__link">{{ lead.title }}</RouterLink></h2>
         <p v-if="leadExcerpt(lead)" class="lead__ex">{{ leadExcerpt(lead) }}</p>
         <p v-if="byline(lead)" class="lead__by num">{{ byline(lead) }}</p>
@@ -91,7 +92,8 @@ const when = computed(() => {
         <div v-if="shownOf(g).length || hiddenIn(g)" class="stories">
           <article v-for="a in shownOf(g)" :key="a.id" class="story">
             <h3 class="story__title"><RouterLink :to="to(a)" class="story__link">{{ a.title }}</RouterLink></h3>
-            <p v-if="excerpt(a)" class="story__ex">{{ excerpt(a) }}</p>
+            <!-- Xem "Tất cả": chỉ tiêu đề và nguồn để lướt nhanh. Trong một chuyên mục mới hiện đoạn trích. -->
+            <p v-if="view !== 'all' && excerpt(a)" class="story__ex">{{ excerpt(a) }}</p>
             <p v-if="byline(a)" class="story__by num">{{ byline(a) }}</p>
           </article>
           <button v-if="hiddenIn(g)" type="button" class="more" @click="showGroup(g)">
@@ -123,22 +125,20 @@ const when = computed(() => {
 /* Bài dẫn đầu */
 .lead {
   position: relative; display: grid; gap: 10px;
-  margin-block-start: 16px; padding: 22px 20px 20px; border-radius: var(--r-lg);
-  background: var(--ink-block); color: var(--on-ink);
-  transition: background-color var(--dur) var(--ease-out);
+  margin-block-start: 16px; padding: 26px 20px 20px; border-radius: var(--r-lg);
 }
-.lead__title { color: var(--on-ink); font-size: var(--fs-read-title); font-weight: 600; line-height: var(--lh-read-title); letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: break-word; }
+.lead__title { color: var(--ink); font-size: var(--fs-read-title); font-weight: 600; line-height: var(--lh-read-title); letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: break-word; }
 .lead__link { color: inherit; text-decoration: none; }
 .lead__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .lead__link:focus-visible { outline: none; }
 .lead:has(.lead__link:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
-@media (hover: hover) { .lead:has(.lead__link:hover) { background: var(--ink-block-hover); } }
-.lead:has(.lead__link:active) { background: var(--ink-block-pressed); }
+@media (hover: hover) { .lead:has(.lead__link:hover) { background: var(--news-paper-hover); } }
+.lead:has(.lead__link:active) { background: var(--news-paper-pressed); }
 .lead__ex {
-  color: var(--on-ink-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); text-wrap: pretty;
-  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); text-wrap: pretty;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-.lead__by { color: var(--on-ink-2); font-size: var(--fs-meta); line-height: var(--lh-meta); }
+.lead__by { color: var(--text-3); font-size: var(--fs-meta); line-height: var(--lh-meta); }
 
 /* Danh sách bài: tiêu đề, hai dòng trích, nguồn. Không mũi tên: cả dòng là một bài để đọc. */
 .sec { scroll-margin-top: calc(var(--appbar-h) + var(--safe-top) + 12px); }

@@ -319,15 +319,15 @@ function clearErr(k) { delete errors[k] }
       <!-- Nghỉ đột xuất: hạn báo và mức trừ khi báo muộn (chính sách THG). -->
       <p v-for="r in lateRows" :key="`late-${r.i}`" class="notice notice--warn" role="status">
         <CircleAlert :size="18" aria-hidden="true" />
-        <span>Kỳ nghỉ {{ fmtDate(r.start) }} là nghỉ đột xuất và đã quá hạn báo (08:00 ngày {{ fmtDate(suddenDeadline(r.start)) }}). Khi duyệt sẽ trừ {{ POLICY.latePenalty.toString().replace('.', ',') }} lần: <span class="num">{{ fmtNumber(r.days) }}</span> ngày nghỉ thành <span class="num">{{ fmtNumber(r.deduct) }}</span> ngày phép.</span>
+        <span>Kỳ nghỉ {{ fmtDate(r.start) }} báo muộn (hạn 08:00 ngày {{ fmtDate(suddenDeadline(r.start)) }}). Khi duyệt trừ x{{ POLICY.latePenalty.toString().replace('.', ',') }}: <span class="num">{{ fmtNumber(r.days) }}</span> ngày nghỉ thành <span class="num">{{ fmtNumber(r.deduct) }}</span> ngày phép.</span>
       </p>
       <p v-if="suddenRows.length && suddenRows.length > lateRows.length" class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
-        <span>Ngày nghỉ không sau hôm nay nên đơn được tính là nghỉ đột xuất. Nghỉ đột xuất cần báo chậm nhất 08:00 ngày hôm sau<template v-if="selectedType?.role === 'annual'">, báo muộn hơn sẽ bị trừ {{ POLICY.latePenalty.toString().replace('.', ',') }} lần số ngày nghỉ</template>.</span>
+        <span>Nghỉ từ hôm nay trở về trước là nghỉ đột xuất, cần báo trước 08:00 ngày hôm sau<template v-if="selectedType?.role === 'annual'">. Báo muộn hơn thì trừ x{{ POLICY.latePenalty.toString().replace('.', ',') }} số ngày nghỉ</template>.</span>
       </p>
       <p v-if="afterRows" class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
-        <span>{{ form.leaveType }} được gửi đơn sau khi nghỉ và không tính là nghỉ đột xuất. Đơn vẫn gửi tới người duyệt.</span>
+        <span>{{ form.leaveType }} gửi được sau khi nghỉ, không tính là nghỉ đột xuất.</span>
       </p>
 
       <!-- Thiếu phép năm: tạm ứng (nếu đủ điều kiện) hoặc chuyển thành nghỉ không lương. -->

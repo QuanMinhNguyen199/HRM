@@ -2,13 +2,14 @@
 // Chi tiết một đơn. Dùng chung cho người gửi (route "request") và người duyệt (route "approval-detail").
 import { computed, ref, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { LoaderCircle, CircleAlert, Send, Check, X, Ban, FileText } from '@/lib/icons.js'
+import { LoaderCircle, CircleAlert, Send, Check, X, Ban, FileText, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
+import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
 import { fmtDate, fmtRange, fmtDateTime, relativeTime, workingDaysBetween } from '@/lib/dates.js'
@@ -73,6 +74,7 @@ const timeline = computed(() => {
   if (x.status === 'open') items.push({ pending: true, label: `Chờ ${x.approver} duyệt` })
   return items
 })
+const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // ----- Hủy đơn (người gửi) -----
 const cancelSheet = ref(null)
@@ -176,7 +178,12 @@ async function confirmDecide() {
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
         <ol class="card timeline">
-          <li v-for="(h, i) in timeline" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
+          <li v-if="tlCanToggle" class="tl-more-row">
+            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
+              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
+            </button>
+          </li>
+          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
             <span class="tl__dot" aria-hidden="true"><component :is="h.icon" v-if="h.icon" :size="14" /></span>
             <div class="tl__body">
               <p class="tl__title">{{ h.label }}<template v-if="h.by"> · {{ h.by }}</template></p>
@@ -249,6 +256,7 @@ async function confirmDecide() {
 .sheet-lead { margin-block-end: 14px; }
 
 .timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
+.tl-more-row { padding-block-start: 0; }
 .tl { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding-block-end: 18px; }
 .tl:not(:last-child)::before {
   content: ''; position: absolute; inset-inline-start: 11px; inset-block: 26px 0;

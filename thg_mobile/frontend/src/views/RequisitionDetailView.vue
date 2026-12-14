@@ -4,13 +4,14 @@
 // và đánh dấu đã tuyển đủ khi xong. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
+import { CircleAlert, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
 import { can, session, toast } from '@/stores/session.js'
+import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtDateTime, relativeTime } from '@/lib/dates.js'
 import { fmtNumber } from '@/lib/format.js'
@@ -72,6 +73,7 @@ const timeline = computed(() => {
   if (x.status === 'approved' && !x.jobId) items.push({ pending: true, label: 'Chờ đăng tin tuyển dụng' })
   return items
 })
+const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // ----- Duyệt / từ chối (Phòng Nhân sự) -----
 const decideSheet = ref(null)
@@ -192,7 +194,12 @@ async function confirmCancel() {
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
         <ol class="card timeline">
-          <li v-for="(h, i) in timeline" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
+          <li v-if="tlCanToggle" class="tl-more-row">
+            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
+              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
+            </button>
+          </li>
+          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
             <span class="tl__dot" aria-hidden="true" />
             <div>
               <p class="tl__title">{{ h.label }}<template v-if="h.by"> · <span class="tl__by">{{ h.by }}</span></template></p>
@@ -282,6 +289,7 @@ async function confirmCancel() {
 .job-link { margin-block-start: 12px; }
 
 .timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
+.tl-more-row { padding-block-start: 0; }
 .tl { position: relative; display: grid; grid-template-columns: 12px 1fr; gap: 12px; padding-block-end: 16px; }
 .tl:not(:last-child)::before {
   content: ''; position: absolute; inset-inline-start: 5px; inset-block: 18px 0;

@@ -215,13 +215,19 @@ Khối xám chứa avatar chữ cái cỡ vừa (56px ở cỡ chữ mặc đị
 
 ### Đánh giá
 
-Thứ tự trên màn:
+Thứ tự trên màn (đổi ngày 14/12/2026, việc cần làm lên trước điểm):
 
-1. Kỳ đánh giá: ba điểm đặt cạnh nhau, ngăn bằng đường mảnh, không lồng thẻ.
-2. "Cần bạn nhận xét".
-3. Mục tiêu.
-4. Nhận xét bạn nhận được (vẫn ẩn tên người nhận xét).
-5. "Đã gửi".
+1. Tên kỳ, mẫu đánh giá, khoảng thời gian và trạng thái kỳ, không đặt trong thẻ.
+2. "Cần bạn làm": Tự đánh giá (khi kỳ mở và chưa làm) và từng phiếu nhận xét được giao, hạn gần nhất ở trên. Không có việc thì bỏ cả mục.
+3. "Điểm của bạn": ba điểm thành phần cạnh nhau. Điểm tổng chỉ hiện khi Frappe HR đã tính (`Appraisal.final_score`, server trả `finalScore`). App không tự lấy trung bình ba điểm vì công thức do kỳ đánh giá quyết định. Chưa có điểm tổng thì ghi một câu nói khi nào có.
+4. Chip chọn phần tham khảo: Mục tiêu, Nhận xét đã nhận, Phiếu đã gửi.
+5. Nhận xét đã nhận: lời nhận xét đứng trước, điểm từng tiêu chí nằm trong bảng mở bằng "Điểm từng tiêu chí". Câu ẩn tên người nhận xét nói một lần ở đầu danh sách.
+
+Form chấm sao (Tự đánh giá, Phiếu nhận xét):
+
+- Tiêu chí chưa chấm không ghi "Chưa chấm" trên từng dòng. Chữ đó chỉ hiện (màu lỗi) sau khi bấm gửi mà còn thiếu. Số đã chấm nằm ở dòng tổng cuối.
+- Mọi tiêu chí cùng trọng số thì ghi một lần dưới tiêu đề "Tiêu chí" ("Mỗi tiêu chí 10%"); trọng số khác nhau mới ghi trên từng dòng.
+- Phần đang soạn giữ trong sessionStorage theo tài khoản và kỳ/phiếu, xóa khi lưu, gửi, bỏ hoặc đăng xuất. Mở lại thì có dòng "Đã mở lại phần bạn soạn dở". Rời màn khi còn nội dung chưa lưu thì hỏi "Bỏ phần đang soạn?".
 
 ### Phân cấp chữ (11/12/2026)
 
@@ -349,6 +355,56 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
 - Danh sách Tuyển dụng: đề nghị chờ chính người xem có mũi tên (và chấm nếu chưa xem); đề nghị ở bước khác có chip nói đang ở đâu.
 - Timeline thêm "Phòng Nhân sự duyệt", "Ban Giám đốc duyệt", "Ban Giám đốc từ chối"; tên người duyệt không ngắt dòng.
 - Ban Giám đốc chỉ có Từ chối và Duyệt, không có Tạm hoãn.
+
+### Khối bản tin: nền giấy, dải đỏ (14/12/2026)
+
+Người dùng thấy khối bản tin xanh than trùng màu thanh tab và chưa nổi. Chốt phương án "nền giấy, dải đỏ":
+
+- Token `--news-paper #f2f1ef` (màu `--brand-paper` của thehegeo.com), `--news-paper-hover #efeeeb`, `--news-paper-pressed #ebe9e5`, `--news-rule` = đỏ thương hiệu. Class chung `.news-card` trong `base.css`: nền giấy, dải đỏ 4px cạnh trên (bóng trong, đi theo bo góc), viền mảnh.
+- Áp cho: số mới nhất ở Tin tức (gồm "Trong số này"), bài dẫn đầu ở trang số bản tin, thẻ "Bản tin mới nhất" ở Trang chủ. Chữ dùng màu chữ thường (`--ink`, `--text-2`, `--text-3`), không còn nhóm `--on-ink-*`.
+- Tương phản trên nền giấy: chữ chính 15.7:1, chữ phụ 9.25:1, meta 4.88:1 (4.54:1 khi nhấn).
+- Dải đỏ là nhận diện của bản tin, không bấm được. Ngoại lệ có chủ đích của quy tắc "đỏ chỉ cho nút chính, mục đang chọn, chấm báo".
+- Xanh than giờ dùng cho thanh tab, toast, ô ngày đang chọn ở lịch chấm công và khối phép năm ở Trang chủ (Trang chủ giữ nguyên theo yêu cầu).
+
+### Thanh chọn kiểu ứng dụng thay chip lọc (14/12/2026)
+
+Góp ý của người dùng: hàng chip xếp nhiều hàng và màn chia nhóm kiểu "Xem cả N" hợp web, không hợp app iOS/Android. Quy ước mới:
+
+- Màn có **một tầng** chọn nhóm dùng `Segmented` ở đầu (segmented control của iOS, segmented buttons của Material 3; một kiểu chung cho hai nền tảng), tối đa 3 phần, nhãn ngắn để vừa một hàng ở 360px. Chữ phóng to thì thanh xuống hai hàng, không cuộn ngang. Đổi phần dùng `router.replace` nên Back về màn trước, không đi qua từng phần.
+- Danh sách dài vẽ 20 dòng, cuộn gần cuối tự vẽ thêm (`useProgressiveList`, IntersectionObserver). Không có nút "Xem thêm" trừ khi trình duyệt thiếu IntersectionObserver.
+- Đã áp: Đơn từ (Tất cả, Chờ duyệt, Đã xử lý), Duyệt đơn (Chờ bạn duyệt, Đã xử lý), Bộ phận (Chấm công, Phép năm), Đánh giá của nhóm (Cần nhận xét, Đã nhận xét, Chưa vào kỳ), Đánh giá của bạn (Mục tiêu, Nhận xét, Phiếu đã gửi), Nghỉ việc.
+- Giữ chip: Tuyển dụng (đã có thanh Đề nghị/Hồ sơ ở trên, chồng hai segmented không phải mẫu của iOS/Android), danh sách hồ sơ ứng tuyển, chuyên mục bản tin (7 chuyên mục, là bộ lọc nội dung chứ không phải trạng thái).
+- **Bộ phận:** bỏ phần "Hôm nay" vì trùng Chấm công (Chấm công mở sẵn hôm nay, có ngày trước/sau và quỹ đi muộn tháng). Khối số Có mặt/Làm từ xa/Nghỉ phép/Chưa chấm công thay bằng dòng tóm tắt dưới "Những người còn lại" ("2 có mặt · 1 làm từ xa · 1 nghỉ phép"); người chưa chấm công đã có nhóm riêng ở trên. "Quỹ phép năm" đổi nhãn thành "Phép năm".
+- **Thanh tab:** chữ phóng to thì nhãn xuống hai dòng, không ẩn nhãn (trước đây chỉ còn icon).
+
+### Gọn thông tin (14/12/2026)
+
+- "Quá trình xử lý" ở chi tiết đơn, đề nghị tuyển dụng, hồ sơ ứng tuyển và đơn nghỉ việc chỉ hiện 3 bước cuối (bước đang chờ luôn nằm trong đó). Các bước trước mở bằng nút "Xem N bước trước" ở đầu dòng thời gian (`useHistoryPreview`).
+- Hồ sơ ứng tuyển: bỏ dòng Vị trí và Ngày nộp ở khối Thông tin vì thẻ đầu trang đã có.
+- Danh sách đơn: đơn nghỉ nửa ngày ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", không lặp khung giờ của buổi; khung giờ vẫn có ở chi tiết đơn.
+- Chấm công cá nhân, "Ngày cần để ý": một dòng nói đúng vấn đề và giờ liên quan ("Ra 12:05, sớm 5 giờ 45 phút"), không lặp đủ giờ vào – ra đã có ở chi tiết ngày. Thời lượng ghi giờ và phút.
+- Tuyển dụng: nhóm đề nghị đang mở đổi tên "Đang xét duyệt" vì có cả đề nghị tạm hoãn và đề nghị ở bước người khác; đề nghị chờ chính người xem lên đầu.
+- Nghỉ việc (Quản lý), đổi lại ngày 14/12/2026 theo góp ý "kiểu chia nhóm hợp web, không hợp app iOS/Android": thanh chọn `Segmented` ở đầu màn (segmented control của iOS, segmented buttons của Material 3, dùng chung một kiểu cho hai nền tảng), một danh sách mỗi lúc, tự vẽ thêm 20 đơn khi cuộn gần cuối (IntersectionObserver). Ba phần: **Cần duyệt** (chấm đỏ khi có đơn chờ), **Đang xử lý** (chờ người khác duyệt hoặc đã duyệt còn bàn giao; mỗi dòng có chip "Chờ …" hoặc "Đang bàn giao"), **Đã kết thúc** (bàn giao xong, từ chối, đã rút; chip trên từng dòng). Kế toán chỉ có Đang bàn giao và Đã kết thúc. Đổi phần dùng `router.replace`, nên Back luôn về Quản lý. Mặc định mở Cần duyệt khi có đơn chờ, không thì Đang xử lý.
+- Bản tin, xem "Tất cả": mỗi bài chỉ còn tiêu đề và nguồn; đoạn trích hiện khi chọn một chuyên mục. Bài dẫn đầu trích tối đa 3 dòng. Không nhắc lại tổng số bài dưới hàng chip.
+- Form nghỉ phép: rút gọn ba thông báo nghỉ đột xuất/báo muộn/gửi sau khi nghỉ, giữ hạn 08:00, hệ số x1,5 và số ngày bị trừ.
+
+### Thao tác tạo mới lên thanh trên cùng (14/12/2026)
+
+Góp ý của người dùng về phần đầu màn Tuyển dụng: một màn có hai thanh chọn, một nút đỏ to và chấm đỏ trên phần đang mở thì rối mắt. Quy ước:
+
+- Thao tác **tạo mới không làm hằng ngày** đặt ở góc phải AppBar (`.bar-action`): nút tròn 48px **chỉ có icon**, nền đỏ THG `--brand-red`, icon trắng 24px (6.16:1), không dùng nút đỏ cả hàng trong trang. Đổi theo góp ý ngày 14/12/2026 (trước đó là viên thuốc trắng xám có chữ). Vì không có chữ, `aria-label` và `title` nói đủ việc ("Thêm hồ sơ ứng tuyển", "Đề nghị tuyển dụng mới", "Đăng bản tin từ PDF", "Tạo tin tuyển dụng"). Đây là nút chính duy nhất của các màn này.
+- Đã áp: Tuyển dụng → Hồ sơ ứng tuyển (+, Phòng Nhân sự), Tuyển dụng → Đề nghị tuyển dụng (+, trưởng bộ phận), Tin tức → Bản tin (icon tải file lên, Phòng Nhân sự), Tin tức → Tuyển dụng (+, Phòng Nhân sự). Nút đổi theo phần đang xem; người không có quyền không thấy nút. Thông báo khi danh sách trống chỉ tới "nút + ở góc trên".
+- **Xuất Excel** ở Chấm công công ty lên góc phải AppBar: cùng kiểu nút tròn, icon file XLS, nền xanh Excel `--excel-green #107c41` (chữ trắng 5.3:1), chỉ dùng cho nút này. Tên nút nêu tháng và phạm vi ("Tải Excel chấm công tháng 12/2026, toàn công ty, tính đến hôm nay"). Đang tạo file thì icon đổi thành vòng quay và nút khóa; lỗi hiện ở đầu bảng chấm công. Nút chỉ hiện khi tháng có người đi muộn, về sớm hoặc thiếu giờ ra (như trước).
+- Nút icon xám ở thanh trên giữ nguyên vì không phải thao tác tạo: chuông thông báo (Trang chủ), đọc hết (Thông báo), sửa và gỡ tin (chi tiết tin tuyển dụng). Tô đỏ các nút này sẽ có hai nút chính trên một màn, và nút gỡ tin đỏ dễ đọc như cảnh báo.
+- Giữ nút trong trang: "Tạo đơn mới" ở Đơn từ và "Tạo đơn nghỉ phép" ở Trang chủ (việc chính hằng ngày), cùng các nút quyết định ở chi tiết đơn (Duyệt, Gửi ý kiến, Lưu).
+- Thanh chọn và chip không hiện chấm cảnh báo trên phần đang mở, vì nội dung cần xử lý đã nằm ngay bên dưới. Chấm vẫn hiện trên phần chưa mở (`Segmented`, `FilterChips`).
+- Hồ sơ ứng tuyển của Phòng Nhân sự gộp từ 4 nhóm còn 3 để vừa một hàng ở 360px: **Cần xử lý** (hồ sơ mới, tạm giữ, hồ sơ trưởng bộ phận đã cho ý kiến; ý kiến xếp trước, chip ghi ý kiến), **Chờ ý kiến**, **Đã xử lý**.
+
+### Thẻ phép năm ở Trang chủ bấm được cả thẻ (14/12/2026)
+
+- Bấm vào bất kỳ đâu trên thẻ mở **Số dư phép** (cùng đích với nút mũi tên). Link mũi tên phủ cả thẻ bằng `::after`; nút "Tạo đơn nghỉ phép" nằm trên lớp phủ nên vẫn mở form như cũ.
+- Hover và nhấn đổi nền thẻ sang `--ink-block-hover` / `--ink-block-pressed` (chữ phụ `--on-ink-2` trên nền nhấn vẫn đạt khoảng 5.4:1). Focus bàn phím vẽ viền đỏ quanh cả thẻ. Thứ tự Tab giữ nguyên: mũi tên, rồi nút Tạo đơn.
+- Trình đọc màn hình vẫn đọc tên link "Xem số dư các loại nghỉ", không đọc lại cả nội dung thẻ.
 
 ## 6. Việc cần chốt
 

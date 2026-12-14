@@ -1338,6 +1338,8 @@ def get_appraisal():
             "selfScore": _weighted(tpl["criteria"], self_ratings) if self_ratings else None,
             "feedbackAvg": fb_avg,
             "goalScore": flt(a.total_score) if a.total_score else None,
+            # Điểm tổng do Frappe HR tính theo công thức của kỳ (Appraisal.final_score). App không tự tính lại.
+            "finalScore": flt(a.get("final_score")) if a.get("final_score") else None,
         }
 
     # Phiếu cần nhận xét: Appraisal đang mở của nhân viên cấp dưới mà tôi chưa gửi nhận xét.

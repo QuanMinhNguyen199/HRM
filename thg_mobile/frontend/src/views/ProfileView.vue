@@ -1,4 +1,5 @@
 <script setup>
+import { clearDrafts } from '@/composables/useFormGuard.js'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronRight, IdCard, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle } from '@/lib/icons.js'
@@ -24,6 +25,7 @@ async function logout() {
   loggingOut.value = true
   try {
     await api.logout()
+    clearDrafts()
     session.me = null
     router.replace({ name: 'login' })
   } catch (e) {

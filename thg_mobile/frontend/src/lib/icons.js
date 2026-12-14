@@ -19,6 +19,7 @@ export {
   PhCheck as Check,
   PhChecks as CheckCheck,
   PhCaretDown as ChevronDown,
+  PhCaretUp as ChevronUp,
   PhCaretLeft as ChevronLeft,
   PhCaretRight as ChevronRight,
   PhCircle as Circle,

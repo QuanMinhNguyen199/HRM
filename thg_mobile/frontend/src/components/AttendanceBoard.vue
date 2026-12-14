@@ -4,7 +4,7 @@
 // Một màn cuộn: theo ngày (đi muộn, chưa chấm công, về sớm hoặc thiếu giờ ra), rồi quỹ đi muộn của tháng chứa ngày đó.
 // Trạng thái nói một lần ở tiêu đề nhóm; dòng chỉ ghi giờ và số phút (CLAUDE.md, trang nhiều thông tin, mục 4).
 import { computed, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, CircleCheck, FileXls, LoaderCircle } from '@/lib/icons.js'
+import { ChevronLeft, ChevronRight, CircleCheck } from '@/lib/icons.js'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import AdjustSheet from '@/components/AdjustSheet.vue'
@@ -45,6 +45,17 @@ const rows = computed(() => day.data.value?.rows ?? [])
 const groups = computed(() => GROUPS.map((g) => ({ ...g, rows: rows.value.filter((r) => r.group === g.key) })).filter((g) => g.rows.length))
 const rest = computed(() => rows.value.filter((r) => ['ok', 'off', 'waiting'].includes(r.group)))
 const waiting = computed(() => rows.value.filter((r) => r.group === 'waiting').length)
+// Dòng tóm tắt dưới "Những người còn lại": ai có mặt, làm từ xa, nghỉ (thay khối số "Hôm nay" cũ ở tab Bộ phận).
+const restLine = computed(() => {
+  const c = (f) => rest.value.filter(f).length
+  return [
+    [c((r) => r.group === 'ok'), 'có mặt'],
+    [c((r) => r.group === 'waiting'), 'chưa tới giờ tính muộn'],
+    [c((r) => r.status === 'wfh'), 'làm từ xa'],
+    [c((r) => r.group === 'off' && r.status !== 'wfh' && r.status !== 'holiday'), 'nghỉ phép'],
+    [c((r) => r.status === 'holiday'), 'nghỉ theo lịch'],
+  ].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(' · ')
+})
 const summary = computed(() => {
   const n = (k) => rows.value.filter((r) => r.group === k).length
   const parts = []
@@ -103,6 +114,9 @@ const hasIssues = computed(() => (month.data.value?.rows ?? []).some((r) => r.to
 const exporting = ref(false)
 const exportError = ref('')
 const monthLabel = computed(() => `${date.value.slice(5, 7)}/${date.value.slice(0, 4)}`)
+// Nút tải nằm ở thanh trên của màn (ManageSectionView); tên nút nói rõ tháng và phạm vi vì nút chỉ có icon.
+const canExport = computed(() => props.scope === 'company' && hasIssues.value)
+const exportLabel = computed(() => (exporting.value ? 'Đang tạo file Excel' : `Tải Excel chấm công tháng ${monthLabel.value}, ${department.value ? `bộ phận ${department.value}` : 'toàn công ty'}${date.value.slice(0, 7) === today.slice(0, 7) ? ', tính đến hôm nay' : ''}`))
 async function exportMonth() {
   exporting.value = true
   exportError.value = ''
@@ -122,10 +136,12 @@ async function exportMonth() {
 const sheet = ref(null)
 function edit(r) { sheet.value.open(r) }
 function onSaved() { day.run(); month.run() }
+defineExpose({ canExport, exporting, exportLabel, exportMonth })
 </script>
 
 <template>
   <div class="board">
+    <p v-if="exportError" class="notice notice--error export-error" role="alert">{{ exportError }}</p>
     <div v-if="scope === 'company' && departments.length" class="field dept">
       <label class="field__label" for="att-dept">Bộ phận</label>
       <select id="att-dept" v-model="department" class="select">
@@ -179,7 +195,9 @@ function onSaved() { day.run(); month.run() }
 
         <!-- Những người còn lại: thu gọn. Phòng Nhân sự vẫn mở ra để sửa giờ của bất kỳ ai trong ngày. -->
         <details v-if="rest.length" class="rest">
-          <summary class="rest__sum">Những người còn lại</summary>
+          <summary class="rest__sum">
+            <span class="rest__text"><span class="rest__title">Những người còn lại</span><span v-if="restLine" class="rest__meta num">{{ restLine }}</span></span>
+          </summary>
           <div class="group">
             <component :is="canEdit && r.group !== 'off' ? 'button' : 'div'" v-for="r in rest" :key="r.employee.id" :type="canEdit && r.group !== 'off' ? 'button' : undefined" class="item" :class="{ 'item--btn': canEdit && r.group !== 'off' }" @click="canEdit && r.group !== 'off' && edit(r)">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
@@ -215,17 +233,6 @@ function onSaved() { day.run(); month.run() }
             {{ showAll ? 'Thu gọn' : `Xem cả ${used.length} người` }}
           </button>
         </div>
-        <div v-if="scope === 'company' && hasIssues" class="export">
-          <button type="button" class="btn btn--secondary btn--block" :disabled="exporting" aria-describedby="att-export-hint" @click="exportMonth">
-            <LoaderCircle v-if="exporting" :size="20" class="spin" aria-hidden="true" />
-            <FileXls v-else :size="20" aria-hidden="true" />
-            {{ exporting ? 'Đang tạo file…' : `Xuất Excel tháng ${monthLabel}` }}
-          </button>
-          <p id="att-export-hint" class="meta">
-            {{ department ? `Bộ phận ${department}` : 'Toàn công ty' }}{{ date.slice(0, 7) === today.slice(0, 7) ? ', tính đến hôm nay' : '' }}. Một sheet tổng hợp từng người, một sheet chi tiết từng lần đi muộn, về sớm, thiếu giờ ra.
-          </p>
-          <p v-if="exportError" class="notice notice--error" role="alert">{{ exportError }}</p>
-        </div>
       </template>
     </section>
 
@@ -235,8 +242,7 @@ function onSaved() { day.run(); month.run() }
 
 <style scoped>
 .dept { margin-block-end: 16px; }
-.export { display: grid; gap: 8px; margin-block-start: 16px; }
-.export .meta { padding-inline: 4px; }
+.export-error { margin-block-end: 16px; }
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 4px; }
 .stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; }
 .grp { margin-block-start: 16px; }
@@ -254,6 +260,8 @@ function onSaved() { day.run(); month.run() }
 .rest__sum::-webkit-details-marker { display: none; }
 .rest__sum::after { content: ''; inline-size: 8px; block-size: 8px; border: solid var(--text-3); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-inline-end: 6px; transition: transform var(--dur) var(--ease-out); }
 .rest[open] .rest__sum::after { transform: rotate(-135deg); }
+.rest__text { display: grid; gap: 2px; }
+.rest__meta { font-weight: 400; font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-2); }
 .more {
   display: flex; align-items: center; justify-content: center; inline-size: 100%;
   min-block-size: var(--target-size); padding: 4px 12px; border: 0; border-radius: calc(var(--r-lg) - 4px);

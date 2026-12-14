@@ -490,6 +490,8 @@ export async function getAppraisal() {
       selfScore: mine.selfRatings ? weightedScore(crit, mine.selfRatings) : null,
       feedbackAvg,
       goalScore: mine.goals.length ? (mine.goals.reduce((n, g) => n + g.progress, 0) / mine.goals.length / 100) * 5 : null,
+      // Kỳ còn mở thì Frappe HR chưa có điểm tổng (final_score); kỳ đã khóa thì lấy giá trị đã lưu nếu có.
+      finalScore: mine.status === 'open' ? null : mine.finalScore ?? null,
     },
     tasks: myTasks(),
     done: myDone(),

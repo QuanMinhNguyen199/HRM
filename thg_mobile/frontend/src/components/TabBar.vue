@@ -74,15 +74,12 @@ const activeTab = computed(() => route.meta.tab)
   transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .tabbar__label { white-space: nowrap; }
-/* Chữ hệ thống to tới mức nhãn dài nhất ("Trang chủ") không còn vừa một dòng trong 1/5 thanh:
-   chỉ hiện icon, phóng icon theo cỡ chữ. Nhãn vẫn là tên truy cập của link (ẩn thị giác, không bị xoá).
-   Ngưỡng 20rem đo ngày 11/12/2026: ở 360px nhãn bắt đầu xuống dòng từ 112.5%, ở 412px từ 125%. */
+/* Chữ hệ thống to tới mức nhãn dài nhất ("Trang chủ") không còn vừa một dòng trong 1/5 thanh: nhãn xuống hai dòng
+   (ngắt ở khoảng trắng), không ẩn nhãn. Sửa 14/12/2026: bản trước ẩn nhãn và chỉ còn icon, người dùng chữ to mất tên tab.
+   Thanh cao thêm; v-bar-height đo lại để nội dung trang chừa đủ chỗ. Ngưỡng 20rem đo ngày 11/12/2026. */
 @container tabbar (inline-size < 20rem) {
-  .tabbar__label {
-    position: absolute; inline-size: 1px; block-size: 1px; margin: -1px;
-    overflow: hidden; clip-path: inset(50%);
-  }
-  .tabbar__icon :deep(svg) { inline-size: 1.5rem; block-size: 1.5rem; }
+  .tabbar__label { white-space: normal; overflow-wrap: break-word; text-wrap: balance; max-inline-size: 100%; }
+  .tabbar__link { padding-inline: 0; border-radius: 20px; }
 }
 /* Tab đang chọn: viên đỏ nhạt (khác hẳn nền than: không chỉ dựa vào màu), icon đặc, chữ đậm đỏ sẫm 7.26:1. */
 .tabbar__link[aria-current='page'] { background: var(--brand-red-tint); color: var(--brand-red-dark); font-weight: 600; }

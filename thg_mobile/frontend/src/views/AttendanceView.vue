@@ -62,6 +62,14 @@ function attentionNote(a) {
   if (a.halfMark) return 'Bảng công ghi nửa ngày, chưa có đơn'
   return ''
 }
+// Một dòng nói đúng vấn đề của ngày, chỉ kèm giờ liên quan; giờ vào – ra đầy đủ đã có ở chi tiết ngày trên lịch.
+function attentionLine(a) {
+  const parts = []
+  if (a.lateMinutes) parts.push(`Vào ${a.in}, muộn ${fmtDuration(a.lateMinutes)}`)
+  if (a.earlyMinutes) parts.push(`Ra ${a.out}, sớm ${fmtDuration(a.earlyMinutes)}`)
+  if (!parts.length && a.in && !a.out && attentionNote(a) !== 'Thiếu giờ ra') parts.push(`Vào ${a.in}, chưa có giờ ra`)
+  return parts.join(' · ')
+}
 
 // Các tháng có dữ liệu, mới nhất trước. Lịch chỉ hiện T2–T6 vì công tính theo ngày làm việc.
 const months = computed(() => [...new Set((data.value ?? []).map((a) => a.date.slice(0, 7)))].sort().reverse())
@@ -200,9 +208,7 @@ const sel = computed(() => byDate.value.get(selected.value))
           <div v-for="a in attention" :key="a.date" class="item">
             <span class="item__title num">{{ fmtDateShort(a.date) }}</span>
             <StatusChip :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
-            <span class="item__line num">
-              Vào <b :class="a.in && timeClass(a, a.lateMinutes)">{{ a.in ?? '—' }}</b> · Ra <b :class="a.out && timeClass(a, a.earlyMinutes)">{{ a.out ?? '—' }}</b><template v-if="a.lateMinutes"> · muộn {{ a.lateMinutes }} phút</template><template v-if="a.earlyMinutes"> · sớm {{ a.earlyMinutes }} phút</template>
-            </span>
+            <span v-if="attentionLine(a)" class="item__line num">{{ attentionLine(a) }}</span>
             <span v-if="attentionNote(a)" class="item__meta">{{ attentionNote(a) }}</span>
           </div>
         </div>

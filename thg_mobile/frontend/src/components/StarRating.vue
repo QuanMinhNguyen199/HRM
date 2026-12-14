@@ -32,7 +32,8 @@ const word = computed(() => (model.value ? WORDS[model.value] : 'Chưa chấm'))
           <span class="visually-hidden">{{ n }} trên 5 sao, {{ WORDS[n] }}</span>
         </label>
       </div>
-      <span class="rating__word" :class="{ 'is-empty': !model }" aria-hidden="true">{{ word }}</span>
+      <!-- Chưa chấm thì để trống; chỉ nhắc "Chưa chấm" khi người dùng đã bấm gửi mà còn thiếu. -->
+      <span v-if="model || invalid" class="rating__word" :class="{ 'is-empty': !model }" aria-hidden="true">{{ word }}</span>
     </div>
   </fieldset>
 </template>

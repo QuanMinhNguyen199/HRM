@@ -4,8 +4,9 @@ import { DoorOpen, FileText, Plus } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
-import FilterChips from '@/components/FilterChips.vue'
+import Segmented from '@/components/Segmented.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
+import { useProgressiveList } from '@/composables/useProgressiveList.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
@@ -18,12 +19,14 @@ const resign = useAsync(() => api.listResignations().catch(() => null))
 const myResign = computed(() => resign.data.value?.mine ?? [])
 // Nhóm đang chọn lưu ở ?nhom= để mở một đơn rồi quay lại vẫn đúng nhóm.
 const filter = useQueryState('nhom', ['all', 'open', 'done'], 'all')
-const shown = computed(() => groups.value.reduce((n, [, items]) => n + items.length, 0))
 const openCount = computed(() => (data.value ?? []).filter((r) => r.status === 'open').length)
+const filtered = computed(() => (data.value ?? []).filter((r) => filter.value === 'all' || (filter.value === 'open' ? r.status === 'open' : r.status !== 'open')))
+const shown = computed(() => filtered.value.length)
+// Vẽ dần khi cuộn (useProgressiveList), rồi mới chia theo tháng.
+const { shown: visible, more, sentinel, supported, loadMore } = useProgressiveList(filtered, { resetOn: filter })
 const groups = computed(() => {
-  const list = (data.value ?? []).filter((r) => filter.value === 'all' || (filter.value === 'open' ? r.status === 'open' : r.status !== 'open'))
   const map = new Map()
-  for (const r of list) {
+  for (const r of visible.value) {
     const [y, m] = instantToDate(r.createdAt).split('-')
     const key = `Tháng ${Number(m)}/${y}`
     if (!map.has(key)) map.set(key, [])
@@ -74,7 +77,7 @@ const metaLine = computed(() => {
       <States v-if="loading && !data" kind="loading" />
       <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
       <template v-else-if="data">
-        <FilterChips v-model="filter" :options="options" legend="Lọc đơn theo trạng thái" />
+        <Segmented v-model="filter" :options="options" legend="Lọc đơn theo trạng thái" class="switch" />
         <p v-if="metaLine" class="meta num chips-meta">{{ metaLine.lead }}<template v-if="metaLine.key"><template v-if="metaLine.sep"> · </template><strong>{{ metaLine.key }}</strong></template>{{ metaLine.rest }}</p>
         <States
           v-if="!groups.length"
@@ -95,6 +98,9 @@ const metaLine = computed(() => {
             </RouterLink>
           </div>
         </div>
+        <div v-if="more" ref="sentinel" class="sentinel">
+          <button v-if="!supported" type="button" class="btn btn--secondary btn--block" @click="loadMore">Xem thêm</button>
+        </div>
       </template>
     </section>
   </main>
@@ -105,5 +111,7 @@ const metaLine = computed(() => {
 .create > .btn--primary { flex: 3; }
 .create > .btn--secondary { flex: 2; }
 .month + .month { margin-block-start: 18px; }
+.switch { margin-block-end: 12px; }
+.sentinel { min-block-size: 1px; margin-block-start: 12px; }
 .month__title { font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); padding: 0 4px 8px; line-height: var(--lh-meta); }
 </style>

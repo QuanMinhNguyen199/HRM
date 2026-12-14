@@ -13,12 +13,13 @@ const name = useId()
 </script>
 
 <template>
+  <!-- Phần đang mở đã hiện nội dung cần xử lý, nên chỉ đánh dấu cảnh báo trên các phần chưa mở. -->
   <fieldset class="chips-field">
     <legend class="visually-hidden">{{ legend }}</legend>
     <div class="chips">
       <label v-for="o in options" :key="o.value" class="fchip">
         <input v-model="model" type="radio" :name="name" :value="o.value" />
-        <span><AlertText :text="o.label" :alert="o.alert" /></span>
+        <span><AlertText :text="o.label" :alert="o.value === model ? undefined : o.alert" /></span>
       </label>
     </div>
   </fieldset>

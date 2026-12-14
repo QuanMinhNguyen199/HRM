@@ -56,6 +56,12 @@ export const probationTemplate = {
 }
 
 // Điểm trung bình có trọng số trên thang 5, giống cách Frappe HR tính Total Score.
+// Mọi tiêu chí cùng trọng số thì trả số đó, để form nói một lần ở đầu thay vì lặp trên từng dòng.
+export function sameWeight(criteria) {
+  const w = criteria[0]?.weight
+  return criteria.length > 1 && w != null && criteria.every((c) => c.weight === w) ? w : null
+}
+
 export function weightedScore(criteria, ratings) {
   let total = 0
   let weight = 0

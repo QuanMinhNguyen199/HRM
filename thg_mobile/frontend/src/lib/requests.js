@@ -1,7 +1,7 @@
 import { CalendarDays, Laptop, Repeat, Clock, Timer } from '@/lib/icons.js'
 import { fmtRange, fmtDate } from './dates.js'
 import { fmtNumber, fmtDuration } from './format.js'
-import { halfText } from './attendance.js'
+import { halfText, HALF_SESSIONS } from './attendance.js'
 
 // Loại đơn trong app và doctype Frappe HR tương ứng.
 // THG Checkin Correction và THG Overtime Request là doctype đề xuất trong thg_mobile (chưa có trong Frappe HR chuẩn).
@@ -59,7 +59,7 @@ export function requestParts(r) {
       const tag = f.late ? 'đột xuất, báo muộn' : f.notice === 'sudden' ? 'đột xuất' : f.advanceDays ? `tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
       const when = f.mode === 'hours'
         ? `${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}`
-        : f.halfDay ? leaveWhen(f) : `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)} ngày`
+        : f.halfDay ? leaveWhenShort(f) : `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)} ngày`
       return { when, detail: [f.leaveType, tag].filter(Boolean).join(' · ') }
     }
     case 'wfh':
@@ -73,6 +73,14 @@ export function requestParts(r) {
     default:
       return { when: '', detail: '' }
   }
+}
+
+// Dòng thời gian trên danh sách đơn: nửa ngày một buổi ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", bỏ khung giờ
+// (khung giờ của buổi cố định, có trong chi tiết đơn). Trường hợp khác giữ như leaveWhen.
+function leaveWhenShort(f) {
+  const s = HALF_SESSIONS[f.halfDaySession]
+  if (!s || (f.to && f.to !== f.from)) return leaveWhen(f)
+  return `${s.label} · ${fmtDate(f.from)} · ${fmtNumber(f.totalDays)}\u00A0ngày`
 }
 
 // Thời gian của đơn nghỉ. Nửa ngày: "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày";

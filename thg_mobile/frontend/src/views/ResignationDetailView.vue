@@ -3,7 +3,7 @@
 // người gửi rút được đơn khi chưa duyệt xong. Sau khi Ban Giám đốc duyệt, Phòng Nhân sự và Kế toán
 // đánh dấu từng mục bàn giao tài sản, tài chính trước khi chốt lương cuối.
 import { computed, nextTick, ref } from 'vue'
-import { CircleAlert, ChevronRight, FileText, LoaderCircle } from '@/lib/icons.js'
+import { CircleAlert, ChevronRight, FileText, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -11,6 +11,7 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
+import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtDateTime, relativeTime } from '@/lib/dates.js'
 import { RES_STATUS, RES_STEPS, RES_ACTION, CLEARANCE_OWNER, CLEARANCE_STATUS, noticeValue, contractText, unitText } from '@/lib/resignation.js'
@@ -47,6 +48,7 @@ const timeline = computed(() => {
   }
   return items
 })
+const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // ----- Duyệt / từ chối -----
 const decideSheet = ref(null)
@@ -223,7 +225,12 @@ const clearLine = computed(() => {
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
         <ol class="card timeline">
-          <li v-for="(h, i) in timeline" :key="i" class="tl" :class="h.pending ? 'tl--pending' : h.later ? 'tl--later' : `tl--${h.tone}`">
+          <li v-if="tlCanToggle" class="tl-more-row">
+            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
+              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
+            </button>
+          </li>
+          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : h.later ? 'tl--later' : `tl--${h.tone}`">
             <span class="tl__dot" aria-hidden="true" />
             <div>
               <p class="tl__title">{{ h.label }}<template v-if="h.by"> · <span class="tl__by">{{ h.by }}</span></template></p>
@@ -324,6 +331,7 @@ button.clear { cursor: pointer; }
 .check input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--brand-red); }
 
 .timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
+.tl-more-row { padding-block-start: 0; }
 .tl { position: relative; display: grid; grid-template-columns: 12px 1fr; gap: 12px; padding-block-end: 16px; }
 .tl:not(:last-child)::before {
   content: ''; position: absolute; inset-inline-start: 5px; inset-block: 18px 0;
