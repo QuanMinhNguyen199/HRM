@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { ChevronRight, ClipboardCheck, MessageSquareQuote, Target } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
-import StatusChip from '@/components/StatusChip.vue'
 import Segmented from '@/components/Segmented.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { api } from '@/api/index.js'
@@ -19,7 +18,7 @@ const scores = computed(() => {
   const m = mine.value
   if (!m) return []
   return [
-    { key: 'goal', label: 'Mục tiêu', value: m.goalScore, hint: 'Theo tiến độ mục tiêu' },
+    { key: 'goal', label: 'Mục tiêu', value: m.goalScore, hint: 'Theo tiến độ' },
     { key: 'self', label: 'Tự đánh giá', value: m.selfScore, hint: m.selfScore == null ? 'Chưa làm' : 'Bạn tự chấm' },
     { key: 'fb', label: 'Nhận xét', value: m.feedbackAvg, hint: `${m.feedbackReceived.length} phiếu` },
   ]
@@ -48,12 +47,14 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
 
     <template v-else-if="data">
+      <!-- Tên kỳ đứng đầu; trạng thái kỳ nói bằng chữ trong dòng thời gian, không thêm chip màu (màu dành cho trạng thái đơn). -->
       <header class="cycle-head">
-        <p class="meta">{{ mine.template.title }} · <span class="num nowrap">{{ fmtRange(mine.period.from, mine.period.to) }}</span></p>
-        <div class="cycle-head__row">
-          <h1 id="cycle-title" class="cycle-head__title">{{ mine.cycle }}</h1>
-          <StatusChip :tone="mine.status === 'open' ? 'info' : 'neutral'" :label="mine.status === 'open' ? 'Đang mở' : 'Đã khóa'" />
-        </div>
+        <h1 id="cycle-title" class="cycle-head__title">{{ mine.cycle }}</h1>
+        <p class="cycle-head__when num">
+          <strong :class="{ 'is-open': mine.status === 'open' }">{{ mine.status === 'open' ? 'Đang mở' : 'Đã khóa' }}</strong>
+          · {{ fmtRange(mine.period.from, mine.period.to) }}
+        </p>
+        <p class="meta">{{ mine.template.title }}</p>
       </header>
 
       <!-- Việc cần làm trong kỳ đứng trước điểm số: tự đánh giá (nếu chưa làm) và phiếu nhận xét được giao. -->
@@ -62,7 +63,8 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
         <p v-if="data.tasks.length" class="meta num chips-meta">{{ data.tasks.length }} phiếu nhận xét chưa gửi, hạn gần nhất ở trên</p>
         <div class="group">
           <RouterLink v-if="selfTodo" :to="{ name: 'self-appraisal' }" class="item">
-            <span class="row__icon" aria-hidden="true"><ClipboardCheck :size="20" /></span>
+            <!-- Cùng khung avatar với các dòng nhận xét bên dưới để tên thẳng cột. -->
+            <span class="avatar" aria-hidden="true"><ClipboardCheck :size="20" /></span>
             <span class="item__title">Tự đánh giá</span>
             <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
             <span class="item__line">Chấm {{ mine.template.criteria.length }} tiêu chí của bạn</span>
@@ -85,7 +87,7 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
             <div v-for="s in scores" :key="s.key" class="score">
               <dt>{{ s.label }}</dt>
               <dd>
-                <span class="score__v num">{{ fmtScore(s.value) }}</span><span class="score__max">/5</span>
+                <span class="score__v num">{{ fmtScore(s.value) }}</span><span v-if="s.value != null" class="score__max">/5</span>
                 <span class="score__hint">{{ s.hint }}</span>
               </dd>
             </div>
@@ -101,7 +103,7 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
       </section>
 
       <div class="section">
-        <Segmented v-model="view" :options="views" legend="Thông tin của kỳ đánh giá" />
+        <Segmented v-model="view" :options="views" legend="Thông tin của kỳ đánh giá" class="switch" />
       </div>
 
       <section v-if="view === 'goals'" aria-labelledby="g-title">
@@ -162,12 +164,15 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 </template>
 
 <style scoped>
-.cycle-head { display: grid; gap: 4px; padding-inline: 4px; margin-block-end: 20px; }
-.cycle-head__row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-.cycle-head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }
-.cycle { background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px 20px; display: grid; gap: 6px; }
+.cycle-head { display: grid; gap: 2px; padding-inline: 4px; margin-block: 4px 4px; }
+.cycle-head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: pretty; line-height: var(--lh-entity); margin-block-end: 4px; }
+.cycle-head__when { font-size: var(--fs-secondary); line-height: var(--lh-secondary); color: var(--text-2); }
+.cycle-head__when strong { font-weight: 600; color: var(--text-2); }
+.cycle-head__when strong.is-open { color: var(--ink); }
+.cycle { background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }
+.switch { margin-block-end: 12px; }
 /* Ba điểm đặt cạnh nhau, ngăn bằng đường mảnh, không lồng thẻ trong thẻ. */
-.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 4px; padding-block-end: 12px; border-block-end: 1px solid var(--hairline); }
+.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding-block-end: 12px; border-block-end: 1px solid var(--hairline); }
 .score { min-inline-size: 0; padding-inline: 12px; }
 .score:first-child { padding-inline-start: 0; }
 .score + .score { border-inline-start: 1px solid var(--hairline); }
@@ -176,12 +181,12 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
   .score { padding-inline: 0; }
   .score + .score { border-inline-start: 0; }
 }
-.score dt { font-size: var(--fs-meta); color: var(--text-2); font-weight: 600; line-height: var(--lh-meta); }
+.score dt { font-size: var(--fs-meta); color: var(--text-2); font-weight: 600; line-height: var(--lh-meta); margin-block-end: 2px; }
 .score dd { margin: 0; }
 .score__v { font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
 .score__max { color: var(--text-3); font-weight: 600; margin-inline-start: 1px; }
 .score__hint { display: block; font-size: var(--fs-meta); color: var(--text-3); line-height: var(--lh-meta); }
-.cycle .btn { margin-block-start: 10px; }
+.cycle .btn { margin-block-start: 4px; }
 
 .goal { padding: 14px 16px; }
 .goal + .goal { border-block-start: 1px solid var(--hairline); }

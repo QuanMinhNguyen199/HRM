@@ -12,7 +12,7 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
-import { todayStr, addDays, workingDaysBetween, compareDates, isWeekend, fmtDate, fmtRange, nextWorkingDay } from '@/lib/dates.js'
+import { todayStr, addDays, compareDates, isWeekend, fmtDate, fmtRange } from '@/lib/dates.js'
 import { planLeave, suddenDeadline, needsCertificate, POLICY } from '@/lib/leavePolicy.js'
 import { fmtNumber } from '@/lib/format.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
@@ -78,9 +78,29 @@ function removeCert() {
   nextTick(() => document.getElementById('cert')?.focus())
 }
 
+// Ngày không tính nghỉ: cuối tuần và ngày lễ trong Holiday List của người gửi (server trả về), như Frappe HR đếm.
+// Loại nghỉ tính cả ngày lễ (Include Holiday trên Frappe HR) thì đếm mọi ngày.
+const holidays = computed(() => new Set(opts.value?.holidays ?? []))
+const isHoliday = (d) => holidays.value.has(d)
+const isOff = (d) => !selectedType.value?.includeHoliday && (isWeekend(d) || isHoliday(d))
+// Ngày nghỉ của một kỳ, để đếm số ngày và tách kỳ thành phần dùng phép và phần không lương.
+function workDates(from, to) {
+  const out = []
+  if (!from) return out
+  for (let d = from; compareDates(d, to || from) <= 0; d = addDays(d, 1)) if (!isOff(d)) out.push(d)
+  return out
+}
+// Ngày lễ rơi vào một kỳ (không tính cuối tuần), để ghi rõ vì sao số ngày ít hơn.
+function holidaysIn(from, to) {
+  const out = []
+  if (!from || selectedType.value?.includeHoliday) return out
+  for (let d = from; compareDates(d, to || from) <= 0; d = addDays(d, 1)) if (isHoliday(d) && !isWeekend(d)) out.push(d)
+  return out
+}
+const nextWork = (d) => { let x = addDays(d, 1); while (isOff(x)) x = addDays(x, 1); return x }
 function periodDays(p) {
-  if (form.mode === 'half') return p.date && !isWeekend(p.date) ? 0.5 : 0
-  return workingDaysBetween(p.from, p.to || p.from)
+  if (form.mode === 'half') return p.date && !isOff(p.date) ? 0.5 : 0
+  return workDates(p.from, p.to || p.from).length
 }
 const totalDays = computed(() => Math.round(form.periods.reduce((n, p) => n + periodDays(p), 0) * 100) / 100)
 const overBalance = computed(() => selectedType.value?.role !== 'annual' && selectedType.value?.remaining != null && totalDays.value > selectedType.value.remaining)
@@ -100,20 +120,37 @@ const suddenRows = computed(() => plan.value.rows.filter((r) => r.notice === 'su
 const lateRows = computed(() => plan.value.rows.filter((r) => r.late))
 const afterRows = computed(() => plan.value.rows.some((r) => r.notice === 'after'))
 const annualDeduct = computed(() => plan.value.rows.filter((r) => !r.unpaid).reduce((n, r) => n + r.deduct, 0))
-const unpaidDays = computed(() => plan.value.rows.filter((r) => r.unpaid).reduce((n, r) => n + r.days, 0))
+const unpaidDays = computed(() => Math.round(plan.value.rows.reduce((n, r) => n + (r.unpaidDays || 0), 0) * 100) / 100)
+// Kế hoạch nếu chọn "nghỉ không lương phần thiếu", để lựa chọn ghi đúng số ngày dùng phép và số ngày không lương.
+const unpaidPlan = computed(() => {
+  if (!(plan.value.short > 0)) return null
+  const t = selectedType.value
+  const rows = planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods: plan.value.rows.map(({ i, start, days }) => ({ i, start, days })), choice: 'unpaid' }).rows
+  const sum = (f) => Math.round(rows.reduce((n, r) => n + f(r), 0) * 100) / 100
+  return { paid: sum((r) => (r.unpaid ? 0 : r.paidDays)), unpaid: sum((r) => r.unpaidDays) }
+})
+// Số đơn sẽ tạo trên Frappe HR: kỳ bị tách thành hai đơn (phép năm + không lương).
+// Tên lựa chọn "không lương phần thiếu", ghi đúng số ngày: "Dùng 1,5 ngày phép, 0,5 ngày nghỉ không lương".
+const shortUnpaidTitle = computed(() => {
+  const u = unpaidPlan.value
+  if (!u) return ''
+  return u.paid > 0 ? `Dùng ${fmtNumber(u.paid)} ngày phép, ${fmtNumber(u.unpaid)} ngày nghỉ không lương` : `Nghỉ không lương ${fmtNumber(u.unpaid)} ngày`
+})
+const appCount = computed(() => form.periods.reduce((n, _, i) => n + (rowOf(i)?.split ? 2 : 1), 0))
+let sentApps = 0 // số đơn đã tạo qua các lần gửi, cho thông báo cuối
 const needsChoice = computed(() => plan.value.short > 0 && plan.value.canAdvance)
 // Ngày đi làm lại: ngày làm việc sau kỳ nghỉ cuối (nghỉ nửa ngày thì vẫn đi làm buổi còn lại).
 const backOn = computed(() => {
   if (form.mode !== 'full') return ''
   const last = form.periods.map((p) => p.to || p.from).filter(Boolean).sort().at(-1)
-  return last ? nextWorkingDay(last) : ''
+  return last ? nextWork(last) : ''
 })
 
 function addPeriod() {
   const last = form.periods.at(-1)
   const p = blankPeriod()
   if (form.mode === 'full' && (last.to || last.from)) p.from = p.to = addDays(last.to || last.from, 1)
-  if (form.mode === 'half' && last.date) p.date = nextWorkingDay(last.date)
+  if (form.mode === 'half' && last.date) p.date = nextWork(last.date)
   form.periods.push(p)
   nextTick(() => document.getElementById(`p${form.periods.length - 1}-from`)?.focus())
 }
@@ -134,10 +171,10 @@ function validate() {
     if (form.mode === 'full') {
       if (!p.from) errors[`p${i}-from`] = 'Chọn ngày bắt đầu.'
       else if (p.to && compareDates(p.to, p.from) < 0) errors[`p${i}-to`] = 'Ngày kết thúc phải sau ngày bắt đầu.'
-      else if (workingDaysBetween(p.from, p.to || p.from) === 0) errors[`p${i}-from`] = 'Khoảng ngày này chỉ có Thứ Bảy, Chủ Nhật.'
+      else if (!workDates(p.from, p.to || p.from).length) errors[`p${i}-from`] = 'Khoảng ngày này chỉ có ngày cuối tuần hoặc ngày lễ.'
     } else {
       if (!p.date) errors[`p${i}-date`] = 'Chọn ngày nghỉ.'
-      else if (isWeekend(p.date)) errors[`p${i}-date`] = 'Ngày này là cuối tuần.'
+      else if (isOff(p.date)) errors[`p${i}-date`] = isWeekend(p.date) ? 'Ngày này là cuối tuần.' : 'Ngày này là ngày lễ.'
       else if (dates.includes(p.date)) errors[`p${i}-date`] = 'Ngày này đã có trong một kỳ nghỉ khác. Nghỉ cả hai buổi thì chọn hình thức Cả ngày.'
       dates.push(p.date)
       if (!HALF_SESSIONS[p.session]) errors[`p${i}-session`] = 'Chọn nghỉ buổi sáng hay buổi chiều.'
@@ -151,7 +188,7 @@ function validate() {
     }
   }
   if (needsChoice.value && !form.choice) errors.choice = 'Chọn tạm ứng phép hoặc nghỉ không lương.'
-  if (plan.value.rows.some((r) => r.unpaid) && !unpaidType.value) errors.choice = 'Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.'
+  if (plan.value.rows.some((r) => r.unpaidDays > 0) && !unpaidType.value) errors.choice = 'Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.'
   if (needsCert.value && !cert.value) errors.cert = 'Đính kèm giấy chứng nhận của bệnh viện.'
   if (!form.reason.trim()) errors.reason = 'Nhập lý do để người duyệt nắm thông tin.'
   return Object.keys(errors)
@@ -163,10 +200,14 @@ const sentPeriods = ref([])
 let batchId = ''
 let uploaded = null
 const periodLabel = (p) => (form.mode === 'full' ? fmtRange(p.from, p.to || p.from) : halfLabel(p))
-// Các kỳ đã chọn ngày, cho phần "Trước khi gửi".
-const recapPeriods = computed(() => form.periods
-  .filter((p) => (form.mode === 'full' ? p.from : p.date))
-  .map((p) => (form.mode === 'full' ? `${fmtRange(p.from, p.to || p.from)} · ${fmtNumber(periodDays(p))} ngày` : halfLabel(p))))
+// Các kỳ đã chọn ngày, cho phần "Trước khi gửi". Chỉ một kỳ thì dòng Tổng cộng ngay dưới đã nói số ngày,
+// nên dòng kỳ chỉ ghi khoảng ngày; nhiều kỳ thì mỗi dòng giữ số ngày để đối chiếu với tổng.
+const recapPeriods = computed(() => {
+  const list = form.periods.filter((p) => (form.mode === 'full' ? p.from : p.date))
+  return list.map((p) => (form.mode === 'full'
+    ? fmtRange(p.from, p.to || p.from) + (form.periods.length > 1 ? ` · ${fmtNumber(periodDays(p))} ngày` : '')
+    : halfLabel(p)))
+})
 
 async function submit() {
   submitted.value = true
@@ -184,21 +225,32 @@ async function submit() {
     // Tải giấy chứng nhận lên một lần, các kỳ nghỉ cùng dùng file đó.
     if (needsCert.value && uploaded?.file !== cert.value) uploaded = { file: cert.value, url: await api.uploadAttachment(cert.value) }
     const certificate = needsCert.value ? uploaded.url : undefined
+    const common = () => ({ reason: form.reason.trim(), handover: form.handover.trim() || undefined, certificate, batch: batchId })
+    const unpaidPolicy = (totalDays) => ({ leaveType: unpaidType.value, convertedFrom: form.leaveType, deductDays: totalDays })
     for (const [i, p] of form.periods.entries()) {
       const row = rowOf(i)
-      const base = form.mode === 'full'
-        ? { mode: 'full', from: p.from, to: p.to || p.from, halfDay: false, totalDays: periodDays(p) }
-        : { mode: 'full', from: p.date, to: p.date, halfDay: true, halfDaySession: p.session, totalDays: 0.5 }
-      const policy = row?.unpaid
-        ? { leaveType: unpaidType.value, convertedFrom: form.leaveType, deductDays: base.totalDays }
-        : { leaveType: form.leaveType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
-      await api.createRequest('leave', {
-        ...base, ...policy, notice: row?.notice ?? 'planned', reason: form.reason.trim(), handover: form.handover.trim() || undefined, certificate, batch: batchId,
-      })
+      const notice = row?.notice ?? 'planned'
+      if (row?.split) {
+        // Thiếu phép: phần đầu kỳ dùng hết phép còn lại, phần sau là nghỉ không lương (quy định 14/12/2026).
+        // Server tách kỳ theo lịch nghỉ của Frappe HR và tạo hai đơn trong một lần gọi: lỗi thì không đơn nào được tạo.
+        const to = p.to || p.from
+        await api.createLeaveSplit({ leaveType: form.leaveType, from: p.from, to, totalDays: periodDays(p), paidDays: row.paidDays, late: row.late || undefined, notice, ...common() })
+        sentApps += 2
+      } else {
+        const base = form.mode === 'full'
+          ? { mode: 'full', from: p.from, to: p.to || p.from, halfDay: false, totalDays: periodDays(p) }
+          : { mode: 'full', from: p.date, to: p.date, halfDay: true, halfDaySession: p.session, totalDays: 0.5 }
+        const policy = row?.unpaid
+          ? unpaidPolicy(base.totalDays)
+          : { leaveType: form.leaveType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
+        await api.createRequest('leave', { ...base, ...policy, notice, ...common() })
+        sentApps++
+      }
       done.push(i)
       sentPeriods.value.push(periodLabel(p))
     }
-    const total = sentPeriods.value.length
+    const total = sentApps
+    sentApps = 0
     guard.done()
     sentPeriods.value = []
     batchId = ''
@@ -206,10 +258,8 @@ async function submit() {
     toast(total > 1 ? `Đã gửi ${total} đơn nghỉ phép` : 'Đã gửi đơn nghỉ phép', 'success')
     finishTo(router, { name: 'requests' })
   } catch (e) {
-    if (done.length) {
-      form.periods = form.periods.filter((_, i) => !done.includes(i))
-      run() // số dư đã đổi sau các kỳ vừa gửi
-    }
+    if (done.length) form.periods = form.periods.filter((_, i) => !done.includes(i))
+    run() // số dư có thể đã đổi (các kỳ vừa gửi, hoặc đơn khác vừa được duyệt, hủy)
     serverError.value = e.message
     await nextTick()
     document.getElementById(sentPeriods.value.length ? 'partial' : 'server-error')?.focus()
@@ -308,7 +358,7 @@ function clearErr(k) { delete errors[k] }
         </template>
 
         <p v-if="form.mode === 'full'" class="meta num" aria-live="polite">
-          <template v-if="p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc</template>
+          <template v-if="p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc<template v-if="holidaysIn(p.from, p.to).length">, không tính ngày lễ {{ holidaysIn(p.from, p.to).map((d) => fmtDate(d).slice(0, 5)).join(', ') }}</template></template>
         </p>
       </fieldset>
 
@@ -317,9 +367,9 @@ function clearErr(k) { delete errors[k] }
       </button>
 
       <!-- Nghỉ đột xuất: hạn báo và mức trừ khi báo muộn (chính sách THG). -->
-      <p v-for="r in lateRows" :key="`late-${r.i}`" class="notice notice--warn" role="status">
+      <p v-for="r in lateRows.filter((x) => !x.unpaid)" :key="`late-${r.i}`" class="notice notice--warn" role="status">
         <CircleAlert :size="18" aria-hidden="true" />
-        <span>Kỳ nghỉ {{ fmtDate(r.start) }} báo muộn (hạn 08:00 ngày {{ fmtDate(suddenDeadline(r.start)) }}). Khi duyệt trừ x{{ POLICY.latePenalty.toString().replace('.', ',') }}: <span class="num">{{ fmtNumber(r.days) }}</span> ngày nghỉ thành <span class="num">{{ fmtNumber(r.deduct) }}</span> ngày phép.</span>
+        <span>Kỳ nghỉ {{ fmtDate(r.start) }} báo muộn (hạn 08:00 ngày {{ fmtDate(suddenDeadline(r.start)) }}). Khi duyệt trừ x{{ POLICY.latePenalty.toString().replace('.', ',') }}: <span class="num">{{ fmtNumber(r.paidDays) }}</span> ngày nghỉ thành <span class="num">{{ fmtNumber(r.deduct) }}</span> ngày phép.</span>
       </p>
       <p v-if="suddenRows.length && suddenRows.length > lateRows.length" class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
@@ -344,13 +394,13 @@ function clearErr(k) { delete errors[k] }
           <label class="option">
             <input v-model="form.choice" type="radio" name="choice" value="unpaid" class="radio-dot" @change="clearErr('choice')" />
             <span>
-              <span class="option__title">Gửi thành nghỉ không lương</span>
-              <span class="option__desc">Kỳ nghỉ không đủ phép chuyển sang {{ unpaidType || 'Nghỉ không lương' }}. Phép đã tích lũy giữ nguyên.</span>
+              <span class="option__title">{{ shortUnpaidTitle }}</span>
+              <span class="option__desc">Phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng, cùng người duyệt.</span>
             </span>
           </label>
         </template>
         <p v-else class="short__text">
-          Chưa tạm ứng được vì {{ plan.blockers.join('; ') }}. Kỳ nghỉ không đủ phép sẽ gửi thành {{ unpaidType || 'Nghỉ không lương' }}.
+          Chưa tạm ứng được vì {{ plan.blockers.join('; ') }}. {{ shortUnpaidTitle }}: phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng.
         </p>
         <span v-if="err('choice')" id="choice-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('choice') }}</span>
       </fieldset>
@@ -401,7 +451,12 @@ function clearErr(k) { delete errors[k] }
         <dl class="kv summary">
           <dt>Tổng cộng</dt>
           <dd class="num">{{ fmtNumber(totalDays) }} ngày<template v-if="form.periods.length > 1">, {{ form.periods.length }} kỳ</template></dd>
-          <template v-if="selectedType?.role === 'annual' && annualDeduct > 0">
+          <!-- Chưa chọn tạm ứng hay không lương thì chưa biết trừ bao nhiêu: không ghi số tạm để tránh hiểu nhầm. -->
+          <template v-if="selectedType?.role === 'annual' && plan.pending">
+            <dt>Trừ phép năm</dt>
+            <dd>Chọn cách xử lý phần thiếu ở trên</dd>
+          </template>
+          <template v-else-if="selectedType?.role === 'annual' && annualDeduct > 0">
             <dt>Trừ phép năm</dt>
             <dd class="num">{{ fmtNumber(annualDeduct) }} ngày</dd>
           </template>
@@ -425,7 +480,7 @@ function clearErr(k) { delete errors[k] }
           <CircleAlert :size="18" aria-hidden="true" />
           <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác để gửi được.</span>
         </p>
-        <p class="meta recap__note">Ước tính theo T2–T6, chưa trừ ngày lễ.</p>
+        <p class="meta recap__note">Không tính cuối tuần và ngày lễ theo lịch nghỉ trên Frappe HR.</p>
       </section>
 
       <p v-if="serverError" id="server-error" class="notice notice--error" role="alert" tabindex="-1">
@@ -437,7 +492,7 @@ function clearErr(k) { delete errors[k] }
   <div v-if="opts" class="action-bar" v-bar-height="'--action-space'">
     <button type="submit" form="leave-form" class="btn btn--primary btn--block" :disabled="busy">
       <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-      {{ busy ? 'Đang gửi…' : sentPeriods.length ? `Gửi lại ${form.periods.length > 1 ? `${form.periods.length} kỳ còn lại` : 'kỳ còn lại'}` : form.periods.length > 1 ? `Gửi ${form.periods.length} đơn nghỉ` : 'Gửi đơn nghỉ' }}
+      {{ busy ? 'Đang gửi…' : sentPeriods.length ? `Gửi lại ${form.periods.length > 1 ? `${form.periods.length} kỳ còn lại` : 'kỳ còn lại'}` : appCount > 1 ? `Gửi ${appCount} đơn nghỉ` : 'Gửi đơn nghỉ' }}
     </button>
   </div>
 
@@ -480,7 +535,7 @@ function clearErr(k) { delete errors[k] }
   color: var(--text-2); cursor: pointer;
 }
 .drop.is-invalid { border-color: var(--rejected-text); }
-.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .drop__title { font-weight: 600; color: var(--ink); }
 .cert { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 4px 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
 .cert__icon { flex: none; color: var(--text-2); }

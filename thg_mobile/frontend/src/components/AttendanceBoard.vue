@@ -167,11 +167,11 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
       <States v-if="day.loading.value && !day.data.value" kind="loading" :rows="3" />
       <States v-else-if="day.error.value" kind="error" :error="day.error.value" @retry="day.run" />
       <template v-else-if="day.data.value">
-        <p class="meta chips-meta num">
+        <!-- Ngày không có ai bất thường: chỉ một câu (khối .calm bên dưới), dòng tóm tắt này không nhắc lại. -->
+        <p v-if="!rows.length || summary || (isToday && waiting)" class="meta chips-meta num">
           <template v-if="!rows.length">Chưa có ai trong danh sách.</template>
           <template v-else-if="summary"><strong>{{ summary }}</strong> trên {{ rows.length }} người</template>
-          <template v-else>Không ai đi muộn hay thiếu giờ trong {{ rows.length }} người.</template>
-          <template v-if="isToday && waiting"><br />{{ waiting }} người chưa chấm vào, trước 9:00 chưa tính muộn.</template>
+          <template v-if="isToday && waiting"><br v-if="!rows.length || summary" />{{ waiting }} người chưa chấm vào, trước 9:00 chưa tính muộn.</template>
         </p>
 
         <section v-for="g in groups" :key="g.key" class="grp" :aria-labelledby="`grp-${g.key}`">
@@ -191,7 +191,7 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
           </div>
         </section>
 
-        <p v-if="rows.length && !groups.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Không ai đi muộn, vắng không phép hay thiếu giờ ra.</p>
+        <p v-if="rows.length && !groups.length" class="calm"><CircleCheck :size="20" aria-hidden="true" /><span class="num">Không ai đi muộn, vắng không phép hay thiếu giờ ra trong {{ rows.length }} người.</span></p>
 
         <!-- Những người còn lại: thu gọn. Phòng Nhân sự vẫn mở ra để sửa giờ của bất kỳ ai trong ngày. -->
         <details v-if="rest.length" class="rest">

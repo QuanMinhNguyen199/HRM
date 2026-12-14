@@ -269,8 +269,8 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
   border: 1.5px dashed var(--control-border); background: var(--surface-2);
   color: var(--text-2); cursor: pointer;
 }
-.drop.is-drag { border-color: var(--brand-red); background: var(--brand-red-tint); }
-.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.drop.is-drag { border-color: var(--brand-red-ui); background: var(--brand-red-tint); }
+.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .drop__title { font-weight: 600; color: var(--ink); }
 
 .progress { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); padding: 16px; display: grid; gap: 16px; }

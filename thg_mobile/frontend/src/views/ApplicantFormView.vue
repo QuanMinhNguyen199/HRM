@@ -226,7 +226,7 @@ async function submit() {
   color: var(--text-2); cursor: pointer;
 }
 .drop.is-invalid { border-color: var(--rejected-text); }
-.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.drop:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .drop__title { font-weight: 600; color: var(--ink); }
 .cv { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 4px 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
 .cv__icon { flex: none; color: var(--text-2); }

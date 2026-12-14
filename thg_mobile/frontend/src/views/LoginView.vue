@@ -6,7 +6,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { Eye, EyeOff, LoaderCircle, CircleAlert, Info, X } from '@/lib/icons.js'
 import { api } from '@/api/index.js'
 import { session } from '@/stores/session.js'
-import logoUrl from '@/assets/thg-logo.png'
+import logoLight from '@/assets/thg-logo.png'
+// Nền tối: chữ THE HE của logo đổi từ xanh than sang trắng ấm để đọc được, phần đỏ giữ nguyên.
+import logoDark from '@/assets/thg-logo-on-dark.png'
+import { resolvedScheme } from '@/lib/theme.js'
 import { initials } from '@/lib/format.js'
 import { getLastUser, setLastUser, clearLastUser } from '@/lib/lastUser.js'
 
@@ -78,7 +81,7 @@ async function submit() {
 
 <template>
   <main id="main" class="login">
-    <img :src="logoUrl" alt="THE HE GEO" class="login__logo" width="117" height="30" />
+    <img :src="resolvedScheme === 'dark' ? logoDark : logoLight" alt="THE HE GEO" class="login__logo" width="117" height="30" />
 
     <!-- Mặt cắt địa tầng với một lỗ khoan khảo sát: hình của "GEO" (địa kỹ thuật) trong tên công ty. Chỉ để trang trí. -->
     <div class="login__art" aria-hidden="true">
@@ -208,11 +211,11 @@ const BORE_TOP = +edgeY(LAYERS[0], BORE_X).toFixed(1)
 .login__art svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 /* Bốn bậc xám trung tính, lớp sâu đậm hơn; ranh giới lớp là nét mực mảnh như bản vẽ mặt cắt.
    Không dùng đỏ thương hiệu (chỉ cho nút chính). */
-.stratum:nth-child(1) { fill: #f1f1f3; }
-.stratum:nth-child(2) { fill: #e6e6e9; }
-.stratum:nth-child(3) { fill: #d9dade; }
-.stratum:nth-child(4) { fill: #cbcdd3; }
-.edge { fill: none; stroke: var(--ink-block); stroke-opacity: 0.28; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.stratum:nth-child(1) { fill: var(--stratum-1); }
+.stratum:nth-child(2) { fill: var(--stratum-2); }
+.stratum:nth-child(3) { fill: var(--stratum-3); }
+.stratum:nth-child(4) { fill: var(--stratum-4); }
+.edge { fill: none; stroke: var(--stratum-edge); stroke-opacity: 0.28; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .edge--ground { stroke-opacity: 0.6; }
 .bore line { stroke: var(--ink-block); stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .bore circle { fill: var(--ink-block); }

@@ -54,7 +54,7 @@ const groups = computed(() => {
 
       <p class="meta foot">
         <Info :size="14" aria-hidden="true" class="foot__icon" />
-        <span>Phiếu chi tiết gốc nằm trong email Phòng Nhân sự gửi bạn.<template v-if="api.isDemo"> Số tiền ở bản demo là số minh họa.</template></span>
+        <span>Phiếu chi tiết gốc nằm trong email Phòng Nhân sự gửi bạn.</span>
       </p>
     </template>
   </main>

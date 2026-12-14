@@ -273,7 +273,7 @@ const sel = computed(() => byDate.value.get(selected.value))
 .cal__day:has(input:checked) { background: var(--ink-block); color: var(--on-ink); }
 .cal__day:has(input:checked) .cal__short { color: var(--on-ink); }
 .cal__day.is-today:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ink-block), inset 0 0 0 4px var(--on-ink); }
-.cal__day:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.cal__day:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 @media (forced-colors: active) {
   .cal__day:has(input:checked) { outline: 3px solid Highlight; }
 }

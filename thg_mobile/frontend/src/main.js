@@ -25,6 +25,8 @@ try {
 }
 session.ready = true
 
+const { initTheme } = await import('./lib/theme.js')
+initTheme() // sáng/tối theo máy hoặc theo lựa chọn ở Cá nhân
 const app = createApp(App)
 const { vBarHeight } = await import('./lib/barHeight.js')
 app.directive('bar-height', vBarHeight)

@@ -4,7 +4,7 @@ import { buildDemo } from '@/data/demo.js'
 import w49 from '@/data/newsletter-w49.js'
 import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
-import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes } from '@/lib/dates.js'
+import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes, isWeekend, compareDates } from '@/lib/dates.js'
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
 import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
@@ -12,7 +12,7 @@ import { advanceBlockers } from '@/lib/leavePolicy.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 
-const KEY = 'thg-demo-v16' // v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v18' // v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -132,7 +132,7 @@ export async function getHome() {
     today,
     myOpen: myRequestsList().filter((r) => r.status === 'open'),
     upcomingLeave: upcoming ?? null,
-    approvalsPending: can('manager') ? state.approvals.filter((r) => r.status === 'open').length : 0,
+    approvalsPending: approvalRows().filter((r) => r.status === 'open').length,
     // Tạm hoãn không tính là việc cần làm. Ban Giám đốc đếm đề nghị đã qua Phòng Nhân sự.
     requisitionsPending: state.requisitions.filter((r) => reqCanDecide(r) && r.status !== 'on_hold').length,
     applicantsNew: perm('applicants.manage') ? (state.applicants ?? []).filter((a) => ['new', 'reviewed'].includes(a.stage)).length : 0,
@@ -156,10 +156,13 @@ export async function getFormOptions() {
   return clone({
     leaveTypes: state.leaveTypes.map((t) => ({ name: t.name, role: t.role, remaining: t.allocated == null ? null : Math.max(0, balanceOf(t)) })),
     annual: annualSummary(),
-    shiftTypes: state.shiftTypes,
+    holidays: DEMO_HOLIDAYS,
     approver: state.me.reportsTo,
   })
 }
+// Ngày lễ minh họa (Holiday List trên Frappe HR). Chỉ ghi ngày cố định, không đoán lịch nghỉ Tết của THG.
+const DEMO_HOLIDAYS = ['2027-01-01']
+const offDay = (d) => isWeekend(d) || DEMO_HOLIDAYS.includes(d)
 // Bản minh họa dùng chung một bộ "đơn của tôi"; người không chấm công (Ban Giám đốc) không có đơn ghi vào bảng công.
 const myRequestsList = () => (tracked() ? state.myRequests : state.myRequests.filter((r) => r.kind === 'leave'))
 export async function listMyRequests() {
@@ -172,29 +175,44 @@ export async function getRequest(id) {
   if (!r) throw new Error('Không tìm thấy đơn này. Có thể đơn đã bị xóa.')
   // Bản minh họa dùng chung một bộ "đơn của tôi" cho mọi tài khoản thử, nên xét theo danh sách chứ không theo mã nhân viên.
   const mine = state.myRequests.includes(r)
-  return clone({ ...r, mine, canDecide: !mine && can('manager') && r.status === 'open' })
+  return clone({ ...r, mine, canDecide: !mine && r.status === 'open' && decidesKind(r.kind) })
 }
 export async function createRequest(kind, fields) {
   await delay(500, 800)
   if (!REQUEST_KINDS[kind]) throw new Error('Loại đơn không hợp lệ.')
   if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app.')
+  if (kind === 'leave') checkLeave(fields)
+  const r = addRequest(kind, fields)
+  save()
+  return clone(r)
+}
+// Kiểm tra một đơn nghỉ như Frappe HR. others: đơn cùng lần gửi chưa lưu, cũng tính khi xét trùng ngày.
+function checkLeave(fields, others = []) {
+  const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
+  const days = leaveDays(fields)
+  const advance = fields.advanceDays ?? 0
+  if (t?.role === 'sick' && !fields.certificate?.url) throw new Error('Thiếu giấy chứng nhận của bệnh viện.')
+  if (fields.halfDay && !['am', 'pm'].includes(fields.halfDaySession)) throw new Error('Chọn nghỉ buổi sáng hay buổi chiều.')
+  // Như Frappe HR: không nhận đơn trùng ngày với đơn nghỉ đang chờ hoặc đã duyệt. Ngoại lệ: hai đơn nửa ngày khác buổi
+  // trên cùng một ngày, khi một đơn kết thúc và đơn kia bắt đầu ở ngày đó (kỳ thiếu phép tách thành phép năm + không lương).
+  const halfOn = (f) => (f.halfDay ? f.halfDayDate ?? f.from : null)
+  const halvesOk = (x) => halfOn(x) && halfOn(x) === halfOn(fields) && x.halfDaySession !== fields.halfDaySession
+    && (x.to === fields.from || x.from === fields.to)
+  const existing = [...state.myRequests, ...others.map((f) => ({ kind: 'leave', status: 'open', fields: f }))]
+  const clash = existing.find((x) => x.kind === 'leave' && ['open', 'approved'].includes(x.status) && x.fields.from <= fields.to && fields.from <= x.fields.to && !halvesOk(x.fields))
+  if (clash) throw new Error(`Bạn đã có đơn nghỉ trùng ngày ${clash.fields.from.split('-').reverse().join('/')} (${clash.status === 'open' ? 'đang chờ duyệt' : 'đã duyệt'}).`)
+  if (advance > 0) {
+    // Kiểm tra lại điều kiện tạm ứng phép như server.
+    const blockers = t?.role === 'annual' ? advanceBlockers(annualSummary(fields.batch), days, advance) : ['chỉ phép năm mới được tạm ứng']
+    if (blockers.length) throw new Error(`Không tạm ứng được phép: ${blockers[0]}.`)
+  } else if (t?.allocated != null && days > balanceOf(t) + 1e-9) {
+    throw new Error(`Số ngày xin nghỉ (${days}) vượt số ngày ${t.name} còn lại (${Math.max(0, balanceOf(t))}). Chọn tạm ứng phép hoặc nghỉ không lương.`)
+  }
+}
+function addRequest(kind, fields) {
   if (kind === 'leave') {
     const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
-    const days = leaveDays(fields)
-    const advance = fields.advanceDays ?? 0
-    if (t?.role === 'sick' && !fields.certificate?.url) throw new Error('Thiếu giấy chứng nhận của bệnh viện.')
-    if (fields.halfDay && !['am', 'pm'].includes(fields.halfDaySession)) throw new Error('Chọn nghỉ buổi sáng hay buổi chiều.')
-    // Như Frappe HR: không nhận đơn trùng ngày với đơn nghỉ đang chờ hoặc đã duyệt (kể cả hai nửa ngày cùng một ngày).
-    const clash = state.myRequests.find((x) => x.kind === 'leave' && ['open', 'approved'].includes(x.status) && x.fields.from <= fields.to && fields.from <= x.fields.to)
-    if (clash) throw new Error(`Bạn đã có đơn nghỉ trùng ngày ${clash.fields.from.split('-').reverse().join('/')} (${clash.status === 'open' ? 'đang chờ duyệt' : 'đã duyệt'}).`)
-    if (advance > 0) {
-      // Kiểm tra lại điều kiện tạm ứng phép như server.
-      const blockers = t?.role === 'annual' ? advanceBlockers(annualSummary(fields.batch), days, advance) : ['chỉ phép năm mới được tạm ứng']
-      if (blockers.length) throw new Error(`Không tạm ứng được phép: ${blockers[0]}.`)
-    } else if (t?.allocated != null && days > balanceOf(t) + 1e-9) {
-      throw new Error(`Số ngày xin nghỉ (${days}) vượt số ngày ${t.name} còn lại (${Math.max(0, balanceOf(t))}). Chọn tạm ứng phép hoặc nghỉ không lương.`)
-    }
-    if (t?.allocated != null) t.pending += days
+    if (t?.allocated != null) t.pending += leaveDays(fields)
   }
   const r = {
     id: `DEMO-${kind.toUpperCase()}-${Date.now().toString(36)}`,
@@ -204,13 +222,51 @@ export async function createRequest(kind, fields) {
     designation: state.me.designation,
     status: 'open',
     createdAt: nowIso(),
-    approver: state.me.reportsTo,
+    approver: kind === 'checkin' ? 'Phòng Nhân sự' : state.me.reportsTo,
     fields,
     history: [{ at: nowIso(), by: state.me.name, action: 'submitted' }],
   }
   state.myRequests.unshift(r)
+  return r
+}
+// Kỳ nghỉ phép năm thiếu phép, không tạm ứng: hai đơn (phép năm + không lương), lưu cùng lúc hoặc không lưu đơn nào,
+// như create_leave_split trên server.
+export async function createLeaveSplit(fields) {
+  await delay(500, 800)
+  if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app.')
+  const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
+  const lwp = state.leaveTypes.find((x) => x.role === 'lwp')
+  if (t?.role !== 'annual') throw new Error('Chỉ kỳ nghỉ phép năm mới được tách thành phép năm và nghỉ không lương.')
+  if (!lwp) throw new Error('Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.')
+  const work = []
+  for (let d = fields.from; compareDates(d, fields.to) <= 0; d = addDays(d, 1)) if (!offDay(d)) work.push(d)
+  const label = `${fields.from.split('-').reverse().join('/')} – ${fields.to.split('-').reverse().join('/')}`
+  if (fields.totalDays != null && Math.abs(fields.totalDays - work.length) > 1e-9) {
+    throw new Error(`Kỳ nghỉ ${label} có ${work.length} ngày làm việc theo lịch nghỉ trên Frappe HR, form đang tính ${String(fields.totalDays).replace('.', ',')} ngày. Chưa đơn nào được gửi. Tải lại form rồi gửi lại.`)
+  }
+  const paid = fields.paidDays
+  if (!(paid > 0) || paid >= work.length || paid * 2 !== Math.floor(paid * 2)) throw new Error(`Số ngày dùng phép của kỳ ${label} không hợp lệ. Tải lại form rồi gửi lại.`)
+  const factor = fields.late ? 1.5 : 1
+  const left = Math.max(0, balanceOf(t))
+  if (paid * factor > left + 1e-9) throw new Error(`Số dư phép năm vừa thay đổi, chỉ còn ${String(left).replace('.', ',')} ngày. Chưa đơn nào được gửi. Kiểm tra lại form rồi gửi lại.`)
+  const k = Math.floor(paid)
+  const [a, u] = paid === k
+    ? [{ from: work[0], to: work[k - 1], halfDay: false }, { from: work[k], to: work.at(-1), halfDay: false }]
+    : [{ from: work[0], to: work[k], halfDay: true, halfDayDate: work[k], halfDaySession: 'am' }, { from: work[k], to: work.at(-1), halfDay: true, halfDayDate: work[k], halfDaySession: 'pm' }]
+  const { paidDays, totalDays, late, ...common } = fields
+  const annual = { ...common, ...a, mode: 'full', leaveType: t.name, totalDays: paid, deductDays: Math.round(paid * factor * 100) / 100, late: late || undefined }
+  const unpaid = { ...common, ...u, mode: 'full', leaveType: lwp.name, totalDays: Math.round((work.length - paid) * 100) / 100, convertedFrom: t.name, deductDays: undefined, late: undefined }
+  unpaid.deductDays = unpaid.totalDays
+  checkLeave(annual)
+  checkLeave(unpaid, [annual])
+  const ra = addRequest('leave', annual)
+  const ru = addRequest('leave', unpaid)
+  ra.id += '-A'
+  ru.id += '-B'
+  ra.fields.pairId = ru.id
+  ru.fields.pairId = ra.id
   save()
-  return clone(r)
+  return clone([ra, ru])
 }
 // Bản minh họa: file chỉ giữ trong bộ nhớ của tab, tải lại trang thì mất bản xem.
 export async function uploadAttachment(file) {
@@ -229,33 +285,45 @@ export async function cancelRequest(id) {
   await delay()
   const r = state.myRequests.find((x) => x.id === id)
   if (!r || r.status !== 'open') throw new Error('Chỉ hủy được đơn đang chờ duyệt.')
-  r.status = 'cancelled'
-  r.history.push({ at: nowIso(), by: state.me.name, action: 'cancelled' })
-  if (r.kind === 'leave') {
-    const t = state.leaveTypes.find((x) => x.name === r.fields.leaveType)
-    if (t?.allocated != null) t.pending = Math.max(0, t.pending - leaveDays(r.fields))
+  // Kỳ nghỉ đã tách thành hai đơn: hủy cả đơn đi cùng nếu còn chờ duyệt.
+  const pair = r.fields.pairId && state.myRequests.find((x) => x.id === r.fields.pairId && x.status === 'open')
+  for (const x of [r, pair].filter(Boolean)) {
+    x.status = 'cancelled'
+    x.history.push({ at: nowIso(), by: state.me.name, action: 'cancelled' })
+    if (x.kind === 'leave') {
+      const t = state.leaveTypes.find((y) => y.name === x.fields.leaveType)
+      if (t?.allocated != null) t.pending = Math.max(0, t.pending - leaveDays(x.fields))
+    }
   }
   save()
   return clone(r)
 }
 
 // ---------- Quản lý ----------
+// Đơn sửa giờ vào – ra do Phòng Nhân sự (quyền attendance.company) duyệt, các đơn khác do trưởng bộ phận (14/12/2026).
+const decidesKind = (kind) => (kind === 'checkin' ? perm('attendance.company') : can('manager'))
+const approvalRows = () => state.approvals.filter((r) => decidesKind(r.kind))
 export async function listApprovals() {
   await delay()
-  if (!can('manager')) return { pending: [], processed: [] }
-  const sorted = [...state.approvals].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  if (!can('manager') && !perm('attendance.company')) throw new Error('Bạn không có quyền thực hiện thao tác này.')
+  const sorted = [...approvalRows()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   return clone({ pending: sorted.filter((r) => r.status === 'open'), processed: sorted.filter((r) => r.status !== 'open') })
 }
 export async function decideRequest(id, decision, note = '') {
-  requireRole('manager')
   await delay(400, 700)
   const r = state.approvals.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đơn.')
+  if (!decidesKind(r.kind)) throw new Error(r.kind === 'checkin' ? 'Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt.' : 'Bạn không có quyền thực hiện thao tác này.')
+  if (r.kind === 'checkin') r.approver = state.me.name
   if (r.status !== 'open') throw new Error('Đơn này đã được xử lý trước đó.')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để người gửi biết cần sửa gì.')
-  r.status = decision
-  r.history.push({ at: nowIso(), by: state.me.name, action: decision, note: note.trim() || undefined })
-  state.notifications = state.notifications.filter((n) => !(n.to?.params?.id === id && n.kind === 'approval'))
+  // Kỳ nghỉ đã tách: duyệt hoặc từ chối cả hai đơn cùng lúc.
+  const pair = r.fields.pairId && state.approvals.find((x) => x.id === r.fields.pairId && x.status === 'open')
+  for (const x of [r, pair].filter(Boolean)) {
+    x.status = decision
+    x.history.push({ at: nowIso(), by: state.me.name, action: decision, note: note.trim() || undefined })
+    state.notifications = state.notifications.filter((n) => !(n.to?.params?.id === x.id && n.kind === 'approval'))
+  }
   save()
   return clone(r)
 }
@@ -289,7 +357,8 @@ function leaveOn(id, date) {
   const pick = (status) => {
     const r = list.find((x) => x.kind === 'leave' && x.status === status && x.fields.from <= date && date <= (x.fields.to ?? x.fields.from))
     if (!r) return null
-    return r.fields.halfDay ? { kind: 'half', session: r.fields.halfDaySession ?? null, id: r.id } : { kind: 'full', id: r.id }
+    // Đơn nhiều ngày có một nửa ngày: chỉ ngày halfDayDate là nửa ngày, các ngày khác nghỉ cả ngày.
+    return r.fields.halfDay && (r.fields.halfDayDate ?? r.fields.from) === date ? { kind: 'half', session: r.fields.halfDaySession ?? null, id: r.id } : { kind: 'full', id: r.id }
   }
   return { approved: pick('approved'), pending: pick('open') }
 }

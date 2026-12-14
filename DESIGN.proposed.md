@@ -406,6 +406,30 @@ Góp ý của người dùng về phần đầu màn Tuyển dụng: một màn 
 - Hover và nhấn đổi nền thẻ sang `--ink-block-hover` / `--ink-block-pressed` (chữ phụ `--on-ink-2` trên nền nhấn vẫn đạt khoảng 5.4:1). Focus bàn phím vẽ viền đỏ quanh cả thẻ. Thứ tự Tab giữ nguyên: mũi tên, rồi nút Tạo đơn.
 - Trình đọc màn hình vẫn đọc tên link "Xem số dư các loại nghỉ", không đọc lại cả nội dung thẻ.
 
+### Bỏ trùng và trang Đánh giá (14/12/2026)
+
+- Hồ sơ nhân viên: mục Công việc bỏ Chức danh và Bộ phận vì đầu màn đã có.
+- Lương: bỏ câu "Các phiếu đã gửi qua email cho bạn" ở đầu danh sách; mỗi phiếu vẫn ghi "Gửi email dd/mm/yyyy". Câu giải thích chỉ còn ở trạng thái rỗng.
+- Bảng công bộ phận/công ty: ngày không ai bất thường chỉ còn một câu có dấu tích ("Không ai đi muộn, vắng không phép hay thiếu giờ ra trong N người."); dòng tóm tắt phía trên không nhắc lại.
+- Đề nghị tuyển dụng, ô Mức lương: gợi ý rút còn "Có thể để trống."; đơn vị "đ/tháng" vẫn hiện cạnh ô, và trình đọc màn hình đọc "Đơn vị: đồng mỗi tháng" qua phần mô tả của ô.
+- Form nghỉ phép, "Trước khi gửi": một kỳ thì dòng kỳ chỉ ghi khoảng ngày (số ngày nằm ở Tổng cộng); nhiều kỳ thì mỗi dòng giữ số ngày. Tổng cộng, Trừ phép năm, tạm ứng, không lương giữ nguyên.
+- **Trang Đánh giá:** tên kỳ đứng đầu, dưới là một dòng "Đang mở · 05/10/2026 – 03/01/2027" (trạng thái bằng chữ đậm, không dùng chip màu), rồi tên mẫu đánh giá. Thanh chọn Mục tiêu/Nhận xét cách nội dung 12px. Ô điểm chưa có chỉ hiện "—", không kèm "/5"; ghi chú dưới điểm ngắn để không xuống dòng. Dòng Tự đánh giá dùng cùng khung avatar với các dòng nhận xét để tên thẳng cột.
+
+**Đề xuất chưa làm, chờ chốt:** rút thẻ phép ở Trang chủ (chuyển biểu đồ và Đã nghỉ/Chờ duyệt/Nghỉ bù sang Số dư phép); thu gọn phần Quyền tùy chỉnh; gom nhóm "Chưa có trên app" ở Lương thành một dòng; ẩn tên kỳ trên phiếu nhận xét khi trùng kỳ ở đầu màn.
+
+### Giao diện tối (14/12/2026)
+
+Người dùng gửi trang tham chiếu tối (yoin-fragrance.netlify.app) và yêu cầu "dark theme như này nhưng 10% là màu brand". Đã đo bằng computed style: nền `#121212`, khối `#1a1a1a`, chân trang `#0c0c0c`, chữ `#eae8e6`, chữ phụ `#c5c3c0`, chữ mờ `#8e8c89`, viền là màu chữ ở 10%, một màu nhấn vàng đồng `#b88d5c` dùng rất ít. Chỉ lấy bảng màu. Không lấy font Outfit 200, chữ serif hay nhãn in hoa giãn chữ của trang đó: app nghiệp vụ giữ Manrope và thang chữ hiện có.
+
+- **Người dùng chốt:** mặc định theo cài đặt sáng/tối của máy. Cá nhân → Giao diện có ba lựa chọn: Theo máy, Sáng, Tối. Lựa chọn lưu trên máy (`localStorage`), không theo tài khoản.
+- **60–30–10:** nền và khối xám gần đen chiếm khoảng 60%, chữ trắng ngả ấm và viền khoảng 30%. Đỏ THG thay chỗ màu vàng đồng, khoảng 10%, và chỉ ở các vai trò đã có: nút chính, mục đang chọn (tab, chip, segmented), chấm báo, dải bản tin, vòng focus, dấu * bắt buộc, link.
+- **Đỏ trên nền tối (người dùng chốt):** nền nút giữ `#c1152b` (chữ trắng 6,16:1). Chữ, icon, chấm và nét đỏ không nằm trên nền đỏ dùng `#ff5c70`, là đỏ THG làm sáng lên (6,26:1 trên nền, 5,25:1 trên khối lồng). Token mới `--brand-red-ui` cho các nét này: sáng `#c1152b`, tối `#ff5c70`. `#c1152b` trên `#1a1a1a` chỉ đạt 2,83:1, không đủ cho vòng focus hay chấm báo.
+- **Khối nhấn** (thanh tab, thẻ phép năm, toast): trên nền tối là một bậc xám sáng hơn (`#262626`), không dùng xanh than `#172337`, để cả màn chỉ có một màu nhấn.
+- **Màu trạng thái** có bộ riêng cho nền tối, chữ sáng trên nền thẫm cùng tông, tất cả ≥ 6,4:1 trên khối lồng. Chấm và chữ vẫn đi cùng nhau như bản sáng.
+- **Logo:** thêm `thg-logo-on-dark.png`, phần chữ THE HE đổi từ xanh than sang `#eae8e6`, phần đỏ giữ nguyên. Đây là bản đảo màu do app tạo. **Cần THG xác nhận** hoặc gửi logo đảo màu chính thức để thay.
+- **Kỹ thuật:** token viết bằng `light-dark()` trong `@supports`, `color-scheme` đặt ở `:root` và đọc theo `<meta name="color-scheme">`. Script nhỏ trong `index.html` áp lựa chọn trước khi vẽ trang để không nháy màu. Trình duyệt chưa có `light-dark()` (Safari dưới 17.5) luôn hiện bản sáng. Chữ ký vẽ trên app vẫn xuất ra nét mực tối như cũ.
+- **Chưa làm:** màn khởi động của PWA (manifest `background_color`, ảnh splash iOS) vẫn sáng. Thanh trạng thái iOS ở chế độ standalone chưa kiểm trên máy thật.
+
 ## 6. Việc cần chốt
 
 1. **[ĐX]** Xanh than `#172337` cho thanh tab và mọi khối tối. Chỉ đổi thanh tab hay đổi cả các khối khác? Hiện đổi tất cả cho đồng bộ.

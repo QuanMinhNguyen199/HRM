@@ -18,8 +18,13 @@ const { data } = useAsync(() => api.getHome())
 const items = computed(() => {
   const t = manageTodo(data.value ?? {})
   const list = []
+  // Phòng Nhân sự duyệt đơn sửa giờ vào – ra của toàn công ty (14/12/2026), trưởng bộ phận duyệt các đơn khác của nhóm.
+  const hrApprover = can('attendance.company')
+  if (isManager || hrApprover) {
+    const sub = isManager && hrApprover ? 'Đơn của nhóm, đơn sửa giờ vào – ra' : isManager ? 'Đơn của nhóm chờ bạn duyệt' : 'Đơn sửa giờ vào – ra của nhân viên'
+    list.push({ to: 'manage-approvals', icon: Inbox, title: 'Duyệt đơn', todo: t.approvals, sub })
+  }
   if (isManager) {
-    list.push({ to: 'manage-approvals', icon: Inbox, title: 'Duyệt đơn', todo: t.approvals, sub: 'Đơn của nhóm chờ bạn duyệt' })
     list.push({ to: 'manage-team', icon: UsersThree, title: 'Bộ phận', sub: 'Hôm nay, chấm công, quỹ phép' })
     list.push({ to: 'manage-appraisal', icon: Award, title: 'Đánh giá', todo: t.appraisal, sub: 'Kỳ đánh giá của nhóm' })
   }

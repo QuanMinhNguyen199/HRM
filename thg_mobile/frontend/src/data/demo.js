@@ -108,8 +108,6 @@ export function buildDemo() {
     }
   })
 
-  const shiftTypes = ['Ca hành chính', 'Ca sớm (07:00–16:00)', 'Ca muộn (10:00–19:00)']
-
   const leaveFields = (leaveType, from, to, reason, extra = {}) => {
     const totalDays = workingDaysBetween(from, to)
     return { leaveType, mode: 'full', from, to, totalDays, reason, notice: 'planned', deductDays: totalDays, ...extra }
@@ -141,7 +139,7 @@ export function buildDemo() {
     mk('leave', me, 'open', leaveFields('Nghỉ có phép', W(8), W(8), 'Việc gia đình'), { hours: 20 }, { approver: me.reportsTo }),
     mk('ot', me, 'approved', { date: W(-3), fromTime: '18:00', toTime: '21:00', minutes: minutesBetween('18:00', '21:00'), reason: 'Triển khai bản cập nhật hệ thống ngoài giờ' }, { days: 3 }, { approver: me.reportsTo }),
     mk('wfh', me, 'approved', { reasonType: 'Work From Home', from: W(-6), to: W(-6), reason: 'Chờ thợ sửa điện tại nhà' }, { days: 8 }, { approver: me.reportsTo }),
-    mk('checkin', me, 'rejected', { date: W(-10), timeIn: '08:25', timeOut: '17:40', reason: 'Quên chấm công ra' }, { days: 9 }, { approver: me.reportsTo, note: 'Dữ liệu máy chấm công đã có giờ ra 17:40, không cần sửa.' }),
+    mk('checkin', me, 'rejected', { date: W(-10), timeIn: '08:25', timeOut: '17:40', reason: 'Quên chấm công ra' }, { days: 9 }, { approver: personas.hr.name, note: 'Dữ liệu máy chấm công đã có giờ ra 17:40, không cần sửa.' }),
     mk('leave', me, 'cancelled', leaveFields('Nghỉ bù', W(-15), W(-15), 'Nghỉ bù sau đợt OT'), { days: 18 }, { approver: me.reportsTo }),
   ]
 
@@ -153,11 +151,26 @@ export function buildDemo() {
     mk('leave', long, 'open', leaveFields('Nghỉ có phép', W(-2), W(-2), 'Con ốm đột xuất, phải đưa đi khám', { notice: 'sudden', late: true, deductDays: 1.5, handover: 'Hoàng Gia Bảo nhận việc gấp' }), { hours: 7 }),
     mk('ot', huy, 'open', { date: W(-1), fromTime: '18:30', toTime: '22:00', minutes: minutesBetween('18:30', '22:00'), reason: 'Xử lý sự cố cụm Kubernetes' }, { hours: 5 }),
     mk('wfh', lan, 'open', { reasonType: 'On Duty', from: W(2), to: W(3), reason: 'Khảo sát dữ liệu tại văn phòng khách hàng' }, { hours: 26 }),
-    mk('checkin', bao, 'open', { date: W(-2), timeIn: '08:20', timeOut: '', reason: 'Máy chấm công lỗi khi ra về' }, { days: 1, hours: 4 }),
-    mk('shift', long, 'open', { shiftType: 'Ca muộn (10:00–19:00)', from: W(5), to: W(9), reason: 'Phối hợp với nhóm đối tác lệch múi giờ' }, { days: 2 }),
+    // Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt, không qua trưởng bộ phận (14/12/2026).
+    mk('checkin', bao, 'open', { date: W(-2), timeIn: '08:20', timeOut: '', reason: 'Máy chấm công lỗi khi ra về' }, { days: 1, hours: 4 }, { approver: 'Phòng Nhân sự' }),
+    mk('checkin', ha, 'open', { date: W(-1), timeIn: '', timeOut: '17:35', reason: 'Quên chấm công ra' }, { hours: 9 }, { approver: 'Phòng Nhân sự' }),
+    mk('checkin', huy, 'approved', { date: W(-5), timeIn: '08:05', timeOut: '', reason: 'Quên chấm công vào' }, { days: 4 }, { approver: personas.hr.name }),
     mk('leave', huy, 'approved', leaveFields('Nghỉ có giấy chứng nhận bệnh viện', W(-4), W(-4), 'Sốt, đã đi khám', { notice: 'after', certificate: { name: 'giay-chung-nhan-minh-hoa.jpg', url: null } }), { days: 4 }),
     mk('leave', bao, 'rejected', leaveFields('Nghỉ có phép', W(-1), W(1), 'Du lịch'), { days: 6 }, { note: 'Trùng đợt nghiệm thu với khách hàng, đề nghị dời sang tuần sau.' }),
   ]
+
+  // Kỳ nghỉ thiếu phép, không tạm ứng: 1,5 ngày phép năm và 1,5 ngày không lương, gửi thành hai đơn đi cùng nhau
+  // (quy định 14/12/2026). Duyệt, từ chối hay hủy một đơn thì đơn kia đi theo.
+  {
+    const nextW = (d) => { let x = addDays(d, 1); while (isWeekend(x)) x = addDays(x, 1); return x }
+    const d0 = W(15), d1 = nextW(d0), d2 = nextW(d1)
+    const reason = 'Đưa bố mẹ đi khám ở bệnh viện tuyến trên'
+    const a = mk('leave', lan, 'open', leaveFields('Nghỉ có phép', d0, d1, reason, { halfDay: true, halfDayDate: d1, halfDaySession: 'am', totalDays: 1.5, deductDays: 1.5 }), { hours: 2 })
+    const u = mk('leave', lan, 'open', leaveFields('Nghỉ không lương', d1, d2, reason, { halfDay: true, halfDayDate: d1, halfDaySession: 'pm', totalDays: 1.5, deductDays: 1.5, convertedFrom: 'Nghỉ có phép' }), { hours: 2 })
+    a.fields.pairId = u.id
+    u.fields.pairId = a.id
+    approvals.splice(1, 0, a, u)
+  }
 
   // Chấm công 30 ngày gần nhất của tôi. Chỉ lưu giờ vào – ra; trạng thái đi muộn, về sớm do adapter tính theo
   // quy tắc giờ công (lib/attendance.js). Ngày thường: vào 08:10–08:29, ra sau khi đủ 9,5 tiếng.
@@ -541,7 +554,7 @@ export function buildDemo() {
 
   return {
     directory,
-    me, personas, team, leaveTypes, annualInfo, payslips, shiftTypes, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
+    me, personas, team, leaveTypes, annualInfo, payslips, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
     roster, companyLogs, adjustments: [], reminder: { enabled: false },
     uploads: [], issues: [], requisitions, applicants, resignations, departments, designations, locations,
   }

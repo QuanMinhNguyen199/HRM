@@ -1,16 +1,16 @@
-import { CalendarDays, Laptop, Repeat, Clock, Timer } from '@/lib/icons.js'
-import { fmtRange, fmtDate } from './dates.js'
+import { CalendarDays, Laptop, Clock, Timer } from '@/lib/icons.js'
+import { fmtRange, fmtDate, todayStr } from './dates.js'
 import { fmtNumber, fmtDuration } from './format.js'
-import { halfText, HALF_SESSIONS } from './attendance.js'
+import { halfText, halfFrame, HALF_SESSIONS } from './attendance.js'
 
 // Loại đơn trong app và doctype Frappe HR tương ứng.
 // THG Checkin Correction và THG Overtime Request là doctype đề xuất trong thg_mobile (chưa có trong Frappe HR chuẩn).
+// Không có đơn đổi ca: THG không có chính sách làm ngoài giờ hành chính, làm thêm gửi đơn OT (người dùng chốt 14/12/2026).
 export const REQUEST_KINDS = {
   leave: { key: 'leave', desc: 'Cả ngày hoặc nửa ngày, nhiều kỳ nghỉ', title: 'Đơn nghỉ phép', label: 'Nghỉ phép', verb: 'Gửi đơn nghỉ', icon: CalendarDays, doctype: 'Leave Application', route: 'leave-new' },
   wfh: { key: 'wfh', desc: 'Làm việc từ xa hoặc đi công tác', title: 'Đơn công tác / WFH', label: 'Công tác / WFH', verb: 'Gửi đơn', icon: Laptop, doctype: 'Attendance Request', route: 'request-new' },
-  shift: { key: 'shift', desc: 'Đăng ký ca khác trong một khoảng ngày', title: 'Đơn đổi ca', label: 'Đổi ca', verb: 'Gửi đơn đổi ca', icon: Repeat, doctype: 'Shift Request', route: 'request-new' },
   checkin: { key: 'checkin', desc: 'Quên chấm công hoặc máy chấm công lỗi', title: 'Đơn sửa giờ vào – ra', label: 'Sửa giờ vào – ra', verb: 'Gửi đơn sửa giờ', icon: Clock, doctype: 'THG Checkin Correction', route: 'request-new' },
-  ot: { key: 'ot', desc: 'Đăng ký giờ làm ngoài ca', title: 'Đơn làm thêm giờ (OT)', label: 'Làm thêm giờ (OT)', verb: 'Gửi đơn OT', icon: Timer, doctype: 'THG Overtime Request', route: 'request-new' },
+  ot: { key: 'ot', desc: 'Làm thêm ngoài giờ hành chính', title: 'Đơn làm thêm giờ (OT)', label: 'Làm thêm giờ (OT)', verb: 'Gửi đơn OT', icon: Timer, doctype: 'THG Overtime Request', route: 'request-new' },
 }
 export const KIND_LIST = Object.values(REQUEST_KINDS)
 
@@ -32,15 +32,13 @@ export function requestSummary(r) {
     case 'leave': {
       const days = fmtNumber(f.totalDays)
       // Đánh dấu ngắn các trường hợp người duyệt cần để ý (chính sách THG): đột xuất, báo muộn, tạm ứng.
-      const tag = f.late ? ' · đột xuất, báo muộn' : f.notice === 'sudden' ? ' · đột xuất' : f.advanceDays ? ` · tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
+      const tag = (f.late ? ' · đột xuất, báo muộn' : f.notice === 'sudden' ? ' · đột xuất' : f.advanceDays ? ` · tạm ứng ${fmtNumber(f.advanceDays)} ngày` : '') + (f.pairId ? ' · kỳ nghỉ tách 2 đơn' : '')
       if (f.mode === 'hours') return `${f.leaveType} · ${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}${tag}`
       if (f.halfDay) return `${f.leaveType} · ${leaveWhen(f)}${tag}`
       return `${f.leaveType} · ${fmtRange(f.from, f.to)} · ${days} ngày${tag}`
     }
     case 'wfh':
       return `${f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'} · ${fmtRange(f.from, f.to)}`
-    case 'shift':
-      return `${f.shiftType} · ${fmtRange(f.from, f.to)}`
     case 'checkin':
       return `${fmtDate(f.date)} · vào ${f.timeIn || '—'} · ra ${f.timeOut || '—'}`
     case 'ot':
@@ -57,15 +55,15 @@ export function requestParts(r) {
   switch (r.kind) {
     case 'leave': {
       const tag = f.late ? 'đột xuất, báo muộn' : f.notice === 'sudden' ? 'đột xuất' : f.advanceDays ? `tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
+      // Kỳ nghỉ thiếu phép tách thành phép năm + không lương: người duyệt thấy hai đơn là một kỳ.
+      const pair = f.pairId ? 'kỳ nghỉ tách 2 đơn' : ''
       const when = f.mode === 'hours'
         ? `${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}`
         : f.halfDay ? leaveWhenShort(f) : `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)} ngày`
-      return { when, detail: [f.leaveType, tag].filter(Boolean).join(' · ') }
+      return { when, detail: [f.leaveType, tag, pair].filter(Boolean).join(' · ') }
     }
     case 'wfh':
       return { when: fmtRange(f.from, f.to), detail: f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa' }
-    case 'shift':
-      return { when: fmtRange(f.from, f.to), detail: f.shiftType }
     case 'checkin':
       return { when: `${fmtDate(f.date)} · vào ${f.timeIn || '—'} · ra ${f.timeOut || '—'}`, detail: '' }
     case 'ot':
@@ -87,7 +85,7 @@ function leaveWhenShort(f) {
 // đơn cũ chưa có buổi: "Nghỉ nửa ngày · Chưa xác định buổi · 15/12/2026 · 0,5 ngày".
 export function leaveWhen(f) {
   if (!f.halfDay) return `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)}\u00A0ngày`
-  // Đơn nhiều ngày có một nửa ngày (chỉ tạo được trong Desk): ghi khoảng ngày rồi nói ngày nghỉ nửa.
+  // Đơn nhiều ngày có một nửa ngày (kỳ thiếu phép tách hai đơn, hoặc tạo trong Desk): ghi khoảng ngày rồi nói ngày nghỉ nửa.
   if (f.to && f.to !== f.from) {
     const which = f.halfDaySession ? halfText(f.halfDaySession).split(' · ')[0].toLowerCase() : 'nửa ngày, chưa xác định buổi'
     return `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)}\u00A0ngày · ${fmtDate(f.halfDayDate ?? f.from)} ${which}`
@@ -96,4 +94,24 @@ export function leaveWhen(f) {
   return f.halfDaySession
     ? `${what} · ${fmtDate(f.from)} · ${frame} · ${fmtNumber(f.totalDays)}\u00A0ngày`
     : `${what} · ${frame} · ${fmtDate(f.from)} · ${fmtNumber(f.totalDays)}\u00A0ngày`
+}
+
+// Dòng "Sắp nghỉ" ở thẻ phép Trang chủ, tách hai phần để hiện thành hai dòng:
+// when: ngày hoặc buổi ("Sáng 18/12", "21/12 – 23/12"); time: khung giờ của buổi (chỉ khi nghỉ nửa ngày một buổi);
+// days: số ngày; half: ngày nghỉ nửa trong đơn nhiều ngày. Ngày cùng năm hiện tại bỏ năm, khác năm thì ghi đủ.
+export function upcomingLeaveParts(f, today = todayStr()) {
+  const year = today.slice(0, 4)
+  const d = (s) => (s.slice(0, 4) === year ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : fmtDate(s))
+  // Hai đầu cùng một năm khác năm hiện tại: ghi năm một lần ở cuối ("04/01 – 05/01/2027").
+  const range = (a, b) => (!b || a === b ? d(a) : `${a.slice(0, 4) === b.slice(0, 4) ? `${a.slice(8, 10)}/${a.slice(5, 7)}` : d(a)} – ${d(b)}`)
+  const days = `${fmtNumber(f.totalDays)}\u00A0ngày`
+  if (f.mode === 'hours') return { when: d(f.date), time: `${f.fromTime}–\u2060${f.toTime}`, days }
+  const s = HALF_SESSIONS[f.halfDaySession]
+  const word = s ? s.label.replace('Buổi ', '') : ''
+  if (f.halfDay && (!f.to || f.to === f.from)) {
+    // Buổi và ngày giữ liền một cụm (khoảng trắng không ngắt) để chữ to không tách "Sáng" khỏi "18/12".
+    return { when: s ? `${word[0].toUpperCase()}${word.slice(1)}\u00A0${d(f.from)}` : `Nửa ngày\u00A0${d(f.from)}`, time: s ? halfFrame(f.halfDaySession) : '', days }
+  }
+  if (f.halfDay) return { when: range(f.from, f.to), time: '', days, half: `${d(f.halfDayDate ?? f.from)} nghỉ ${word || 'nửa ngày'}` }
+  return { when: range(f.from, f.to), time: '', days }
 }

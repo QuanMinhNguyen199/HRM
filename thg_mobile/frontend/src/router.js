@@ -29,7 +29,7 @@ const routes = [
 
   // Quản lý là menu; mỗi mục một màn (14/12/2026). Link cũ dạng /quan-ly?tab=… chuyển sang màn của mục đó.
   { path: '/quan-ly', name: 'manage', component: () => import('@/views/ManageView.vue'), meta: { ...tab('manage'), role: MANAGE_ACCESS }, beforeEnter: fromOldTab },
-  { path: '/quan-ly/duyet-don', name: 'manage-approvals', component: section, meta: { section: 'approvals', role: 'manager' } },
+  { path: '/quan-ly/duyet-don', name: 'manage-approvals', component: section, meta: { section: 'approvals', role: ['manager', 'attendance.company'] } },
   { path: '/quan-ly/bo-phan', name: 'manage-team', component: section, meta: { section: 'team', role: 'manager' } },
   { path: '/quan-ly/danh-gia', name: 'manage-appraisal', component: section, meta: { section: 'appraisal', role: 'manager' } },
   { path: '/quan-ly/cham-cong', name: 'manage-attendance', component: section, meta: { section: 'attendance', role: 'attendance.company' } },
@@ -47,7 +47,7 @@ const routes = [
   // Ban Giám đốc quản lý nhân viên: vai trò, người quản lý, bộ phận, quyền theo tính năng (14/12/2026).
   { path: '/quan-ly/nhan-vien', name: 'manage-employees', component: () => import('@/views/EmployeeAdminListView.vue'), meta: { role: 'employees.manage' } },
   { path: '/quan-ly/nhan-vien/:id', name: 'employee-admin', component: () => import('@/views/EmployeeAdminView.vue'), meta: { role: 'employees.manage' } },
-  { path: '/quan-ly/don/:id', name: 'approval-detail', component: () => import('@/views/RequestDetailView.vue'), meta: { role: 'manager' } },
+  { path: '/quan-ly/don/:id', name: 'approval-detail', component: () => import('@/views/RequestDetailView.vue'), meta: { role: ['manager', 'attendance.company'] } },
 
   { path: '/danh-gia', name: 'appraisal', component: () => import('@/views/AppraisalView.vue') },
   { path: '/danh-gia/tu-danh-gia', name: 'self-appraisal', component: () => import('@/views/SelfAppraisalView.vue') },

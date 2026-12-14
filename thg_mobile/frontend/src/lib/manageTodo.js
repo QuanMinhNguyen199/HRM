@@ -8,7 +8,7 @@ export const HIRING_ACCESS = ['manager', 'director', 'requisitions.decide', 'app
 export function manageTodo(d) {
   const manager = hasRole('manager')
   return {
-    approvals: manager ? d.approvalsPending ?? 0 : 0,
+    approvals: manager || can('attendance.company') ? d.approvalsPending ?? 0 : 0,
     appraisal: manager ? d.feedbackPending ?? 0 : 0,
     hiring: allowed(HIRING_ACCESS) ? (d.requisitionsPending ?? 0) + (d.applicantsNew ?? 0) + (d.applicantsToReview ?? 0) : 0,
     resignations: allowed(['manager', 'hr', 'director']) ? d.resignationsPending ?? 0 : 0,

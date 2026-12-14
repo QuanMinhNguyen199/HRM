@@ -37,7 +37,12 @@ const board = ref(null)
 const is = (s) => tab.value === s
 
 // Chỉ tải dữ liệu của mục đang mở.
-const approvals = useAsync(() => (isManager && is('approvals') ? api.listApprovals() : null))
+// Duyệt đơn: trưởng bộ phận duyệt đơn của nhóm; Phòng Nhân sự (quyền attendance.company) duyệt đơn sửa giờ vào – ra
+// của toàn công ty (14/12/2026).
+const hrApprover = can('attendance.company')
+const approvals = useAsync(() => ((isManager || hrApprover) && is('approvals') ? api.listApprovals() : null))
+const apEmptyText = isManager && hrApprover ? 'Đơn mới của nhóm và đơn sửa giờ vào – ra sẽ hiện ở đây.'
+  : isManager ? 'Đơn mới của nhóm sẽ hiện ở đây.' : 'Đơn sửa giờ vào – ra mới của nhân viên sẽ hiện ở đây.'
 const team = useAsync(() => (isManager && is('team') ? api.getTeam() : null))
 const teamAppraisal = useAsync(() => (isManager && is('appraisal') ? api.getTeamAppraisals() : null))
 // Nhóm theo việc của người quản lý: cần nhận xét trước, rồi đã nhận xét, cuối cùng là người chưa vào kỳ.
@@ -152,7 +157,7 @@ const reqChip = (r) => {
         <section v-if="apView === 'pending'" aria-labelledby="p-title">
           <h2 id="p-title" class="visually-hidden">Chờ bạn duyệt</h2>
           <p v-if="pendingCount" class="meta num chips-meta"><strong>{{ pendingCount }} đơn chờ bạn duyệt</strong>, mới nhất ở trên</p>
-          <States v-if="!pendingCount" :icon="Inbox" title="Không còn đơn nào chờ duyệt" text="Đơn mới của nhóm sẽ hiện ở đây." />
+          <States v-if="!pendingCount" :icon="Inbox" title="Không còn đơn nào chờ duyệt" :text="apEmptyText" />
           <div v-else class="group">
             <RouterLink
               v-for="r in apShown"
@@ -172,8 +177,8 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="d-title">
           <h2 id="d-title" class="visually-hidden">Đã xử lý gần đây</h2>
-          <p v-if="approvals.data.value.processed.length" class="meta num chips-meta">{{ approvals.data.value.processed.length }} đơn bạn đã duyệt hoặc từ chối gần đây</p>
-          <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn nào được xử lý" text="Đơn bạn duyệt hoặc từ chối sẽ hiện ở đây." />
+          <p v-if="approvals.data.value.processed.length" class="meta num chips-meta">{{ approvals.data.value.processed.length }} đơn đã duyệt hoặc từ chối gần đây</p>
+          <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn nào được xử lý" text="Đơn đã duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
             <RouterLink v-for="r in apShown" :key="r.id" :to="{ name: 'approval-detail', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>

@@ -4,7 +4,7 @@ TRẠNG THÁI: khung đầu tiên, CHƯA chạy thử trên Frappe HR của THG.
 Trước khi dùng cần kiểm tra trên bản dev:
 - phiên bản Frappe/HRMS (tên hàm get_leave_details, get_leave_approver có thể khác giữa các bản);
 - tên loại nghỉ và cách tính phép năm của THG;
-- luồng duyệt thật (Leave Approver, Shift Request Approver, Workflow nếu THG có cấu hình).
+- luồng duyệt thật (Leave Approver, Workflow nếu THG có cấu hình).
 """
 
 import json
@@ -27,11 +27,11 @@ from frappe.utils import (
     nowdate,
 )
 
-# Loại đơn trên app ↔ doctype Frappe HR.
+# Loại đơn trên app ↔ doctype Frappe HR. Không có đơn đổi ca (Shift Request): THG không có chính sách làm ngoài giờ
+# hành chính, làm thêm gửi đơn OT (người dùng chốt 14/12/2026).
 KINDS = {
     "leave": "Leave Application",
     "wfh": "Attendance Request",
-    "shift": "Shift Request",
     "checkin": "THG Checkin Correction",
     "ot": "THG Overtime Request",
 }
@@ -106,7 +106,7 @@ def _require(role):
 # Quyền duyệt theo chuỗi (đơn của nhóm, các bước đơn nghỉ việc, bước cuối đề nghị tuyển dụng) vẫn đi theo vai trò.
 # Danh sách giống frontend/src/lib/permissions.js.
 PERMS = {
-    "attendance.company": ("Chấm công toàn công ty, sửa giờ chấm công", ("hr",)),
+    "attendance.company": ("Chấm công toàn công ty, sửa giờ chấm công, duyệt đơn sửa giờ vào – ra", ("hr",)),
     "news.publish": ("Đăng bản tin", ("hr",)),
     "jobs.manage": ("Tạo, sửa, gỡ tin tuyển dụng", ("hr",)),
     "requisitions.decide": ("Duyệt đề nghị tuyển dụng (bước Phòng Nhân sự)", ("hr",)),
@@ -318,10 +318,17 @@ def get_form_options():
     me = _employee()
     balances = get_leave_balances()
     approver = get_leave_approver(me)
+    include = set(frappe.get_all("Leave Type", filters={"include_holiday": 1}, pluck="name"))
+    # Ngày nghỉ trong Holiday List của người gửi (ngày lễ, và cuối tuần nếu danh sách có ghi), để form đếm số ngày nghỉ
+    # giống Frappe HR. Từ 31 ngày trước (được gửi đơn đột xuất, đơn sau khi nghỉ) tới hết năm sau.
+    start = add_days(nowdate(), -31)
+    end = f"{getdate(nowdate()).year + 1}-12-31"
+    holidays = sorted(_holidays([me], start, end).get(me, set()))
     return {
-        "leaveTypes": [{"name": b["name"], "role": b["role"], "remaining": b["remaining"]} for b in balances],
+        "leaveTypes": [{"name": b["name"], "role": b["role"], "remaining": b["remaining"],
+                        "includeHoliday": b["name"] in include} for b in balances],
+        "holidays": holidays,
         "annual": _annual_info(me, balances),
-        "shiftTypes": frappe.get_all("Shift Type", pluck="name", order_by="name"),
         "approver": _user_name(approver),
     }
 
@@ -329,7 +336,10 @@ def get_form_options():
 # Nhãn ghi vào đầu mô tả đơn, theo cách gọi của quy trình Leave Advance, để Phòng Nhân sự đọc được trên Frappe.
 TAG_SUDDEN = "[Nghỉ Đột Xuất]"
 TAG_LATE = "[QUÁ HẠN 24H - TRỪ HỆ SỐ X1.5]"
-TAG_RE = re.compile(r"\[(Nghỉ Đột Xuất|QUÁ HẠN 24H - TRỪ HỆ SỐ X1\.5|Tạm Ứng Phép: ([\d.]+) ngày|Chuyển từ ([^\]]+)|Bàn giao: ([^\]]*))\]\s*")
+# Kỳ nghỉ thiếu phép tách thành hai đơn (phép năm + không lương, quy định 14/12/2026): mỗi đơn ghi mã đơn kia,
+# để Phòng Nhân sự thấy hai đơn là một kỳ nghỉ khi mở trong Desk.
+TAG_PAIR = "[Thiếu phép, đi cùng đơn {0}]"
+TAG_RE = re.compile(r"\[(Nghỉ Đột Xuất|QUÁ HẠN 24H - TRỪ HỆ SỐ X1\.5|Tạm Ứng Phép: ([\d.]+) ngày|Chuyển từ ([^\]]+)|Bàn giao: ([^\]]*)|Thiếu phép, đi cùng đơn ([^\]]+))\]\s*")
 
 
 AFTER_ROLES = ("sick", "maternity")  # được gửi đơn sau khi nghỉ
@@ -420,6 +430,8 @@ def _parse_leave_tags(description):
             out["convertedFrom"] = m.group(3)
         elif m.group(4) is not None:
             out["handover"] = m.group(4)
+        elif m.group(5):
+            out["pairId"] = m.group(5).strip()
         text = text[m.end():]
     return text, out
 
@@ -464,8 +476,6 @@ def _fields(kind, doc):
         return out
     if kind == "wfh":
         return {"reasonType": doc.reason, "from": _d(doc.from_date), "to": _d(doc.to_date), "reason": doc.explanation or ""}
-    if kind == "shift":
-        return {"shiftType": doc.shift_type, "from": _d(doc.from_date), "to": _d(doc.to_date or doc.from_date), "reason": doc.get("thg_reason") or ""}
     if kind == "checkin":
         return {"date": _d(doc.date), "timeIn": _t(doc.time_in), "timeOut": _t(doc.time_out), "reason": doc.reason}
     if kind == "ot":
@@ -476,11 +486,28 @@ def _fields(kind, doc):
 def _approver_user(kind, doc):
     if kind == "leave":
         return doc.leave_approver
-    if kind in ("shift", "checkin", "ot"):
+    if kind in ("checkin", "ot"):
         return doc.approver
     # Attendance Request không có trường người duyệt: dùng quản lý trực tiếp.
     manager = frappe.db.get_value("Employee", doc.employee, "reports_to")
     return frappe.db.get_value("Employee", manager, "user_id") if manager else None
+
+
+HR_DESK = "Phòng Nhân sự"
+
+
+def _hr_decides(kind):
+    """Đơn sửa giờ vào – ra (quên chấm công, máy chấm công lỗi) do Phòng Nhân sự duyệt, không qua quản lý trực tiếp
+    (người dùng chốt 14/12/2026). Ai có quyền attendance.company thì duyệt được."""
+    return kind == "checkin"
+
+
+def _can_decide(kind, doc, status, approver, me):
+    if doc.employee == me or status != "open":
+        return False
+    if _hr_decides(kind):
+        return "attendance.company" in _perms()
+    return approver == frappe.session.user
 
 
 def _serialize(kind, doc, me=None):
@@ -500,11 +527,11 @@ def _serialize(kind, doc, me=None):
         "designation": frappe.db.get_value("Employee", doc.employee, "designation") or "",
         "status": status,
         "createdAt": _iso(doc.creation),
-        "approver": _user_name(approver),
+        "approver": HR_DESK if _hr_decides(kind) and not approver else _user_name(approver),
         "fields": _fields(kind, doc),
         "history": history,
         "mine": doc.employee == me,
-        "canDecide": doc.employee != me and status == "open" and approver == frappe.session.user,
+        "canDecide": _can_decide(kind, doc, status, approver, me),
     }
 
 
@@ -533,6 +560,45 @@ def get_request(name):
     return _serialize(kind, doc)
 
 
+def _leave_doc(me, f, extra_tags=()):
+    """Leave Application chưa lưu, đã áp chính sách nghỉ phép (nhãn, nửa ngày, buổi nghỉ)."""
+    from hrms.hr.doctype.leave_application.leave_application import get_leave_approver
+
+    leave_type, tags = _leave_policy(me, f)
+    tags = [*extra_tags, *tags]
+    prefix = " ".join(tags) + (" " if tags else "")
+    if flt(f.get("advanceDays")) > 0 and f.get("batch"):
+        # Ghi lại để kỳ nghỉ tiếp theo trong cùng lần gửi không bị tính là nợ cũ.
+        key = f"thg_leave_batch:{f['batch']}"
+        frappe.cache().set_value(key, _batch_days(f["batch"]) + flt(f.get("deductDays") or f.get("totalDays")), expires_in_sec=600)
+    f["leaveType"] = leave_type
+    # Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
+    if f.get("mode") not in (None, "full") or not f.get("from") or not f.get("to"):
+        frappe.throw(_("Đơn nghỉ chỉ nhận nghỉ cả ngày hoặc nửa ngày."))
+    # Nửa ngày: đơn một ngày, hoặc đơn nhiều ngày có một nửa ngày ở ngày đầu/cuối. Trường hợp sau dùng khi kỳ thiếu phép
+    # được tách thành phép năm (nghỉ sáng ngày cắt) và nghỉ không lương (nghỉ chiều ngày cắt) (quy định 14/12/2026).
+    half = bool(f.get("halfDay"))
+    half_date = f.get("halfDayDate") or f["from"]
+    if half and f["from"] != f["to"] and half_date not in (f["from"], f["to"]):
+        frappe.throw(_("Ngày nghỉ nửa ngày phải là ngày đầu hoặc ngày cuối của đơn."))
+    if half and f["from"] == f["to"]:
+        half_date = f["from"]
+    values = {
+        "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
+        "from_date": f["from"], "to_date": f["to"], "half_day": cint(half),
+        "half_day_date": half_date if half else None, "description": prefix + f.get("reason", ""),
+        "leave_approver": get_leave_approver(me), "status": "Open",
+    }
+    if half:
+        # Buổi nghỉ bắt buộc và lưu vào trường riêng, không ghi vào mô tả (quy định 11/12/2026).
+        if f.get("halfDaySession") not in HALF_SESSION_VALUE:
+            frappe.throw(_("Chọn nghỉ buổi sáng hay buổi chiều."))
+        if not _has_half_session():
+            frappe.throw(_("Máy chủ chưa có trường Buổi nghỉ. Liên hệ IT chạy bench migrate cho thg_mobile."))
+        values[HALF_SESSION_FIELD] = HALF_SESSION_VALUE[f["halfDaySession"]]
+    return frappe.get_doc(values)
+
+
 @frappe.whitelist()
 def create_request(kind, fields):
     from hrms.hr.doctype.leave_application.leave_application import get_leave_approver
@@ -543,47 +609,18 @@ def create_request(kind, fields):
     f = frappe.parse_json(fields)
     me = _employee()
     if kind != "leave" and me in _untracked([me]):
-        # Ban Giám đốc không chấm công (14/12/2026): đơn công tác, đổi ca, sửa giờ, OT đều ghi vào bảng công.
+        # Ban Giám đốc không chấm công (14/12/2026): đơn công tác, sửa giờ, OT đều ghi vào bảng công.
         frappe.throw(_("Bạn không bị chấm công nên không cần gửi loại đơn này."))
     if kind == "leave":
-        leave_type, tags = _leave_policy(me, f)
-        prefix = " ".join(tags) + (" " if tags else "")
-        if flt(f.get("advanceDays")) > 0 and f.get("batch"):
-            # Ghi lại để kỳ nghỉ tiếp theo trong cùng lần gửi không bị tính là nợ cũ.
-            key = f"thg_leave_batch:{f['batch']}"
-            frappe.cache().set_value(key, _batch_days(f["batch"]) + flt(f.get("deductDays") or f.get("totalDays")), expires_in_sec=600)
-        f["leaveType"] = leave_type
-        # Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
-        if f.get("mode") not in (None, "full") or not f.get("from") or not f.get("to"):
-            frappe.throw(_("Đơn nghỉ chỉ nhận nghỉ cả ngày hoặc nửa ngày."))
-        half = bool(f.get("halfDay")) and f["from"] == f["to"]
-        values = {
-            "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
-            "from_date": f["from"], "to_date": f["to"], "half_day": cint(half),
-            "half_day_date": f["from"] if half else None, "description": prefix + f.get("reason", ""),
-            "leave_approver": get_leave_approver(me), "status": "Open",
-        }
-        if half:
-            # Buổi nghỉ bắt buộc và lưu vào trường riêng, không ghi vào mô tả (quy định 11/12/2026).
-            if f.get("halfDaySession") not in HALF_SESSION_VALUE:
-                frappe.throw(_("Chọn nghỉ buổi sáng hay buổi chiều."))
-            if not _has_half_session():
-                frappe.throw(_("Máy chủ chưa có trường Buổi nghỉ. Liên hệ IT chạy bench migrate cho thg_mobile."))
-            values[HALF_SESSION_FIELD] = HALF_SESSION_VALUE[f["halfDaySession"]]
-        doc = frappe.get_doc(values)
+        doc = _leave_doc(me, f)
     elif kind == "wfh":
         doc = frappe.get_doc({
             "doctype": "Attendance Request", "employee": me, "from_date": f["from"], "to_date": f["to"],
             "reason": f["reasonType"], "explanation": f.get("reason", ""),
         })
-    elif kind == "shift":
-        doc = frappe.get_doc({
-            "doctype": "Shift Request", "employee": me, "shift_type": f["shiftType"],
-            "from_date": f["from"], "to_date": f["to"], "status": "Draft",
-            "approver": _shift_approver(me),
-        })
     else:
-        approver = get_leave_approver(me)
+        # Đơn sửa giờ chưa gán người duyệt: Phòng Nhân sự duyệt, người bấm duyệt được ghi vào approver lúc quyết định.
+        approver = None if _hr_decides(kind) else get_leave_approver(me)
         base = {"employee": me, "approver": approver, "status": "Open", "reason": f.get("reason", ""), "date": f["date"]}
         if kind == "checkin":
             doc = frappe.get_doc({"doctype": "THG Checkin Correction", **base, "time_in": f.get("timeIn") or None, "time_out": f.get("timeOut") or None})
@@ -592,17 +629,139 @@ def create_request(kind, fields):
     doc.insert()
     if kind == "leave" and f.get("certificate"):
         _attach_certificate(doc, f["certificate"].get("url"))
+    if _hr_decides(kind):
+        _notify_hr_new(doc)
     return _serialize(kind, doc, me)
 
 
-def _shift_approver(employee):
-    approvers = frappe.get_all("Department Approver", filters={
-        "parent": frappe.db.get_value("Employee", employee, "department"), "parentfield": "shift_request_approver",
-    }, pluck="approver", limit=1)
-    if approvers:
-        return approvers[0]
-    manager = frappe.db.get_value("Employee", employee, "reports_to")
-    return frappe.db.get_value("Employee", manager, "user_id") if manager else None
+def _notify_hr_new(doc):
+    """Báo những người duyệt được đơn sửa giờ (vai trò HR, hoặc được bật quyền attendance.company) khi có đơn mới."""
+    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+    users = [u for u in _role_users(HR_ROLES) if u != frappe.session.user]
+    if users:
+        enqueue_create_notification(users, {
+            "type": "Alert", "document_type": doc.doctype, "document_name": doc.name, "from_user": frappe.session.user,
+            "subject": f"{doc.employee_name} gửi đơn sửa giờ vào – ra ngày {getdate(doc.date).strftime('%d/%m/%Y')}",
+        })
+
+
+def _vn(n):
+    """Số kiểu Việt Nam cho thông báo: 1,5 thay vì 1.5."""
+    return f"{flt(n):g}".replace(".", ",")
+
+
+def _leave_workdays(me, leave_type, start, end):
+    """Các ngày Frappe HR tính là ngày nghỉ của đơn: bỏ ngày trong Holiday List, trừ loại nghỉ tính cả ngày lễ."""
+    days, d = [], getdate(start)
+    while d <= getdate(end):
+        days.append(str(d))
+        d = add_days(d, 1)
+    if frappe.db.get_value("Leave Type", leave_type, "include_holiday"):
+        return days
+    off = _holidays([me], start, end).get(me, set())
+    return [x for x in days if x not in off]
+
+
+def _split_parts(workdays, paid):
+    """Phần dùng phép trước, phần không lương sau (bản minh họa làm giống: createLeaveSplit trong frontend/src/api/mock.js).
+    Phần lẻ nửa ngày: đơn phép năm nghỉ sáng ngày cắt, đơn không lương nghỉ chiều cùng ngày."""
+    k = int(paid)
+    if paid == k:
+        return ({"from": workdays[0], "to": workdays[k - 1], "halfDay": False},
+                {"from": workdays[k], "to": workdays[-1], "halfDay": False})
+    cut = workdays[k]
+    return ({"from": workdays[0], "to": cut, "halfDay": True, "halfDayDate": cut, "halfDaySession": "am"},
+            {"from": cut, "to": workdays[-1], "halfDay": True, "halfDayDate": cut, "halfDaySession": "pm"})
+
+
+@frappe.whitelist(methods=["POST"])
+def create_leave_split(fields):
+    """Kỳ nghỉ phép năm thiếu phép, không tạm ứng: dùng hết phép còn lại, phần thiếu là nghỉ không lương
+    (quy định 14/12/2026). Tạo hai Leave Application trong cùng một request: lỗi ở bất kỳ bước nào thì Frappe
+    hoàn tác cả hai, không còn trường hợp phần phép năm đã gửi mà phần không lương chưa có."""
+    _require_files_requests()
+    f = frappe.parse_json(fields)
+    me = _employee()
+    roles = _leave_roles()
+    if roles.get(f.get("leaveType")) != "annual":
+        frappe.throw(_("Chỉ kỳ nghỉ phép năm mới được tách thành phép năm và nghỉ không lương."))
+    lwp = next((n for n, r in roles.items() if r == "lwp"), None)
+    if not lwp:
+        frappe.throw(_("Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự."))
+    if not f.get("from") or not f.get("to") or getdate(f["to"]) < getdate(f["from"]):
+        frappe.throw(_("Kỳ nghỉ không hợp lệ."))
+    label = f"{getdate(f['from']).strftime('%d/%m/%Y')} – {getdate(f['to']).strftime('%d/%m/%Y')}"
+
+    # Đếm ngày nghỉ theo lịch của Frappe HR (đã bỏ ngày lễ), không theo số ngày form gửi lên.
+    workdays = _leave_workdays(me, f["leaveType"], f["from"], f["to"])
+    total = len(workdays)
+    if f.get("totalDays") is not None and abs(flt(f["totalDays"]) - total) > 1e-9:
+        frappe.throw(_("Kỳ nghỉ {0} có {1} ngày làm việc theo lịch nghỉ trên Frappe HR, form đang tính {2} ngày. "
+                       "Chưa đơn nào được gửi. Tải lại form rồi gửi lại.").format(label, total, _vn(f["totalDays"])))
+    paid = flt(f.get("paidDays"))
+    if paid <= 0 or paid >= total or paid * 2 != int(paid * 2):
+        frappe.throw(_("Số ngày dùng phép của kỳ {0} không hợp lệ. Tải lại form rồi gửi lại.").format(label))
+
+    # Số dư có thể đã đổi từ lúc mở form (đơn khác vừa được duyệt, hủy hoặc gửi thêm).
+    a_part, u_part = _split_parts(workdays, paid)
+    common = {"mode": "full", "reason": f.get("reason", ""), "handover": f.get("handover")}
+    annual = _leave_doc(me, {**common, **a_part, "leaveType": f["leaveType"], "from": a_part["from"]})
+    factor = LATE_PENALTY if TAG_LATE in (annual.description or "") else 1
+    remaining = next((b["remaining"] for b in get_leave_balances() if b["role"] == "annual"), 0) or 0
+    if paid * factor > flt(remaining) + 1e-9:
+        frappe.throw(_("Số dư phép năm vừa thay đổi, chỉ còn {0} ngày. Chưa đơn nào được gửi. Kiểm tra lại form rồi gửi lại.")
+                     .format(_vn(remaining)))
+
+    annual.insert()
+    unpaid = _leave_doc(me, {**common, **u_part, "leaveType": lwp, "convertedFrom": f["leaveType"]},
+                        extra_tags=[TAG_PAIR.format(annual.name)])
+    try:
+        unpaid.insert()
+    except frappe.ValidationError as e:
+        if type(e).__name__ != "OverlapError":
+            raise
+        # Frappe HR bản này không nhận hai đơn nửa ngày cùng một ngày. Request lỗi nên đơn phép năm ở trên cũng bị hoàn tác.
+        frappe.throw(_("Frappe HR không nhận hai đơn nửa ngày cùng ngày {0}. Chưa đơn nào được gửi. "
+                       "Liên hệ Phòng Nhân sự để xử lý kỳ nghỉ này.").format(getdate(u_part["from"]).strftime("%d/%m/%Y")))
+    annual.db_set("description", f"{TAG_PAIR.format(unpaid.name)} {annual.description}", update_modified=False)
+
+    # Leave Advance tự chuyển đơn thiếu phép không ghi [Tạm Ứng Phép] sang Nghỉ không lương. Nếu nó đổi loại nghỉ của
+    # phần phép năm (vd. tính số dư khác app) thì cả kỳ thành không lương: dừng lại, hoàn tác cả hai đơn.
+    annual.reload()
+    if annual.leave_type != f["leaveType"]:
+        frappe.throw(_("Frappe HR tự đổi phần phép năm của kỳ {0} thành {1}. Chưa đơn nào được gửi. "
+                       "Liên hệ Phòng Nhân sự kiểm tra số dư phép năm.").format(label, annual.leave_type))
+    if abs(flt(annual.total_leave_days) - paid) > 1e-9:
+        frappe.throw(_("Frappe HR tính phần phép năm của kỳ {0} là {1} ngày, khác {2} ngày của form. Chưa đơn nào được gửi. "
+                       "Tải lại form rồi gửi lại.").format(label, _vn(annual.total_leave_days), _vn(paid)))
+    return [_serialize("leave", annual, me), _serialize("leave", unpaid, me)]
+
+
+def _pair_of(doc):
+    """Đơn đi cùng của một kỳ nghỉ đã tách (phép năm + không lương), hoặc None."""
+    if doc.doctype != "Leave Application":
+        return None
+    name = _parse_leave_tags(doc.description)[1].get("pairId")
+    if not name or not frappe.db.exists("Leave Application", name):
+        return None
+    pair = frappe.get_doc("Leave Application", name)
+    return pair if pair.employee == doc.employee else None
+
+
+def _notify_hr_pair(docs, verb):
+    """Báo Phòng Nhân sự khi một kỳ nghỉ đã tách được duyệt, từ chối hoặc hủy, để đối chiếu hai đơn cùng lúc."""
+    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+    users = [u for u in _role_users(HR_ROLES) if u != frappe.session.user]
+    if not users:
+        return
+    d = docs[0]
+    names = " và ".join(x.name for x in docs)
+    enqueue_create_notification(users, {
+        "type": "Alert", "document_type": d.doctype, "document_name": d.name, "from_user": frappe.session.user,
+        "subject": f"Kỳ nghỉ thiếu phép của {d.employee_name} {verb}: {names} (phép năm và nghỉ không lương)",
+    })
 
 
 @frappe.whitelist()
@@ -613,10 +772,21 @@ def cancel_request(name):
     if kind == "wfh" and doc.docstatus == 1:
         doc.cancel()
     elif doc.docstatus == 0:
-        doc.status = "Cancelled" if kind != "shift" else doc.status
+        doc.status = "Cancelled"
         if kind == "leave":
-            doc.save()
-            doc.submit()
+            # Kỳ nghỉ đã tách thành hai đơn: hủy cả đơn đi cùng nếu còn chờ duyệt, trong cùng request.
+            pair = _pair_of(doc)
+            pair = pair if pair and pair.docstatus == 0 and _status("Leave Application", pair) == "open" else None
+            frappe.flags.thg_pair_cascade = True
+            try:
+                for d in filter(None, (doc, pair)):
+                    d.status = "Cancelled"
+                    d.save()
+                    d.submit()
+            finally:
+                frappe.flags.thg_pair_cascade = False
+            if pair:
+                _notify_hr_pair([doc, pair], "đã được người gửi hủy")
         else:
             doc.delete()
             return {**_serialize(kind, doc), "status": "cancelled"}
@@ -626,12 +796,28 @@ def cancel_request(name):
 # ---------------------------------------------------------------- duyệt đơn
 @frappe.whitelist()
 def list_approvals():
-    _require("manager")
+    roles, perms = _roles(), _perms()
+    hr = "attendance.company" in perms
+    if "manager" not in roles and not hr:
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
     user = frappe.session.user
     me = _employee(required=False)
     rows = []
     for kind, doctype in KINDS.items():
-        if kind == "wfh":
+        if _hr_decides(kind):
+            # Đơn sửa giờ của toàn công ty, chỉ người có quyền attendance.company thấy. Đơn đang chờ lấy hết,
+            # đơn đã xử lý lấy 50 đơn gần nhất.
+            if not hr:
+                continue
+            # Đơn tạo trước 14/12/2026 còn ghi quản lý ở approver cũng chuyển sang đây.
+            others = {"employee": ["!=", me or ""]}
+            names = frappe.get_all(doctype, filters={**others, "status": "Open", "docstatus": 0}, pluck="name",
+                                   order_by="creation desc")
+            names += frappe.get_all(doctype, filters={**others, "status": ["in", ["Approved", "Rejected"]]}, pluck="name",
+                                    order_by="modified desc", limit=50)
+        elif "manager" not in roles:
+            continue
+        elif kind == "wfh":
             reportees = frappe.get_all("Employee", filters={"reports_to": me}, pluck="name") if me else []
             names = frappe.get_all(doctype, filters={"employee": ["in", reportees or [""]]}, pluck="name", order_by="creation desc", limit=50)
         else:
@@ -644,14 +830,21 @@ def list_approvals():
 
 @frappe.whitelist()
 def decide_request(name, decision, note=""):
-    _require("manager")
     if decision not in ("approved", "rejected"):
         frappe.throw(_("Quyết định không hợp lệ."))
     if decision == "rejected" and not (note or "").strip():
         frappe.throw(_("Nhập lý do từ chối để người gửi biết cần sửa gì."))
     kind, doc = _find(name)
+    if _hr_decides(kind):
+        _require_perm("attendance.company", _("Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt."))
+        if doc.employee == _employee(required=False):
+            frappe.throw(_("Không tự duyệt đơn của mình. Nhờ người khác trong Phòng Nhân sự duyệt."))
+    else:
+        _require("manager")
     if _status(KINDS[kind], doc) != "open":
         frappe.throw(_("Đơn này đã được xử lý trước đó."))
+    if _hr_decides(kind):
+        doc.approver = frappe.session.user
     if kind == "wfh":
         if decision == "approved":
             doc.submit()
@@ -659,13 +852,32 @@ def decide_request(name, decision, note=""):
             doc.add_comment("Comment", note)
             doc.delete()
     else:
-        doc.status = decision.capitalize()
-        if doc.meta.has_field("decision_note"):
-            doc.decision_note = note
-        elif note:
-            doc.add_comment("Comment", note)
-        doc.save()
-        doc.submit()
+        pair = _pair_of(doc) if kind == "leave" else None
+        if pair and (pair.docstatus != 0 or _status("Leave Application", pair) != "open"):
+            pair = None  # đơn đi cùng đã được xử lý riêng (vd. trong Desk): chỉ xử lý đơn này
+        if pair and pair.leave_approver != frappe.session.user:
+            frappe.throw(_("Đơn {0} đi cùng kỳ nghỉ này do người khác duyệt. Báo Phòng Nhân sự xử lý cả hai đơn.").format(pair.name))
+        # Kỳ nghỉ đã tách: duyệt hoặc từ chối cả hai đơn cùng lúc. Lỗi ở đơn nào thì request hoàn tác cả hai.
+        frappe.flags.thg_pair_cascade = True
+        try:
+            for d in filter(None, (doc, pair)):
+                before = d.leave_type if kind == "leave" else None
+                d.status = decision.capitalize()
+                if d.meta.has_field("decision_note"):
+                    d.decision_note = note
+                elif note:
+                    d.add_comment("Comment", note)
+                d.save()
+                d.submit()
+                after = frappe.db.get_value("Leave Application", d.name, "leave_type") if before else None
+                if before and after != before:
+                    # Leave Advance có thể đổi loại nghỉ khi duyệt (thiếu phép mà không ghi tạm ứng).
+                    frappe.throw(_("Frappe HR tự đổi đơn {0} từ {1} thành {2} khi duyệt. Chưa duyệt đơn nào. "
+                                   "Báo Phòng Nhân sự kiểm tra số dư phép năm của nhân viên.").format(d.name, before, after))
+        finally:
+            frappe.flags.thg_pair_cascade = False
+        if pair:
+            _notify_hr_pair([doc, pair], "đã được duyệt" if decision == "approved" else "bị từ chối")
     return _serialize(kind, doc)
 
 
@@ -1266,7 +1478,7 @@ def get_home():
         "attendanceTracked": _employee() not in _untracked([_employee()]),
         "myOpen": [r for r in mine if r["status"] == "open"],
         "upcomingLeave": upcoming[0] if upcoming else None,
-        "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles else 0,
+        "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles or "attendance.company" in _perms() else 0,
         # Đề nghị chờ người này duyệt: bước Phòng Nhân sự (quyền requisitions.decide) hoặc bước Ban Giám đốc.
         "requisitionsPending": (frappe.db.count("Job Requisition", {"status": "Pending", "thg_director_pending": 0})
                                 if "requisitions.decide" in _perms() else 0)

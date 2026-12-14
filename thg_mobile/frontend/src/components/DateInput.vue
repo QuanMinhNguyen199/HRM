@@ -51,6 +51,6 @@ function open() {
   position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; padding: 0; border: 0;
   opacity: 0; appearance: none; -webkit-appearance: none; cursor: pointer; font-size: 16px;
 }
-.dti:has(.dti__input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 0; border-color: var(--brand-red); }
+.dti:has(.dti__input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 0; border-color: var(--brand-red-ui); }
 .dti.is-invalid, .dti:has(.dti__input:user-invalid) { border-color: var(--rejected-text); }
 </style>

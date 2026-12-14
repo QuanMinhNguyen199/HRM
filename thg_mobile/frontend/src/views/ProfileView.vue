@@ -6,6 +6,8 @@ import { ChevronRight, IdCard, Award, Wallet, Smartphone, RotateCcw, LogOut, Loa
 import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ReminderSetting from '@/components/ReminderSetting.vue'
+import Segmented from '@/components/Segmented.vue'
+import { colorScheme, systemScheme, setColorScheme } from '@/lib/theme.js'
 import { api } from '@/api/index.js'
 import { session, toast, attendanceTracked } from '@/stores/session.js'
 import { initials } from '@/lib/format.js'
@@ -18,6 +20,13 @@ const loggingOut = ref(false)
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1)
 const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
+
+// Giao diện sáng/tối: Theo máy (mặc định), Sáng, Tối. Lưu trên máy này, không đồng bộ theo tài khoản.
+const SCHEME_OPTIONS = [{ value: 'system', label: 'Theo máy' }, { value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }]
+const scheme = computed({ get: () => colorScheme.value, set: setColorScheme })
+const schemeHint = computed(() => (scheme.value === 'system'
+  ? `Đổi theo cài đặt sáng/tối của điện thoại, hiện là ${systemScheme.value === 'dark' ? 'Tối' : 'Sáng'}.`
+  : 'Chỉ áp dụng trên máy này.'))
 
 const ROLE_LABEL = { employee: 'Nhân viên', manager: 'Trưởng bộ phận', hr: 'Phòng Nhân sự' }
 
@@ -82,6 +91,12 @@ async function resetDemo() {
       <ReminderSetting :standalone="standalone" @install="installSheet.open()" />
     </section>
 
+    <section class="section" aria-labelledby="theme-h">
+      <h2 id="theme-h" class="section__title">Giao diện</h2>
+      <Segmented v-model="scheme" legend="Giao diện" :options="SCHEME_OPTIONS" />
+      <p class="meta theme-hint" aria-live="polite">{{ schemeHint }}</p>
+    </section>
+
     <section class="section" aria-label="Ứng dụng">
       <div class="group">
         <button v-if="!standalone" type="button" class="row row--has-icon row--btn" @click="installSheet.open()">
@@ -127,5 +142,6 @@ async function resetDemo() {
 @container page (inline-size < 15em) { .me { flex-direction: column; align-items: start; } }
 .row--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .foot { text-align: center; padding-block: 8px; }
+.theme-hint { margin-block-start: 8px; }
 .how { padding-inline-start: 1.3em; display: grid; gap: 10px; font-size: var(--fs-body); line-height: var(--lh-body); margin-block-end: 12px; }
 </style>

@@ -90,7 +90,7 @@ const activeTab = computed(() => route.meta.tab)
 .tabbar__dot {
   position: absolute; inset-block-start: -2px; inset-inline-end: -5px;
   inline-size: 10px; block-size: 10px; border-radius: 50%;
-  background: var(--brand-red); box-shadow: 0 0 0 2px var(--ink-block);
+  background: var(--brand-red-ui); box-shadow: 0 0 0 2px var(--ink-block);
 }
 .tabbar__link[aria-current='page'] .tabbar__dot { box-shadow: 0 0 0 2px var(--brand-red-tint); }
 @media (forced-colors: active) { .tabbar__dot { background: CanvasText; } }

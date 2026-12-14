@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { ArrowUpRight, Bell, CalendarClock, CalendarDate, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList } from '@/lib/icons.js'
+import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -8,10 +8,13 @@ import { session, hasRole, attendanceTracked, filesRequests } from '@/stores/ses
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
-import { REQUEST_KINDS, requestParts, leaveWhen } from '@/lib/requests.js'
+import { REQUEST_KINDS, STATUS, requestParts, upcomingLeaveParts } from '@/lib/requests.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 
-import logoUrl from '@/assets/thg-logo.png'
+import logoLight from '@/assets/thg-logo.png'
+// Nền tối: chữ THE HE của logo đổi từ xanh than sang trắng ấm để đọc được, phần đỏ giữ nguyên.
+import logoDark from '@/assets/thg-logo-on-dark.png'
+import { resolvedScheme } from '@/lib/theme.js'
 
 const { data, error, loading, run } = useAsync(() => api.getHome())
 
@@ -29,6 +32,7 @@ const tasks = computed(() => {
   return list
 })
 
+const upcoming = computed(() => (data.value?.upcomingLeave ? upcomingLeaveParts(data.value.upcomingLeave.fields) : null))
 const bar = computed(() => {
   const a = data.value?.annual
   if (!a?.allocated) return null
@@ -43,7 +47,7 @@ const bar = computed(() => {
   <AppBar title="Trang chủ" large>
     <!-- Chỉ Trang chủ dùng logo; các màn khác giữ tên màn để người dùng biết mình đang ở đâu. -->
     <template #title>
-      <img :src="logoUrl" alt="THE HE GEO" class="brand-logo" width="117" height="30" />
+      <img :src="resolvedScheme === 'dark' ? logoDark : logoLight" alt="THE HE GEO" class="brand-logo" width="117" height="30" />
       <span class="visually-hidden"> · Trang chủ</span>
     </template>
     <template #actions>
@@ -56,7 +60,7 @@ const bar = computed(() => {
 
   <main id="main" class="page page--with-tabs">
     <div class="hello">
-      <p class="meta">{{ fmtDateLong(todayStr()) }}<template v-if="api.isDemo"> · dữ liệu minh họa</template></p>
+      <p class="meta">{{ fmtDateLong(todayStr()) }}</p>
       <p class="hello__name">{{ greeting() }}<template v-if="session.me?.name">, {{ firstName(session.me.name) }}</template></p>
     </div>
 
@@ -88,11 +92,11 @@ const bar = computed(() => {
         <RouterLink :to="{ name: 'leave-new' }" class="btn btn--primary btn--block">
           <Plus :size="20" aria-hidden="true" /> Tạo đơn nghỉ phép
         </RouterLink>
-        <p v-if="data.upcomingLeave" class="leave__next">
-          <!-- Lịch có dấu tích chỉ khi đơn đã duyệt; đơn còn chờ dùng lịch trơn. -->
-          <component :is="data.upcomingLeave.status === 'open' ? CalendarDate : CalendarClock" :size="16" aria-hidden="true" />
-          <span>Sắp nghỉ: <span class="num">{{ leaveWhen(data.upcomingLeave.fields) }}</span>
-          · {{ data.upcomingLeave.status === 'open' ? 'chờ duyệt' : 'đã duyệt' }}</span>
+        <!-- Sắp nghỉ: hai dòng chữ, không icon. Dòng 1 ngày/buổi và trạng thái, dòng 2 giờ và số ngày. Cho xuống dòng khi chữ to;
+             chỉ khung giờ giữ liền; dấu · dính vào cụm trước để không đứng đầu dòng. -->
+        <p v-if="upcoming" class="leave__next">
+          <span class="leave__next-line">Sắp nghỉ: <span class="num">{{ upcoming.when }}</span>&nbsp;· {{ STATUS[data.upcomingLeave.status]?.label ?? data.upcomingLeave.status }}</span>
+          <span class="leave__next-line num"><template v-if="upcoming.time"><span class="nowrap">{{ upcoming.time }}</span>&nbsp;· </template>{{ upcoming.days }}<template v-if="upcoming.half">&nbsp;· {{ upcoming.half }}</template></span>
         </p>
       </section>
 
@@ -196,7 +200,7 @@ const bar = computed(() => {
 .dot {
   position: absolute; inset-block-start: 10px; inset-inline-end: 10px;
   inline-size: 10px; block-size: 10px; border-radius: 50%;
-  background: var(--brand-red); border: 2px solid var(--surface);
+  background: var(--brand-red-ui); border: 2px solid var(--surface);
 }
 .brand-logo { display: block; block-size: 30px; inline-size: auto; }
 
@@ -213,7 +217,7 @@ const bar = computed(() => {
 /* Cả thẻ là vùng bấm của link Số dư phép. Hover, nhấn và focus vẽ trên thẻ, không trên lớp phủ. */
 .leave__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .leave__link:focus-visible { outline: none; }
-.leave:has(.leave__link:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 3px; }
+.leave:has(.leave__link:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 3px; }
 @media (hover: hover) { .leave:has(.leave__link:hover) { background: var(--ink-block-hover); } }
 .leave:has(.leave__link:active) { background: var(--ink-block-pressed); }
 .leave > .btn { position: relative; z-index: 1; }
@@ -243,8 +247,8 @@ const bar = computed(() => {
 .key--used { background: var(--on-ink-data-used); }
 .key--pending { background: var(--on-ink-data-pending); }
 .leave > .btn { margin-block-start: 16px; }
-.leave__next { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--on-ink-2); font-size: var(--fs-meta); line-height: var(--lh-meta); margin-block-start: 8px; text-align: center; }
-.leave__next svg { flex: none; }
+.leave__next { display: grid; justify-items: center; color: var(--on-ink-2); font-size: var(--fs-meta); line-height: var(--lh-meta); margin-block-start: 8px; text-align: center; text-wrap: balance; }
+.leave__next-line { display: block; max-inline-size: 100%; }
 
 .row--task .row__title b { font-weight: 700; margin-inline-end: 2px; }
 

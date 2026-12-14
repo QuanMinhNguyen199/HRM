@@ -22,7 +22,7 @@ const groups = computed(() => {
   const x = e.value
   if (!x) return []
   return [
-    { title: 'Công việc', rows: [['Mã nhân viên', x.id], ['Chức danh', x.designation], ['Bộ phận', x.department], ['Công ty', x.company], ['Nơi làm việc', x.branch], ['Quản lý trực tiếp', x.reportsTo], ['Ca làm việc', x.shift]] },
+    { title: 'Công việc', rows: [['Mã nhân viên', x.id], ['Công ty', x.company], ['Nơi làm việc', x.branch], ['Quản lý trực tiếp', x.reportsTo], ['Ca làm việc', x.shift]] },
     { title: 'Hợp đồng', rows: [['Loại', x.employmentType], ['Ngày vào làm', fmtDate(x.dateOfJoining)], ['Thâm niên', tenure.value]] },
   ]
 })

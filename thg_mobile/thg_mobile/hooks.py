@@ -16,7 +16,6 @@ after_install = "thg_mobile.install.after_install"
 # Gửi thông báo trong app khi đơn được duyệt hoặc từ chối.
 doc_events = {
     "Leave Application": {"on_update": "thg_mobile.notify.on_request_update"},
-    "Shift Request": {"on_update": "thg_mobile.notify.on_request_update"},
     "THG Checkin Correction": {"on_update": "thg_mobile.notify.on_request_update"},
     "THG Overtime Request": {"on_update": "thg_mobile.notify.on_request_update"},
 }

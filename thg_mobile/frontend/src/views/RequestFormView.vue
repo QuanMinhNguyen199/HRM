@@ -1,5 +1,5 @@
 <script setup>
-// Form chung cho đơn Công tác/WFH, Đổi ca, Sửa giờ vào – ra và Làm thêm giờ.
+// Form chung cho đơn Công tác/WFH, Sửa giờ vào – ra và Làm thêm giờ.
 import { computed, reactive, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LoaderCircle, CircleAlert, RotateCcw } from '@/lib/icons.js'
@@ -28,7 +28,6 @@ const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFor
 
 const INITIAL = {
   wfh: () => ({ reasonType: 'Work From Home', from: '', to: '', reason: '' }),
-  shift: () => ({ shiftType: '', from: '', to: '', reason: '' }),
   checkin: () => ({ date: '', timeIn: '', timeOut: '', reason: '' }),
   ot: () => ({ date: todayStr(), fromTime: '18:00', toTime: '20:00', reason: '' }),
 }
@@ -39,7 +38,6 @@ const guard = useFormGuard(`draft-${kind}`, form, { isDirty })
 
 const REASON_HINT = {
   wfh: 'Ví dụ: làm việc tại văn phòng khách hàng, nội dung công việc.',
-  shift: 'Ví dụ: phối hợp với đối tác ở múi giờ khác.',
   checkin: 'Ví dụ: quên chấm công ra, máy chấm công lỗi.',
   ot: 'Công việc cần làm ngoài giờ.',
 }
@@ -53,7 +51,7 @@ const clearErr = (k) => delete errors[k]
 
 const otMinutes = computed(() => minutesBetween(form.fromTime, form.toTime))
 const rangeDays = computed(() => (form.from ? workingDaysBetween(form.from, form.to || form.from) : 0))
-const usesRange = kind === 'wfh' || kind === 'shift'
+const usesRange = kind === 'wfh'
 
 function onFromChange() {
   if (!form.to || compareDates(form.to, form.from) < 0) form.to = form.from
@@ -66,7 +64,6 @@ function validate() {
     if (!form.from) errors.from = 'Chọn ngày bắt đầu.'
     else if (form.to && compareDates(form.to, form.from) < 0) errors.to = 'Ngày kết thúc phải sau ngày bắt đầu.'
   }
-  if (kind === 'shift' && !form.shiftType) errors.shiftType = 'Chọn ca muốn đổi sang.'
   if (kind === 'checkin') {
     if (!form.date) errors.date = 'Chọn ngày cần sửa.'
     else if (compareDates(form.date, todayStr()) > 0) errors.date = 'Chỉ sửa được giờ của hôm nay hoặc ngày đã qua.'
@@ -127,18 +124,7 @@ async function submit() {
           <Segmented v-model="form.reasonType" legend="Hình thức" :options="[{ value: 'Work From Home', label: 'Làm từ xa' }, { value: 'On Duty', label: 'Công tác' }]" />
         </div>
 
-        <!-- Đổi ca -->
-        <div v-if="kind === 'shift'" class="field">
-          <label class="field__label" for="shiftType">Đổi sang ca <span class="field__req" aria-hidden="true">*</span></label>
-          <select id="shiftType" v-model="form.shiftType" class="select" required :aria-invalid="!!err('shiftType') || undefined" aria-describedby="shiftType-help shiftType-err" @change="clearErr('shiftType')">
-            <option value="" disabled>Chọn ca</option>
-            <option v-for="s in opts.shiftTypes" :key="s" :value="s">{{ s }}</option>
-          </select>
-          <span id="shiftType-help" class="field__hint">Ca hiện tại theo hồ sơ của bạn sẽ được thay trong khoảng ngày đã chọn.</span>
-          <span v-if="err('shiftType')" id="shiftType-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('shiftType') }}</span>
-        </div>
-
-        <!-- Khoảng ngày (WFH, đổi ca) -->
+        <!-- Khoảng ngày (WFH) -->
         <template v-if="usesRange">
           <div class="field-row">
             <div class="field">
@@ -208,7 +194,7 @@ async function submit() {
         </div>
         <dl class="kv">
           <dt>Người duyệt</dt>
-          <dd>{{ opts.approver || 'Chưa đặt người duyệt, Phòng Nhân sự xử lý' }}</dd>
+          <dd>{{ kind === 'checkin' ? 'Phòng Nhân sự' : opts.approver || 'Chưa đặt người duyệt, Phòng Nhân sự xử lý' }}</dd>
         </dl>
       </div>
 

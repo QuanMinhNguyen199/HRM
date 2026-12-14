@@ -72,7 +72,7 @@ const when = computed(() => {
         <template v-if="issue.pages?.length">
           <img v-for="(p, i) in issue.pages" :key="i" :src="p.src ?? p" :alt="`Trang ${i + 1}/${issue.pages.length}`" class="page-img" loading="lazy" decoding="async" />
         </template>
-        <States v-else :icon="ImageOff" title="Ảnh trang chưa sẵn sàng" text="Bản minh họa chỉ giữ ảnh trang trong phiên đăng bản tin. Trên Frappe, server lưu ảnh cùng bản tin." />
+        <States v-else :icon="ImageOff" title="Ảnh trang chưa sẵn sàng" />
       </div>
 
       <div v-if="groups.length > 1" id="issue-chips" class="chips-wrap">
@@ -131,7 +131,7 @@ const when = computed(() => {
 .lead__link { color: inherit; text-decoration: none; }
 .lead__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .lead__link:focus-visible { outline: none; }
-.lead:has(.lead__link:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.lead:has(.lead__link:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 @media (hover: hover) { .lead:has(.lead__link:hover) { background: var(--news-paper-hover); } }
 .lead:has(.lead__link:active) { background: var(--news-paper-pressed); }
 .lead__ex {
@@ -157,7 +157,7 @@ const when = computed(() => {
 .story__link { color: var(--ink); text-decoration: none; }
 .story__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .story__link:focus-visible { outline: none; }
-.story:has(.story__link:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: -3px; }
+.story:has(.story__link:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: -3px; }
 @media (hover: hover) { .story:has(.story__link:hover) { background: var(--interactive-soft); } }
 .story:has(.story__link:active) { background: var(--interactive-hover); }
 /* Ô đang sáng không kẻ đường ngăn ở trên và ở dòng ngay dưới. */

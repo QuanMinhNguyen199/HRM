@@ -29,7 +29,7 @@ const LATER = [
         text="Phiếu lương hiện ở đây sau khi Phòng Nhân sự gửi email phiếu lương cho bạn."
       />
       <template v-else-if="slips">
-        <p class="lead hint">Các phiếu đã gửi qua email cho bạn.</p>
+        <!-- Mỗi phiếu đã ghi ngày gửi email, nên không cần câu giới thiệu ở đầu danh sách. -->
         <div class="group">
           <RouterLink v-for="s in slips" :key="s.id" :to="{ name: 'payslip', params: { id: s.id } }" class="row row--has-icon">
             <span class="row__icon" aria-hidden="true"><FileText :size="20" /></span>

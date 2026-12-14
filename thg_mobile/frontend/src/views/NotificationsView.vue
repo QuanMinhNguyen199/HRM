@@ -71,6 +71,6 @@ async function markAll() {
 .list { list-style: none; padding: 0; margin: 0; }
 .n { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .n--unread .row__title { font-weight: 600; }
-.dot { flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--brand-red); }
+.dot { flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--brand-red-ui); }
 .when::first-letter { text-transform: uppercase; }
 </style>

@@ -12,6 +12,8 @@
   --excel-green-hover: #0d6a37;
   --excel-green-pressed: #0b5a2f;
   --on-brand: #ffffff;
+  /* Đỏ cho nét và chữ không nằm trên nền đỏ: vòng focus, viền ô đang nhập, nút radio đã chọn. Nền tối dùng #ff5c70. */
+  --brand-red-ui: var(--brand-red);
   /* Thang xám hơi lạnh (zinc), một tông cho nền, chữ và viền. Đỏ THG nổi rõ trên nền này. */
   --ink: #18181b;
   --text-2: #3f3f46;    /* chữ phụ (dòng sự kiện của thẻ). Đậm hơn #52525b (11/12/2026) để tách hẳn khỏi dòng meta text-3 */
@@ -79,6 +81,14 @@
   --on-ink-hover: rgb(255 255 255 / 0.12);
   --on-ink-pressed: rgb(255 255 255 / 0.2);
   --scrim: rgb(24 24 27 / 0.4);
+  /* Chi tiết nhỏ trước đây viết thẳng màu trong CSS, nay thành token để đổi theo giao diện tối. */
+  --chip-ring: rgb(154 16 35 / 0.18);         /* viền trong của chip lọc đang chọn */
+  --segmented-press: rgb(24 24 27 / 0.06);    /* nhấn mục chưa chọn của segmented */
+  --segmented-on: var(--field);               /* mục đang chọn của segmented: nổi hơn rãnh */
+  --segmented-lift: 0 0 0 1px rgb(24 24 27 / 0.08), 0 1px 3px rgb(24 24 27 / 0.12);
+  --shimmer: rgb(255 255 255 / 0.7);          /* vệt sáng chạy trên khung đang tải */
+  --stratum-1: #f1f1f3; --stratum-2: #e6e6e9; --stratum-3: #d9dade; --stratum-4: #cbcdd3; /* hình mặt cắt ở màn đăng nhập */
+  --stratum-edge: var(--ink-block);
 
   --font: 'Manrope Variable', Manrope, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
@@ -140,6 +150,100 @@
   color-scheme: light;
   accent-color: var(--brand-red);
 }
+
+/* ---------- Giao diện tối (người dùng chốt 14/12/2026) ----------
+   Theo trang tham chiếu tối: nền gần đen #121212 (trùng --brand-ink của THG), khối #1a1a1a, chữ trắng ngả ấm #eae8e6,
+   viền là chữ ở 10%. Khoảng 10% còn lại là đỏ THG, đúng các vai trò đã có: nút chính, mục đang chọn, chấm báo, dải bản tin.
+   Nút giữ #c1152b (chữ trắng 6,16:1). Chữ, icon và nét đỏ trên nền tối dùng #ff5c70 (6,26:1 trên nền, 5,25:1 trên khối lồng).
+   Mặc định theo cài đặt của máy; Cá nhân → Giao diện cho chọn Sáng hoặc Tối (lib/theme.js đổi <meta name="color-scheme">).
+   Trình duyệt chưa có light-dark() (Safari trước 17.5) giữ giao diện sáng ở trên.
+   Tương phản đo trên nền / khối / khối lồng: ink 15.3 / 14.2 / 12.9; text-2 10.7 / 9.9 / 8.9; text-3 7.1 / 6.6 / 6.0. */
+@supports (color: light-dark(white, black)) {
+  /* Không lồng CSS (&:has) để chạy cả trên trình duyệt có light-dark() nhưng xử lý lồng kiểu cũ. */
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  :root {
+    color-scheme: light dark;
+    --brand-red-dark: light-dark(#9a1023, #ff5c70);
+    --brand-red-tint: light-dark(#fbe9eb, #3b141a);
+    --brand-red-ui: light-dark(#c1152b, #ff5c70);
+
+    --ink: light-dark(#18181b, #eae8e6);
+    --text-2: light-dark(#3f3f46, #c5c3c0);
+    --text-3: light-dark(#686872, #a19f9b);
+    --placeholder: light-dark(#71717a, #8e8c89);
+    --paper: light-dark(#ffffff, #121212);
+    --surface: light-dark(#f4f4f5, #1a1a1a);
+    --surface-2: light-dark(#ffffff, #232323);
+    --field: light-dark(#ffffff, #242424);
+    --skeleton: light-dark(#e4e4e7, #2a2a2a);
+    --interactive-hover: light-dark(#e4e4e7, #262626);
+    --interactive-pressed: light-dark(#d4d4d8, #2e2e2e);
+    --interactive-soft: light-dark(#ebebed, #222222);
+    --danger-hover: light-dark(#fbe6e9, #2a1518);
+    --danger-pressed: light-dark(#f6d3d8, #361a1e);
+    --hairline: light-dark(rgb(24 24 27 / 0.08), rgb(234 232 230 / 0.1));
+    --hairline-strong: light-dark(rgb(24 24 27 / 0.14), rgb(234 232 230 / 0.16));
+    --control-border: light-dark(#8a8a93, #7d7b78);
+    --btn-border: light-dark(rgb(24 24 27 / 0.16), rgb(234 232 230 / 0.2));
+
+    --pending-text: light-dark(#2456c8, #8fb0ff);   --pending-bg: light-dark(#e8effc, #16213a);
+    --approved-text: light-dark(#167a4a, #6fd3a0);  --approved-bg: light-dark(#e3f4ea, #12291e);
+    --rejected-text: light-dark(#b4132b, #ff7d8c);  --rejected-bg: light-dark(#fbe6e9, #2e1418);
+    --neutral-text: light-dark(#52525b, #c5c3c0);   --neutral-bg: light-dark(#e4e4e7, #2a2a2a);
+    --hold-text: light-dark(#9a5b00, #f0b45a);      --hold-bg: light-dark(#fdf1dc, #2d2210);
+    --info-text: light-dark(#0e6a78, #6fd0dc);      --info-bg: light-dark(#e2f3f5, #10272a);
+    --warning-text: light-dark(#a14800, #ffa25c);   --warning-bg: light-dark(#fff2e2, #2e1d10);
+
+    --data-used: light-dark(#3f3f46, #c5c3c0);
+    --data-pending: light-dark(#2f6bf0, #6f9bff);
+    --data-track: light-dark(#e4e4e7, #2e2e2e);
+    --star-fill: light-dark(#f5a524, #e8a838);
+    --star-stroke: light-dark(#8a5a00, #e8a838);
+    --star-empty: light-dark(#686872, #8e8c89);
+
+    /* Khối tối nhấn (thanh tab, thẻ phép năm, toast): trên nền tối là một bậc xám sáng hơn khối, không dùng xanh than. */
+    --ink-block: light-dark(#172337, #262626);
+    --ink-block-hover: light-dark(#1f2d45, #2e2e2e);
+    --ink-block-pressed: light-dark(#2a3a56, #363636);
+    --news-paper: light-dark(#f2f1ef, #1c1b19);
+    --news-paper-hover: light-dark(#efeeeb, #22211f);
+    --news-paper-pressed: light-dark(#ebe9e5, #282624);
+    --on-ink: light-dark(#ffffff, #f5f4f2);
+    --on-ink-2: light-dark(#a8b3c7, #b8b6b2);
+    --on-ink-track: light-dark(#34435e, #3a3a3a);
+    --on-ink-hover: light-dark(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.06));
+    --on-ink-pressed: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.12));
+    --scrim: light-dark(rgb(24 24 27 / 0.4), rgb(0 0 0 / 0.6));
+
+    --chip-ring: light-dark(rgb(154 16 35 / 0.18), rgb(255 92 112 / 0.3));
+    --segmented-press: light-dark(rgb(24 24 27 / 0.06), rgb(234 232 230 / 0.06));
+    --segmented-on: light-dark(#ffffff, #3a3a3a);   /* tối: sáng hơn rãnh #1a1a1a / #262626 */
+    --shimmer: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06));
+    --stratum-1: light-dark(#f1f1f3, #1a1a1a); --stratum-2: light-dark(#e6e6e9, #1f1f1f);
+    --stratum-3: light-dark(#d9dade, #252525); --stratum-4: light-dark(#cbcdd3, #2c2c2c);
+    --stratum-edge: light-dark(#172337, #eae8e6);
+  }
+  /* Bóng trên nền tối: đen đậm hơn để lớp nổi vẫn tách khỏi nền. Không viết được bằng light-dark() vì là danh sách bóng. */
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    --segmented-lift: 0 0 0 1px rgb(234 232 230 / 0.1);
+    --shadow-float: 0 2px 6px rgb(0 0 0 / 0.5), 0 16px 32px -12px rgb(0 0 0 / 0.8);
+    --shadow-bar: 0 -1px 0 var(--hairline), 0 -8px 24px -12px rgb(0 0 0 / 0.7);
+    --shadow-pop: 0 0 0 1px var(--hairline), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+    --shadow-sheet: 0 -1px 0 var(--hairline), 0 -8px 32px -12px rgb(0 0 0 / 0.7);
+    --shadow-toast: 0 0 0 1px var(--hairline), 0 8px 28px -10px rgb(0 0 0 / 0.8);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+      --segmented-lift: 0 0 0 1px rgb(234 232 230 / 0.1);
+      --shadow-float: 0 2px 6px rgb(0 0 0 / 0.5), 0 16px 32px -12px rgb(0 0 0 / 0.8);
+      --shadow-bar: 0 -1px 0 var(--hairline), 0 -8px 24px -12px rgb(0 0 0 / 0.7);
+      --shadow-pop: 0 0 0 1px var(--hairline), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+      --shadow-sheet: 0 -1px 0 var(--hairline), 0 -8px 32px -12px rgb(0 0 0 / 0.7);
+      --shadow-toast: 0 0 0 1px var(--hairline), 0 8px 28px -10px rgb(0 0 0 / 0.8);
+    }
+  }
+}
 /* iOS: SF Pro qua font hệ thống (-apple-system tự chọn SF Pro Text/Display theo cỡ chữ).
    SF Pro không được phép tự host trên web, nên chỉ hiển thị trên máy Apple. Manrope không tải trên iOS vì không được dùng. */
 :root[data-platform='ios'] {
@@ -187,7 +291,7 @@ a { color: var(--brand-red-dark); text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 
 ::selection { background: var(--brand-red-tint); color: var(--brand-red-dark); }
-:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; border-radius: 4px; }
 /* App di động: không hiện thanh cuộn (vẫn cuộn được bằng chạm, chuột, bàn phím). */
 html, * { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
@@ -368,7 +472,7 @@ a.item:active { background: var(--interactive-hover); }
    và sau tên của đơn/đề nghị chờ duyệt mà người dùng chưa mở. Luôn đi kèm chữ ẩn cho trình đọc màn hình. Dùng qua AlertText.vue. */
 .alert-dot {
   display: inline-block; vertical-align: 0.1em; margin-inline-start: 6px;
-  inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--brand-red);
+  inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--brand-red-ui);
 }
 @media (forced-colors: active) { .alert-dot { background: CanvasText; } }
 
@@ -490,7 +594,7 @@ dd { margin-inline-start: 0; }
   transition: border-color 150ms var(--ease-out);
 }
 .input::placeholder, .textarea::placeholder { color: var(--placeholder); }
-.input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 0; border-color: var(--brand-red); }
+.input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 0; border-color: var(--brand-red-ui); }
 .input:user-invalid, .select:user-invalid, .textarea:user-invalid, [aria-invalid='true'] { border-color: var(--rejected-text); }
 .textarea { min-block-size: 96px; resize: vertical; field-sizing: content; line-height: var(--lh-body); }
 .select {
@@ -539,7 +643,7 @@ dd { margin-inline-start: 0; }
   .select:has(option[value='']:checked) { color: var(--placeholder); }
   .select option:hover, .select option:focus-visible { background: var(--interactive-hover); outline: 0; }
   .select option:checked { font-weight: 600; }
-  .select option::checkmark { order: 1; margin-inline-start: auto; color: var(--brand-red); }
+  .select option::checkmark { order: 1; margin-inline-start: auto; color: var(--brand-red-ui); }
 }
 input[type='date'], input[type='time'] { min-inline-size: 0; }
 /* DateInput: hai ô ngày cạnh nhau (Từ ngày – Đến hết ngày) ở màn 360–393px chỉ đủ chỗ cho ngày, bỏ icon để không cắt chữ. */
@@ -561,12 +665,12 @@ fieldset.form-card > legend + * { clear: both; }
 }
 .radio-dot::before {
   content: ''; inline-size: 12px; block-size: 12px; border-radius: 50%;
-  background: var(--brand-red); transform: scale(0);
+  background: var(--brand-red-ui); transform: scale(0);
   transition: transform 150ms var(--ease-out);
 }
-.radio-dot:checked { border-color: var(--brand-red); }
+.radio-dot:checked { border-color: var(--brand-red-ui); }
 .radio-dot:checked::before { transform: scale(1); }
-.radio-dot:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.radio-dot:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 
 /* Bộ chọn phân đoạn */
 .segmented {
@@ -593,16 +697,16 @@ fieldset.form-card > legend + * { clear: both; }
    thấy xấu). Segmented là chuyển phần trong màn, khác chip lọc nhóm (đỏ nhạt), nên hai loại không còn trông giống nhau.
    Đỏ trong segmented chỉ còn là chấm báo việc chờ. Viền mảnh + bóng sát mép, trung tính. */
 .segmented label:has(input:checked) {
-  background: var(--field); color: var(--ink); font-weight: 600;
-  box-shadow: 0 0 0 1px rgb(24 24 27 / 0.08), 0 1px 3px rgb(24 24 27 / 0.12);
+  background: var(--segmented-on); color: var(--ink); font-weight: 600;
+  box-shadow: var(--segmented-lift);
 }
 /* Trong khối xám (form, nhóm): rãnh xám đậm hơn một bậc để con trượt trắng vẫn nổi. */
 .form-card .segmented, .group .segmented { background: var(--interactive-hover); }
 /* Mục chưa chọn: rê chuột đậm chữ, nhấn có nền. Mục đang chọn không đổi khi rê hay nhấn. */
 @media (hover: hover) { .segmented label:not(:has(input:checked, input:disabled)):hover { color: var(--ink); } }
-.segmented label:not(:has(input:checked, input:disabled)):active { background: rgb(24 24 27 / 0.06); color: var(--ink); }
+.segmented label:not(:has(input:checked, input:disabled)):active { background: var(--segmented-press); color: var(--ink); }
 @media (forced-colors: active) { .segmented label:has(input:checked) { outline: 2px solid CanvasText; } }
-.segmented label:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: -3px; }
+.segmented label:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: -3px; }
 /* Khung hẹp (vd. 360px): nhãn 13px để bốn mục (Duyệt đơn, Bộ phận, Đánh giá, Tuyển dụng) vẫn vừa một hàng.
    Chữ phóng to đến mức không vừa: bốn mục chia 2×2 cho cân, không để lệch 3 + 1. Ngưỡng tính theo em của chữ. */
 @container page (inline-size < 21em) { .segmented label { font-size: var(--fs-meta); } }
@@ -628,10 +732,10 @@ fieldset.form-card > legend + * { clear: both; }
   transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .fchip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.fchip:has(input:checked) { background-color: var(--brand-red-tint); color: var(--brand-red-dark); font-weight: 600; box-shadow: inset 0 0 0 1px rgb(154 16 35 / 0.18); }
+.fchip:has(input:checked) { background-color: var(--brand-red-tint); color: var(--brand-red-dark); font-weight: 600; box-shadow: inset 0 0 0 1px var(--chip-ring); }
 @media (hover: hover) { .fchip:not(:has(input:checked)):hover { background-color: var(--interactive-hover); color: var(--ink); } }
 .fchip:not(:has(input:checked)):active { background-color: var(--interactive-pressed); color: var(--ink); }
-.fchip:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: -4px; }
+.fchip:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: -4px; }
 @media (forced-colors: active) { .fchip { border-color: Canvas; } .fchip:has(input:checked) { outline: 2px solid CanvasText; outline-offset: -4px; } }
 /* Dòng meta ngay dưới chip: số mục của nhóm đang chọn và câu tóm tắt. */
 .chips-meta { padding: 4px 4px 10px; }
@@ -669,7 +773,7 @@ fieldset.form-card > legend + * { clear: both; }
 /* ---------- Skeleton ---------- */
 .skeleton {
   display: block; border-radius: 8px; background: var(--skeleton);
-  background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+  background-image: linear-gradient(90deg, transparent, var(--shimmer), transparent);
   background-size: 200% 100%; background-repeat: no-repeat;
   animation: shimmer 1.4s ease-in-out infinite;
 }
@@ -727,7 +831,7 @@ fieldset.form-card > legend + * { clear: both; }
 }
 .toggle-switch:checked { background: var(--brand-red); }
 .toggle-switch:checked::before { translate: 20px 0; }
-.toggle-switch:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 3px; }
+.toggle-switch:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 3px; }
 .toggle-switch:disabled { opacity: 0.5; cursor: default; }
 @media (forced-colors: active) { .toggle-switch { border: 1px solid CanvasText; } .toggle-switch::before { background: CanvasText; } }
 
@@ -738,7 +842,7 @@ fieldset.form-card > legend + * { clear: both; }
   font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--ink);
   text-align: start; cursor: pointer;
 }
-.tl-more:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 2px; border-radius: var(--r-sm, 6px); }
+.tl-more:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; border-radius: var(--r-sm, 6px); }
 
 /* Khối bản tin (Tin tức: số mới nhất; trang số bản tin: bài dẫn đầu; Trang chủ: bản tin mới nhất). Dải đỏ 4px vẽ
    bằng bóng trong để đi theo bo góc. Viền mảnh để khối không chìm vào nền trắng. */
@@ -761,7 +865,7 @@ fieldset.form-card > legend + * { clear: both; }
 }
 @media (hover: hover) { .bar-action:hover:not(:disabled) { background: var(--brand-red-hover); } }
 .bar-action:active:not(:disabled) { background: var(--brand-red-pressed); }
-.bar-action:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.bar-action:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .bar-action:disabled { cursor: progress; }
 /* Xuất Excel: màu xanh của Excel để nhận ra ngay là file bảng tính. Chữ trắng trên #107c41 đạt 5.3:1. */
 .bar-action--excel { background: var(--excel-green); }

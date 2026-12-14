@@ -7,9 +7,9 @@ import { KIND_LIST, REQUEST_KINDS } from '@/lib/requests.js'
 import { attendanceTracked } from '@/stores/session.js'
 
 const route = useRoute()
-// Người không chấm công (Ban Giám đốc, 14/12/2026) chỉ còn đơn nghỉ phép; các đơn sửa công, đổi ca, OT, WFH
+// Người không chấm công (Ban Giám đốc, 14/12/2026) chỉ còn đơn nghỉ phép; các đơn sửa công, OT, WFH
 // đều ghi vào bảng công nên không áp dụng.
-const ATTENDANCE_KINDS = ['wfh', 'shift', 'checkin', 'ot']
+const ATTENDANCE_KINDS = ['wfh', 'checkin', 'ot']
 const kinds = !attendanceTracked() ? KIND_LIST.filter((k) => !ATTENDANCE_KINDS.includes(k.key)) : KIND_LIST
 const router = useRouter()
 

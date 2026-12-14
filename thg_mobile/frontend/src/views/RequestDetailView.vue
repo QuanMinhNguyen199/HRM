@@ -1,8 +1,8 @@
 <script setup>
 // Chi tiết một đơn. Dùng chung cho người gửi (route "request") và người duyệt (route "approval-detail").
-import { computed, ref, nextTick } from 'vue'
+import { computed, ref, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { LoaderCircle, CircleAlert, Send, Check, X, Ban, FileText, ChevronDown, ChevronUp } from '@/lib/icons.js'
+import { LoaderCircle, CircleAlert, Send, Check, X, Ban, FileText, ChevronDown, ChevronUp, Info } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -11,7 +11,7 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { REQUEST_KINDS } from '@/lib/requests.js'
+import { REQUEST_KINDS, STATUS } from '@/lib/requests.js'
 import { fmtDate, fmtRange, fmtDateTime, relativeTime, workingDaysBetween } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
@@ -24,6 +24,26 @@ const backTo = asApprover ? { name: 'manage-approvals' } : { name: 'requests' }
 const { data: r, error, loading, run } = useAsync(() => api.getRequest(route.params.id))
 // Người duyệt đã mở đơn này: bỏ dấu "chưa xem" ở màn Quản lý.
 if (asApprover) markSeen('approval', route.params.id)
+// Mở đơn đi cùng (cùng màn, khác mã đơn): tải lại theo mã mới.
+watch(() => route.params.id, (id, old) => {
+  if (!id || id === old) return
+  if (asApprover) markSeen('approval', id)
+  r.value = null
+  run()
+})
+
+// Kỳ nghỉ thiếu phép tách thành hai đơn (phép năm + không lương): đọc đơn đi cùng để biết trạng thái của nó.
+const pair = ref(null)
+async function loadPair() {
+  const id = r.value?.fields?.pairId
+  pair.value = null
+  if (!id) return
+  try { pair.value = await api.getRequest(id) } catch { pair.value = { id, status: null } }
+}
+watch(() => r.value?.fields?.pairId, loadPair)
+// Hủy, duyệt hay từ chối đơn này thì đơn đi cùng đi theo, nếu nó còn chờ duyệt.
+const together = computed(() => pair.value?.status === 'open')
+const pairPart = computed(() => (r.value?.fields?.convertedFrom ? 'phần phép năm' : 'phần nghỉ không lương'))
 
 const kind = computed(() => (r.value ? REQUEST_KINDS[r.value.kind] : null))
 
@@ -36,6 +56,9 @@ const details = computed(() => {
     case 'leave': {
       const base = f.mode === 'hours'
         ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
+        : f.halfDay && f.to && f.to !== f.from
+          // Đơn nhiều ngày có một nửa ngày (vd. phần phép năm hoặc phần không lương của kỳ thiếu phép).
+          ? [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Nửa ngày', `${fmtDate(f.halfDayDate ?? f.from)} · ${f.halfDaySession ? HALF_SESSIONS[f.halfDaySession].off.toLowerCase() : 'chưa xác định buổi'}`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
         : f.halfDay
           ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.from)], ['Buổi nghỉ', f.halfDaySession ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())} ${halfFrame(f.halfDaySession)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
           : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
@@ -44,14 +67,12 @@ const details = computed(() => {
       if (f.notice) policy.push(['Hình thức', f.late ? 'Nghỉ đột xuất, báo muộn quá 24 giờ' : NOTICE_LABEL[f.notice]])
       if (f.deductDays != null && f.deductDays !== f.totalDays) policy.push(['Trừ phép năm', `${fmtNumber(f.deductDays)} ngày (x1,5 do báo muộn)`])
       if (f.advanceDays) policy.push(['Tạm ứng phép', `${fmtNumber(f.advanceDays)} ngày, cần cả Công ty duyệt`])
-      if (f.convertedFrom) policy.push(['Ghi chú', `Thiếu ${f.convertedFrom.toLowerCase()} nên gửi thành nghỉ không lương`])
+      if (f.convertedFrom) policy.push(['Ghi chú', f.pairId ? `Phần thiếu ${f.convertedFrom.toLowerCase()} của kỳ nghỉ, gửi thành nghỉ không lương` : `Thiếu ${f.convertedFrom.toLowerCase()} nên gửi thành nghỉ không lương`])
       if (f.handover) policy.push(['Bàn giao việc gấp', f.handover])
       return [...base, ...policy]
     }
     case 'wfh':
       return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
-    case 'shift':
-      return [['Đổi sang', f.shiftType], ['Thời gian', fmtRange(f.from, f.to)]]
     case 'checkin':
       return [['Ngày', fmtDate(f.date)], ['Giờ vào đúng', f.timeIn || 'Không sửa'], ['Giờ ra đúng', f.timeOut || 'Không sửa']]
     case 'ot':
@@ -82,9 +103,11 @@ const cancelling = ref(false)
 async function confirmCancel() {
   cancelling.value = true
   try {
+    const both = together.value
     r.value = await api.cancelRequest(r.value.id).then((x) => ({ ...x, mine: true, canDecide: false }))
     cancelSheet.value.close()
-    toast('Đã hủy đơn', 'success')
+    toast(both ? 'Đã hủy cả 2 đơn của kỳ nghỉ' : 'Đã hủy đơn', 'success')
+    loadPair()
   } catch (e) {
     cancelSheet.value.close()
     toast(e.message, 'error')
@@ -113,11 +136,14 @@ async function confirmDecide() {
   }
   deciding.value = true
   try {
+    const both = together.value
     const updated = await api.decideRequest(r.value.id, decision.value, note.value)
     r.value = { ...updated, mine: false, canDecide: false }
     decideSheet.value.close()
     note.value = ''
-    toast(decision.value === 'approved' ? 'Đã duyệt đơn' : 'Đã từ chối đơn', 'success')
+    const what = both ? 'cả 2 đơn của kỳ nghỉ' : 'đơn'
+    toast(decision.value === 'approved' ? `Đã duyệt ${what}` : `Đã từ chối ${what}`, 'success')
+    loadPair()
   } catch (e) {
     noteError.value = e.message
   } finally {
@@ -162,13 +188,22 @@ async function confirmDecide() {
             <dd class="pre">{{ r.fields.reason }}</dd>
             <dt>Người duyệt</dt>
             <dd>{{ r.approver }}</dd>
+            <template v-if="r.fields.pairId">
+              <dt>Đi cùng đơn</dt>
+              <dd>
+                <RouterLink class="file-link" :to="{ name: route.name, params: { id: r.fields.pairId } }">
+                  <span class="num">{{ r.fields.pairId }}</span>
+                </RouterLink>
+                <span class="pair-sub">{{ pairPart.replace(/^./, (c) => c.toUpperCase()) }} của cùng kỳ nghỉ<template v-if="pair?.status"> · {{ STATUS[pair.status]?.label }}</template></span>
+              </dd>
+            </template>
             <template v-if="r.fields.certificate">
               <dt>Giấy chứng nhận</dt>
               <dd>
                 <a v-if="r.fields.certificate.url" class="file-link" :href="r.fields.certificate.url" target="_blank" rel="noopener">
                   <FileText :size="18" aria-hidden="true" /><span>{{ r.fields.certificate.name }}</span>
                 </a>
-                <template v-else>{{ r.fields.certificate.name }} <span class="meta">(bản minh họa, không kèm file)</span></template>
+                <template v-else>{{ r.fields.certificate.name }}</template>
               </dd>
             </template>
           </dl>
@@ -207,13 +242,14 @@ async function confirmDecide() {
     <button type="button" class="btn btn--secondary btn--block" @click="cancelSheet.open()">Hủy đơn</button>
   </div>
 
-  <BottomSheet ref="cancelSheet" title="Hủy đơn này?">
-    <p class="lead">Đơn sẽ chuyển sang “Đã hủy” và người duyệt không cần xử lý nữa. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
+  <BottomSheet ref="cancelSheet" :title="together ? 'Hủy kỳ nghỉ này?' : 'Hủy đơn này?'">
+    <p v-if="together" class="lead">Cả 2 đơn của kỳ nghỉ, phần phép năm và phần nghỉ không lương, sẽ chuyển sang “Đã hủy”. Phòng Nhân sự nhận thông báo. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
+    <p v-else class="lead">Đơn sẽ chuyển sang “Đã hủy” và người duyệt không cần xử lý nữa. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="cancelSheet.close()">Giữ đơn</button>
         <button type="button" class="btn btn--danger" :disabled="cancelling" @click="confirmCancel">
-          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> Hủy đơn
+          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> {{ together ? 'Hủy 2 đơn' : 'Hủy đơn' }}
         </button>
       </div>
     </template>
@@ -221,6 +257,10 @@ async function confirmDecide() {
 
   <BottomSheet ref="decideSheet" :title="decision === 'approved' ? 'Duyệt đơn' : 'Từ chối đơn'">
     <p v-if="r" class="lead sheet-lead">{{ r.employeeName }} · {{ kind?.label }}</p>
+    <p v-if="r && together" class="notice notice--info sheet-pair">
+      <Info :size="18" aria-hidden="true" />
+      <span>Áp dụng cho cả 2 đơn của kỳ nghỉ: phần phép năm và phần nghỉ không lương. Phòng Nhân sự nhận thông báo.</span>
+    </p>
     <div class="field">
       <label class="field__label" for="decide-note">
         {{ decision === 'approved' ? 'Ghi chú (không bắt buộc)' : 'Lý do từ chối' }}
@@ -232,7 +272,7 @@ async function confirmDecide() {
     <template #footer>
       <button type="button" class="btn btn--block" :class="decision === 'approved' ? 'btn--primary' : 'btn--danger'" :disabled="deciding" @click="confirmDecide">
         <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />
-        {{ decision === 'approved' ? 'Xác nhận duyệt' : 'Xác nhận từ chối' }}
+        {{ decision === 'approved' ? (together ? 'Duyệt 2 đơn' : 'Xác nhận duyệt') : (together ? 'Từ chối 2 đơn' : 'Xác nhận từ chối') }}
       </button>
     </template>
   </BottomSheet>
@@ -254,6 +294,8 @@ async function confirmDecide() {
 .kv--card { padding: 2px 12px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 14px; }
+.sheet-pair { margin-block-end: 14px; }
+.pair-sub { display: block; color: var(--text-2); font-weight: 400; font-size: var(--fs-secondary); }
 
 .timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
 .tl-more-row { padding-block-start: 0; }

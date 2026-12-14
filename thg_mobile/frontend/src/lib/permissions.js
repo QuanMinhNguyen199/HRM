@@ -10,7 +10,7 @@ export const APP_ROLES = [
 export const ROLE_LABEL = Object.fromEntries(APP_ROLES.map((r) => [r.key, r.label]))
 
 export const PERMS = [
-  { key: 'attendance.company', label: 'Chấm công toàn công ty, sửa giờ chấm công', roles: ['hr'] },
+  { key: 'attendance.company', label: 'Chấm công toàn công ty, sửa giờ chấm công, duyệt đơn sửa giờ vào – ra', roles: ['hr'] },
   { key: 'news.publish', label: 'Đăng bản tin', roles: ['hr'] },
   { key: 'jobs.manage', label: 'Tạo, sửa, gỡ tin tuyển dụng', roles: ['hr'] },
   { key: 'requisitions.decide', label: 'Duyệt đề nghị tuyển dụng (bước Phòng Nhân sự)', roles: ['hr'] },

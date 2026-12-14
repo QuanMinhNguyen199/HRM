@@ -62,6 +62,8 @@ export const getFormOptions = () => call('get_form_options')
 export const listMyRequests = () => call('list_my_requests')
 export const getRequest = (id) => call('get_request', { name: id })
 export const createRequest = (kind, fields) => call('create_request', { kind, fields })
+// Kỳ nghỉ thiếu phép: hai đơn (phép năm + không lương) tạo trong cùng một request, lỗi thì không đơn nào được tạo.
+export const createLeaveSplit = (fields) => call('create_leave_split', { fields })
 export const cancelRequest = (id) => call('cancel_request', { name: id })
 // Giấy tờ đính kèm đơn (giấy chứng nhận bệnh viện). File riêng tư; server gắn vào Leave Application sau khi tạo đơn.
 export async function uploadAttachment(file) {

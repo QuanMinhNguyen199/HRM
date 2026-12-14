@@ -115,7 +115,7 @@ const tabs = computed(() => [
 .issue__link { color: inherit; text-decoration: none; }
 .issue__link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .issue__link:focus-visible { outline: none; }
-.issue:has(.issue__link:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: 2px; }
+.issue:has(.issue__link:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 @media (hover: hover) { .issue:has(.issue__link:hover) { background: var(--interactive-soft); } }
 .issue:has(.issue__link:active) { background: var(--interactive-hover); }
 .issue__meta { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); }
@@ -137,7 +137,7 @@ const tabs = computed(() => [
   display: grid; gap: 2px; min-block-size: var(--target-size); padding: 12px 10px; border-radius: var(--r-inner);
   color: var(--ink); text-decoration: none;
 }
-.inside__link:focus-visible { outline: 3px solid var(--brand-red); outline-offset: -3px; }
+.inside__link:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: -3px; }
 @media (hover: hover) { .inside__link:hover { background: var(--news-paper-pressed); } }
 .inside__link:active { background: var(--news-paper-pressed); }
 .inside__t { font-weight: 500; line-height: var(--lh-label); text-wrap: pretty; overflow-wrap: break-word; }

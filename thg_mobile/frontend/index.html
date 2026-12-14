@@ -7,8 +7,12 @@
     <meta name="format-detection" content="telephone=no" />
     <!-- Chrome Android 146+: theo cỡ chữ của hệ điều hành (rem lớn theo). Trình duyệt khác bỏ qua. Không đặt font-size cho html. -->
     <meta name="text-scale" content="scale" />
-    <meta name="theme-color" content="#f5f5f5" />
-    <meta name="color-scheme" content="light" />
+    <!-- Sáng/tối: mặc định theo máy. Lựa chọn ở Cá nhân → Giao diện lưu trong localStorage (lib/theme.js);
+         script nhỏ dưới đây đặt lại ngay để không nháy sai màu khi mở app. -->
+    <meta name="color-scheme" content="light dark" />
+    <script>try{var t=localStorage.getItem('thg-color-scheme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t}catch(e){}</script>
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="App nội bộ THG: nghỉ phép, đơn từ, duyệt đơn, đánh giá, bản tin và tin tuyển dụng." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

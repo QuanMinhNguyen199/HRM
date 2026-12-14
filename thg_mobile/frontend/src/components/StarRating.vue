@@ -58,7 +58,7 @@ const word = computed(() => (model.value ? WORDS[model.value] : 'Chưa chấm'))
 .rating__star.is-on .rating__line { color: var(--star-stroke); }
 @media (hover: hover) { .rating__star:hover { background: var(--interactive-hover); } }
 .rating__star:active { background: var(--interactive-pressed); }
-.rating__star:has(input:focus-visible) { outline: 3px solid var(--brand-red); outline-offset: -2px; }
+.rating__star:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: -2px; }
 /* Khung hẹp hoặc chữ to: chữ mô tả luôn nằm dưới hàng sao, để mọi tiêu chí trên một màn xếp giống nhau. */
 @container rating (inline-size < 21rem) {
   .rating__word { flex-basis: 100%; }

@@ -74,9 +74,9 @@ const DECIDE = computed(() => {
   const reviewer = a.value?.reviewer
   return {
     shortlisted: { title: 'Đạt vòng hồ sơ', note: 'Ghi chú cho trưởng bộ phận', hint: `${reviewer} nhận thông báo trên app, rồi xem hồ sơ và ghi chú này.`, button: `Chuyển cho ${reviewer}`, cls: 'btn--primary', done: `Đã chuyển hồ sơ cho ${reviewer}` },
-    interview: { title: 'Mời phỏng vấn', note: 'Ghi chú nội bộ', hint: 'Ghi chú không đưa vào email gửi ứng viên.', button: 'Mời phỏng vấn và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true },
+    interview: { title: 'Mời phỏng vấn', note: 'Ghi chú nội bộ', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Mời phỏng vấn và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true, mailNote: 'không kèm ghi chú' },
     hold: { title: 'Tạm giữ hồ sơ', note: 'Lý do tạm giữ', hint: 'Hồ sơ vẫn nằm trong nhóm Cần sàng lọc. Ứng viên không nhận email.', button: 'Tạm giữ', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
-    rejected: { title: 'Loại hồ sơ', note: 'Lý do loại', hint: 'Lý do chỉ lưu nội bộ, không đưa vào email gửi ứng viên.', button: 'Loại hồ sơ và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', required: true, mail: true },
+    rejected: { title: 'Loại hồ sơ', note: 'Lý do loại (nội bộ)', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Loại hồ sơ và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', required: true, mail: true, mailNote: 'không kèm lý do' },
     opinion: {
       title: 'Gửi ý kiến cho Phòng Nhân sự', note: pick.value === 'unfit' ? 'Lý do chưa phù hợp' : 'Nhận xét',
       hint: 'Phòng Nhân sự đọc ý kiến này rồi quyết định mời phỏng vấn hay không.', button: 'Gửi ý kiến', cls: 'btn--primary',
@@ -237,7 +237,6 @@ async function confirmDecide() {
           <FileText :size="22" aria-hidden="true" class="file__icon" />
           <span class="file__text">
             <span class="file__name">{{ a.cv.name }}</span>
-            <span class="meta">Bản minh họa, không kèm file</span>
           </span>
         </p>
         <p v-else class="meta aside">Hồ sơ không kèm CV.</p>
@@ -314,7 +313,7 @@ async function confirmDecide() {
     </div>
     <details v-if="d.mail && a" class="mail" :open="previewOpen" @toggle="onPreviewToggle">
       <summary class="mail__sum">
-        Xem email gửi ứng viên
+        Xem email gửi ứng viên<template v-if="d.mailNote"> ({{ d.mailNote }})</template>
         <span class="meta mail__to">{{ a.email }}</span>
       </summary>
       <div class="mail__body" aria-live="polite">
@@ -325,7 +324,6 @@ async function confirmDecide() {
           <p class="mail__subject">{{ preview.subject }}</p>
           <p class="pre mail__text">{{ preview.body }}</p>
         </template>
-        <p v-if="api.isDemo" class="meta">Bản minh họa không gửi email thật, chỉ ghi vào quá trình xử lý.</p>
       </div>
     </details>
     <template #footer>

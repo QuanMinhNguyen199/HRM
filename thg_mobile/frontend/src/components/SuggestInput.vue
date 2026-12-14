@@ -81,5 +81,5 @@ function pick(o) {
   .sugg__opt:hover::before, .sugg__opt:hover + .sugg__opt::before { opacity: 0; }
 }
 .sugg__opt:active { background: var(--interactive-hover); }
-.sugg__opt:focus-visible { outline: 3px solid var(--brand-red); outline-offset: -3px; }
+.sugg__opt:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: -3px; }
 </style>

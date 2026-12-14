@@ -118,7 +118,8 @@ async function submit() {
             <input id="compensation" v-model="salaryText" class="input num affix__input" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" aria-describedby="compensation-hint" />
             <span class="affix__unit" aria-hidden="true">đ/tháng</span>
           </div>
-          <span id="compensation-hint" class="field__hint">Lương tháng, đơn vị đồng. Có thể để trống.</span>
+          <!-- Đơn vị "đ/tháng" hiện cạnh ô nhưng ẩn với trình đọc màn hình, nên câu mô tả vẫn đọc đủ đơn vị. -->
+          <span id="compensation-hint" class="field__hint">Có thể để trống.<span class="visually-hidden"> Đơn vị: đồng mỗi tháng.</span></span>
         </div>
       </div>
 

@@ -196,7 +196,6 @@ const clearLine = computed(() => {
             <span class="row__icon" aria-hidden="true"><FileText :size="20" /></span>
             <span class="row__body">
               <span class="row__title file-name">{{ r.letter.name }}</span>
-              <span class="row__sub">File minh họa, không mở được</span>
             </span>
           </div>
         </div>
