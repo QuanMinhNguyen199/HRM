@@ -19,7 +19,29 @@ SOURCES = "website\nemail\nreferral\nother"
 # api.py đổi sang 'am', 'pm' cho app (HALF_SESSION).
 HALF_DAY_SESSIONS = "\nSáng\nChiều"
 
+# Loại hợp đồng để tính thời hạn báo trước khi nghỉ việc (đơn xin nghỉ việc, 14/12/2026). Frappe HR chuẩn chỉ có
+# Employment Type (Full-time, Intern…), không nói thời hạn hợp đồng. Số ngày báo trước theo Bộ luật Lao động 2019
+# (Điều 35, Điều 27) nằm ở api.py (CONTRACT_NOTICE). Để trống: app không tự đoán, báo Phòng Nhân sự kiểm tra.
+CONTRACT_TYPES = "\nKhông xác định thời hạn\nXác định thời hạn 12–36 tháng\nDưới 12 tháng\nThử việc"
+# Vai trò Ban Giám đốc: bước duyệt cuối của đơn nghỉ việc. Người quản trị Frappe gán cho từng người.
+DIRECTOR_ROLE = "THG Director"
+
 CUSTOM_FIELDS = {
+    "Employee": [
+        {"fieldname": "thg_contract_type", "fieldtype": "Select", "options": CONTRACT_TYPES,
+         "label": "Loại hợp đồng (THG)", "insert_after": "employment_type",
+         "description": "Dùng để tính thời hạn báo trước khi nghỉ việc trên app THG Nội bộ.", "translatable": 0},
+        # Quyền theo tính năng Ban Giám đốc bật/tắt riêng cho người này trên app (JSON {"news.publish": true}).
+        # Trống: theo vai trò. Danh sách quyền ở api.py (PERMS).
+        {"fieldname": "thg_permission_overrides", "fieldtype": "Small Text", "label": "Quyền riêng trên app (THG)",
+         "insert_after": "thg_contract_type", "hidden": 1, "read_only": 1, "translatable": 0},
+    ],
+    # Đề nghị tuyển dụng: Phòng Nhân sự duyệt xong thì chờ Ban Giám đốc duyệt cuối (14/12/2026).
+    "Job Requisition": [
+        {"fieldname": "thg_director_pending", "fieldtype": "Check", "label": "Chờ Ban Giám đốc duyệt",
+         "insert_after": "status", "read_only": 1, "default": "0",
+         "description": "Bật khi Phòng Nhân sự đã duyệt trên app THG Nội bộ; tắt khi Ban Giám đốc duyệt hoặc từ chối."},
+    ],
     "Leave Application": [
         {"fieldname": "thg_half_day_session", "fieldtype": "Select", "options": HALF_DAY_SESSIONS,
          "label": "Buổi nghỉ (nửa ngày)", "insert_after": "half_day_date", "depends_on": "eval:doc.half_day",
@@ -82,6 +104,13 @@ EMAIL_TEMPLATES = {
 def setup():
     create_custom_fields(CUSTOM_FIELDS, update=True)
     setup_email_templates()
+    setup_roles()
+
+
+def setup_roles():
+    """Tạo vai trò Ban Giám đốc nếu chưa có. Không gán cho ai: người quản trị Frappe tự gán."""
+    if not frappe.db.exists("Role", DIRECTOR_ROLE):
+        frappe.get_doc({"doctype": "Role", "role_name": DIRECTOR_ROLE, "desk_access": 0}).insert(ignore_permissions=True)
 
 
 def setup_email_templates():

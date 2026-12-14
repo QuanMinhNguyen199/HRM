@@ -12,15 +12,29 @@ import { getLastUser, setLastUser, clearLastUser } from '@/lib/lastUser.js'
 
 const route = useRoute()
 const router = useRouter()
-// Bản minh họa: chọn nhanh một trong ba tài khoản thử để xem phân quyền khác nhau.
+// Bản minh họa: chọn nhanh một trong các tài khoản thử để xem phân quyền khác nhau.
+// Nhóm theo cấp để dễ phân biệt (người dùng 14/12/2026): tên vai trò đứng đầu dòng, tên người ở dòng phụ.
+// THG: Phòng Nhân sự làm luôn kế toán nên chỉ có một tài khoản HR Executive.
 const ROLE_NOTE = {
-  staff: 'Nhân viên: gửi đơn, xem bản tin',
-  manager: 'Trưởng bộ phận: duyệt đơn, cho ý kiến hồ sơ ứng tuyển',
-  hr: 'Phòng Nhân sự: đăng tin tuyển dụng và bản tin',
+  staff: { role: 'Nhân viên', does: 'Gửi đơn, xem bảng công và bản tin' },
+  manager: { role: 'Trưởng bộ phận', does: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng' },
+  director: { role: 'Ban Giám đốc', does: 'Quản lý nhân viên và quyền, duyệt cuối nghỉ việc và tuyển dụng' },
+  hr: { role: 'Nhân sự – Kế toán', does: 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' },
 }
+const DEMO_GROUPS = [
+  { key: 'staff', label: 'Cấp nhân viên', keys: ['staff'] },
+  { key: 'lead', label: 'Cấp quản lý', keys: ['manager', 'director'] },
+  { key: 'office', label: 'Phòng chức năng', keys: ['hr'] },
+]
 const accounts = api.isDemo && api.demoAccounts ? api.demoAccounts() : []
+const demoGroups = DEMO_GROUPS.map((g) => ({ ...g, list: accounts.filter((a) => g.keys.includes(a.key)) })).filter((g) => g.list.length)
 // Đã đăng nhập trên máy này: điền sẵn email, chỉ hỏi mật khẩu. Nút X để đổi sang tài khoản khác.
 const last = ref(getLastUser())
+// Bản minh họa: tài khoản thử đã bỏ (vd. Kế toán, 14/12/2026) thì quên luôn, không hiện thẻ của người không còn.
+if (api.isDemo && last.value && !accounts.some((a) => a.email === last.value.email)) {
+  clearLastUser()
+  last.value = null
+}
 const usr = ref(last.value?.email ?? (api.isDemo ? accounts.find((a) => a.key === 'manager')?.email ?? '' : ''))
 // Bản minh họa: chọn tài khoản thử khác thì thẻ tài khoản đổi theo.
 const lastName = computed(() => accounts.find((a) => a.email === usr.value)?.name ?? last.value?.name ?? '')
@@ -125,14 +139,17 @@ async function submit() {
 
     <fieldset v-if="accounts.length" class="demo">
       <legend class="demo__legend">Tài khoản thử</legend>
-      <div class="group">
-        <label v-for="a in accounts" :key="a.key" class="row demo__opt">
-          <span class="row__body">
-            <span class="row__title">{{ a.name }}</span>
-            <span class="row__sub">{{ ROLE_NOTE[a.key] }}</span>
-          </span>
-          <input v-model="usr" type="radio" name="demo-account" :value="a.email" class="radio-dot" />
-        </label>
+      <div v-for="g in demoGroups" :key="g.key" class="demo__group" role="group" :aria-labelledby="`demo-${g.key}`">
+        <p :id="`demo-${g.key}`" class="demo__group-h">{{ g.label }}</p>
+        <div class="group">
+          <label v-for="a in g.list" :key="a.key" class="row demo__opt">
+            <span class="row__body">
+              <span class="row__title">{{ ROLE_NOTE[a.key]?.role }}</span>
+              <span class="row__sub"><span class="demo__who">{{ a.name }}</span> · {{ ROLE_NOTE[a.key]?.does }}</span>
+            </span>
+            <input v-model="usr" type="radio" name="demo-account" :value="a.email" class="radio-dot" />
+          </label>
+        </div>
       </div>
       <p class="meta demo__note"><Info :size="14" aria-hidden="true" /> Dữ liệu giả lập. Mật khẩu nào cũng vào được.</p>
     </fieldset>
@@ -221,6 +238,9 @@ const BORE_TOP = +edgeY(LAYERS[0], BORE_X).toFixed(1)
 
 .demo { margin-block-start: 28px; }
 .demo__legend { font-weight: 600; margin-block-end: 8px; padding-inline: 4px; }
+.demo__group + .demo__group { margin-block-start: 16px; }
+.demo__group-h { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-2); padding: 0 4px 6px; }
+.demo__who { color: var(--ink); font-weight: 500; white-space: nowrap; }
 .demo__opt { cursor: pointer; }
 .demo__opt:has(:checked) .row__title { font-weight: 600; }
 .demo__note { display: flex; align-items: flex-start; gap: 6px; padding: 8px 4px 0; }

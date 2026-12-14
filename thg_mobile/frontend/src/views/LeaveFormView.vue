@@ -3,6 +3,7 @@ import { computed, reactive, ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Trash2, LoaderCircle, CircleAlert, Info, RotateCcw, FileUp, FileText } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
+import DateInput from '@/components/DateInput.vue'
 import { finishTo } from '@/lib/nav.js'
 import States from '@/components/States.vue'
 import Segmented from '@/components/Segmented.vue'
@@ -45,11 +46,9 @@ const unpaidType = computed(() => leaveTypes.value.find((t) => t.role === 'lwp')
 const typeHint = computed(() => {
   const t = selectedType.value
   if (!t) return 'Chọn loại nghỉ để xem số ngày còn lại.'
-  if (t.role === 'annual') return `Còn ${fmtNumber(t.remaining)} ngày đã tích lũy, đã trừ các đơn đang chờ duyệt. Mỗi tháng làm việc chính thức được cộng 1 ngày, tối đa ${opts.value.annual?.quota ?? POLICY.annualQuota} ngày/năm.`
-  if (t.remaining != null) return `Còn ${fmtNumber(t.remaining)} ngày, đã trừ các đơn đang chờ duyệt.`
-  if (t.role === 'sick') return 'Không trừ vào quỹ phép năm. Gửi được sau khi nghỉ, kèm ảnh hoặc PDF giấy chứng nhận của bệnh viện.'
-  if (t.role === 'maternity') return 'Không trừ vào quỹ phép năm. Gửi được sau khi nghỉ.'
-  return 'Loại nghỉ này không trừ vào quỹ phép năm.'
+  if (t.remaining != null) return `Còn ${fmtNumber(t.remaining)} ngày, đã trừ đơn chờ duyệt.`
+  if (t.role === 'sick' || t.role === 'maternity') return 'Không trừ phép năm. Gửi được sau khi nghỉ.'
+  return 'Không trừ phép năm.'
 })
 
 // Giấy chứng nhận của bệnh viện: bắt buộc với loại nghỉ role 'sick'. File chỉ giữ trong bộ nhớ, không lưu vào bản nháp.
@@ -276,11 +275,11 @@ function clearErr(k) { delete errors[k] }
           <div class="field-row">
             <div class="field">
               <label class="field__label" :for="`p${i}-from`">Từ ngày</label>
-              <input :id="`p${i}-from`" v-model="p.from" type="date" class="input" :min="addDays(todayStr(), -30)" required :aria-invalid="!!err(`p${i}-from`) || undefined" :aria-describedby="`p${i}-from-err`" @change="onFromChange(p); clearErr(`p${i}-from`)" />
+              <DateInput :id="`p${i}-from`" v-model="p.from" type="date" :min="addDays(todayStr(), -30)" required :aria-invalid="!!err(`p${i}-from`) || undefined" :aria-describedby="`p${i}-from-err`" @change="onFromChange(p); clearErr(`p${i}-from`)" />
             </div>
             <div class="field">
               <label class="field__label" :for="`p${i}-to`">Đến hết ngày</label>
-              <input :id="`p${i}-to`" v-model="p.to" type="date" class="input" :min="p.from || undefined" :aria-invalid="!!err(`p${i}-to`) || undefined" :aria-describedby="`p${i}-to-err`" @change="clearErr(`p${i}-to`)" />
+              <DateInput :id="`p${i}-to`" v-model="p.to" type="date" :min="p.from || undefined" :aria-invalid="!!err(`p${i}-to`) || undefined" :aria-describedby="`p${i}-to-err`" @change="clearErr(`p${i}-to`)" />
             </div>
           </div>
           <span v-if="err(`p${i}-from`)" :id="`p${i}-from-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-from`) }}</span>
@@ -290,7 +289,7 @@ function clearErr(k) { delete errors[k] }
         <template v-else>
           <div class="field">
             <label class="field__label" :for="`p${i}-date`">Ngày nghỉ</label>
-            <input :id="`p${i}-date`" v-model="p.date" type="date" class="input" required :aria-invalid="!!err(`p${i}-date`) || undefined" :aria-describedby="`p${i}-date-err`" @change="clearErr(`p${i}-date`)" />
+            <DateInput :id="`p${i}-date`" v-model="p.date" type="date" required :aria-invalid="!!err(`p${i}-date`) || undefined" :aria-describedby="`p${i}-date-err`" @change="clearErr(`p${i}-date`)" />
             <span v-if="err(`p${i}-date`)" :id="`p${i}-date-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-date`) }}</span>
           </div>
           <!-- Buổi nghỉ: bắt buộc, khung giờ hiện ngay trong lựa chọn (quy định THG 11/12/2026). -->
@@ -308,9 +307,8 @@ function clearErr(k) { delete errors[k] }
           </fieldset>
         </template>
 
-        <p class="meta num" aria-live="polite">
-          <template v-if="form.mode === 'full' && p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc</template>
-          <template v-else-if="form.mode === 'half' && p.date">Nửa ngày, tính 0,5 ngày phép dù nghỉ sáng hay chiều.</template>
+        <p v-if="form.mode === 'full'" class="meta num" aria-live="polite">
+          <template v-if="p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc</template>
         </p>
       </fieldset>
 
@@ -389,8 +387,7 @@ function clearErr(k) { delete errors[k] }
         </div>
         <div class="field">
           <label class="field__label" for="handover">Người nhận bàn giao việc gấp</label>
-          <input id="handover" v-model="form.handover" class="input" maxlength="140" aria-describedby="handover-hint" />
-          <span id="handover-hint" class="field__hint">Không bắt buộc. Người duyệt sẽ thấy ai xử lý việc gấp khi bạn nghỉ.</span>
+          <input id="handover" v-model="form.handover" class="input" maxlength="140" />
         </div>
       </div>
 
@@ -402,7 +399,7 @@ function clearErr(k) { delete errors[k] }
           <li v-for="(t, k) in recapPeriods" :key="k">{{ t }}</li>
         </ul>
         <dl class="kv summary">
-          <dt>Tổng thời gian nghỉ</dt>
+          <dt>Tổng cộng</dt>
           <dd class="num">{{ fmtNumber(totalDays) }} ngày<template v-if="form.periods.length > 1">, {{ form.periods.length }} kỳ</template></dd>
           <template v-if="selectedType?.role === 'annual' && annualDeduct > 0">
             <dt>Trừ phép năm</dt>
@@ -421,13 +418,14 @@ function clearErr(k) { delete errors[k] }
             <dd class="num">{{ fmtDate(backOn) }}</dd>
           </template>
           <dt>Người duyệt</dt>
-          <dd>{{ opts.approver }}<template v-if="form.choice === 'advance' && plan.canAdvance"> và Công ty</template></dd>
+          <!-- Không có người duyệt (vd. Ban Giám đốc không có quản lý trực tiếp): nói rõ thay vì để trống. -->
+          <dd>{{ opts.approver || 'Chưa đặt người duyệt, Phòng Nhân sự xử lý' }}<template v-if="form.choice === 'advance' && plan.canAdvance"> và Công ty</template></dd>
         </dl>
         <p v-if="overBalance" class="notice notice--warn">
           <CircleAlert :size="18" aria-hidden="true" />
           <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác để gửi được.</span>
         </p>
-        <p class="meta recap__note">Số ngày trên app là ước tính theo T2–T6. Frappe HR tính chính thức theo lịch nghỉ lễ của công ty.</p>
+        <p class="meta recap__note">Ước tính theo T2–T6, chưa trừ ngày lễ.</p>
       </section>
 
       <p v-if="serverError" id="server-error" class="notice notice--error" role="alert" tabindex="-1">

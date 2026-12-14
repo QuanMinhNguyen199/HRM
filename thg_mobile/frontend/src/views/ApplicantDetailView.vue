@@ -8,11 +8,12 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleAlert, ExternalLink, FileText, Info, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
+import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
-import { hasRole, toast } from '@/stores/session.js'
+import { can, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateTime, fmtPlainDateTime, isFutureLocal, nowLocalInput, relativeTime } from '@/lib/dates.js'
 import { markSeen } from '@/lib/seen.js'
@@ -21,7 +22,7 @@ import { STAGE, SOURCE, STEP, OPINION } from '@/lib/applicants.js'
 const route = useRoute()
 const { data: a, error, loading, run } = useAsync(() => api.getApplicant(route.params.id))
 markSeen('applicant', route.params.id)
-const isHr = hasRole('hr')
+const isHr = can('applicants.manage')
 // Hồ sơ chưa qua trưởng bộ phận thì "đạt" là chuyển cho trưởng bộ phận. Đã có ý kiến, hoặc tin không gắn
 // đề nghị tuyển dụng (không có ai xem), thì Phòng Nhân sự mời phỏng vấn luôn.
 const passTo = computed(() => (a.value?.reviewer && a.value.stage !== 'reviewed' ? 'shortlisted' : 'interview'))
@@ -286,7 +287,7 @@ async function confirmDecide() {
     <template v-if="decision === 'interview'">
       <div class="field">
         <label class="field__label" for="decide-at">Thời gian phỏng vấn <span class="field__req" aria-hidden="true">*</span></label>
-        <input id="decide-at" v-model="slot.at" type="datetime-local" class="input" :min="minAt" step="300" required :aria-invalid="!!slotError.at || undefined" aria-describedby="decide-at-err" @change="slotError.at = ''" />
+        <DateInput id="decide-at" v-model="slot.at" type="datetime-local" :min="minAt" step="300" required :aria-invalid="!!slotError.at || undefined" aria-describedby="decide-at-err" @change="slotError.at = ''" />
         <span v-if="slotError.at" id="decide-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
       </div>
       <div class="field">

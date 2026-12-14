@@ -9,7 +9,7 @@ import StatusChip from '@/components/StatusChip.vue'
 import AlertText from '@/components/AlertText.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
-import { hasRole } from '@/stores/session.js'
+import { can } from '@/stores/session.js'
 import { relativeTime } from '@/lib/dates.js'
 import { initials } from '@/lib/format.js'
 import { isSeen } from '@/lib/seen.js'
@@ -22,7 +22,7 @@ const props = defineProps({
   job: { type: String, default: '' }, // lọc theo một tin tuyển dụng (từ màn tin)
 })
 defineEmits(['retry'])
-const isHr = hasRole('hr')
+const isHr = can('applicants.manage') // Phòng Nhân sự, hoặc người được bật quyền sàng lọc hồ sơ
 
 const rows = computed(() => (props.items ?? []).filter((a) => !props.job || a.jobId === props.job))
 // Dòng người xem cần xử lý mà chưa mở thì có chấm "chưa xem".
@@ -84,7 +84,7 @@ const summary = computed(() => {
 
   <p v-if="job" class="notice notice--info filter">
     <span>Đang xem hồ sơ của <strong>{{ jobTitle || 'một tin tuyển dụng' }}</strong>.</span>
-    <RouterLink :to="{ name: 'manage', query: { tab: 'hiring', xem: 'ho-so' } }" class="filter__clear">Xem tất cả</RouterLink>
+    <RouterLink :to="{ name: 'manage-hiring', query: { xem: 'ho-so' } }" class="filter__clear">Xem tất cả</RouterLink>
   </p>
 
   <States v-if="loading && !items" kind="loading" />

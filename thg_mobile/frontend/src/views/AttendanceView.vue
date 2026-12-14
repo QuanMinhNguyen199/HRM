@@ -52,11 +52,14 @@ const summary = computed(() => {
     wfh: list.filter((a) => a.status === 'wfh').length,
   }
 })
-// Ngày cần để ý: đi muộn, về sớm, thiếu giờ ra, vắng; cả ngày có đơn nghỉ đang chờ hoặc bảng công ghi nửa ngày mà không có đơn.
-const attention = computed(() => (data.value ?? []).filter((a) => STATUS[a.status]?.attention || a.pendingLeave || a.halfMark))
+// Ngày cần để ý: đi muộn, về sớm, thiếu giờ ra, vắng; ngày có đơn nghỉ đang chờ, bảng công ghi nửa ngày mà không có
+// đơn, và ngày nghỉ nửa ngày đã qua mà thiếu log của buổi phải làm.
+const attention = computed(() => (data.value ?? []).filter((a) => STATUS[a.status]?.attention || a.pendingLeave || a.halfMark || a.halfGap))
 function attentionNote(a) {
-  if (a.pendingLeave) return a.pendingLeave.kind === 'full' ? 'có đơn nghỉ đang chờ duyệt' : `có đơn ${halfOff(a.pendingLeave.session).toLowerCase()} đang chờ duyệt`
-  if (a.halfMark) return 'bảng công ghi nửa ngày, không có đơn nghỉ đã duyệt'
+  if (a.halfGap === 'none') return 'Không có giờ vào – ra'
+  if (a.halfGap === 'out') return 'Thiếu giờ ra'
+  if (a.pendingLeave) return a.pendingLeave.kind === 'full' ? 'Đơn nghỉ chờ duyệt' : `Đơn ${halfOff(a.pendingLeave.session).toLowerCase()} chờ duyệt`
+  if (a.halfMark) return 'Bảng công ghi nửa ngày, chưa có đơn'
   return ''
 }
 
@@ -109,7 +112,7 @@ const sel = computed(() => byDate.value.get(selected.value))
 
       <!-- Quỹ đi muộn: con số cần nhìn nhất của màn này. -->
       <section v-if="late.data.value" class="late" aria-labelledby="late-title">
-        <h2 id="late-title" class="late__title">Quỹ đi muộn, về sớm {{ fmtMonth(`${late.data.value.month}-01`).toLowerCase() }}</h2>
+        <h2 id="late-title" class="late__title">Quỹ đi muộn {{ fmtMonth(`${late.data.value.month}-01`).toLowerCase() }}</h2>
         <p class="late__value num">
           <template v-if="late.data.value.over">Đã hết</template>
           <template v-else>Còn {{ fmtDuration(lateLeft) }}</template>
@@ -117,10 +120,10 @@ const sel = computed(() => byDate.value.get(selected.value))
         <div class="bar" role="img" :aria-label="`Đã dùng ${fmtDuration(late.data.value.used)} trên ${fmtDuration(late.data.value.allowance)}`">
           <span class="bar__used" :style="{ inlineSize: `${lateShare}%` }" />
         </div>
-        <p class="meta num">Đã dùng {{ fmtDuration(late.data.value.used) }} / {{ fmtDuration(late.data.value.allowance) }}. Quỹ trừ phần thiếu khi vào sau 9:00 hoặc về trước khi đủ 8 tiếng làm. Làm thêm không được cộng vào quỹ.</p>
+        <p class="meta num">Đã dùng {{ fmtDuration(late.data.value.used) }} / {{ fmtDuration(late.data.value.allowance) }}</p>
         <p v-if="late.data.value.over" class="notice notice--warn">
           <CircleAlert :size="18" aria-hidden="true" />
-          <span class="num">Đã thiếu quá {{ fmtDuration(late.data.value.over) }} so với quỹ tháng này. Phần vượt bị phạt theo quy định công ty.</span>
+          <span class="num">Vượt quỹ {{ fmtDuration(late.data.value.over) }}, phần vượt bị phạt theo quy định công ty.</span>
         </p>
       </section>
 
@@ -131,7 +134,6 @@ const sel = computed(() => byDate.value.get(selected.value))
           <div><dt>Thiếu giờ</dt><dd>{{ summary.short }}</dd></div>
           <div><dt>Làm từ xa</dt><dd>{{ summary.wfh }}</dd></div>
         </dl>
-        <p class="meta">Vào từ 8:00 đến 9:00, có mặt đủ 9,5 tiếng (8 tiếng làm, 1,5 tiếng nghỉ trưa).</p>
       </section>
 
       <section class="section cal" aria-labelledby="cal-title">
@@ -186,11 +188,8 @@ const sel = computed(() => byDate.value.get(selected.value))
           <DayLeaveNote :day="sel" />
           <p v-if="sel.adjusted" class="notice notice--info detail__adj">
             <Info :size="18" aria-hidden="true" />
-            <span>Phòng Nhân sự ({{ sel.adjusted.by }}) đã sửa giờ ngày này {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
+            <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
               <span class="num">Log máy: vào {{ sel.machine?.in ?? '—' }}, ra {{ sel.machine?.out ?? '—' }}.</span></span>
-          </p>
-          <p v-if="sel.lateMinutes || sel.earlyMinutes" class="meta num detail__note">
-            <template v-if="sel.lateMinutes">Vào muộn {{ sel.lateMinutes }} phút</template><template v-if="sel.lateMinutes && sel.earlyMinutes"> · </template><template v-if="sel.earlyMinutes">về sớm {{ sel.earlyMinutes }} phút</template>
           </p>
         </div>
       </section>
@@ -209,7 +208,7 @@ const sel = computed(() => byDate.value.get(selected.value))
         </div>
       </section>
 
-      <RouterLink :to="{ name: 'request-new', params: { kind: 'checkin' } }" class="btn btn--secondary btn--block fix">Giờ chấm công bị sai? Gửi đơn sửa giờ</RouterLink>
+      <RouterLink :to="{ name: 'request-new', params: { kind: 'checkin' } }" class="btn btn--secondary btn--block fix">Gửi đơn sửa giờ</RouterLink>
     </template>
   </main>
 </template>
@@ -289,7 +288,6 @@ const sel = computed(() => byDate.value.get(selected.value))
 .detail__times dd.time--forecast { font-weight: 500; }
 .detail__times dd.none { color: var(--text-3); font-weight: 500; font-size: var(--fs-body); padding-block: 2px; }
 .item__line b:not(.time) { font-weight: 400; }
-.detail__note { color: var(--text-2); }
 @container page (inline-size < 15em) { .detail__times { grid-template-columns: 1fr; } }
 
 .fix { margin-block-start: 20px; text-wrap: balance; text-align: center; }

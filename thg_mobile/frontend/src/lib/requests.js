@@ -22,6 +22,7 @@ export const STATUS = {
   // Chỉ dùng cho đề nghị tuyển dụng (On Hold, Filled của Job Requisition).
   on_hold: { label: 'Tạm hoãn', tone: 'hold' },
   filled: { label: 'Đã tuyển đủ', tone: 'approved' },
+  pending_director: { label: 'Chờ Ban Giám đốc', tone: 'pending' },
 }
 
 // Một dòng tóm tắt nội dung đơn, dùng trong danh sách.

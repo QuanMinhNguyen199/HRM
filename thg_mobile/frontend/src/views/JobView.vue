@@ -7,7 +7,7 @@ import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
-import { hasRole, session, toast } from '@/stores/session.js'
+import { hasRole, can, session, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, relativeTime } from '@/lib/dates.js'
 import { isTodo } from '@/lib/applicants.js'
@@ -15,11 +15,11 @@ import { isTodo } from '@/lib/applicants.js'
 const route = useRoute()
 const router = useRouter()
 const { data: job, error, loading, run } = useAsync(() => api.getJob(route.params.id))
-const isHr = computed(() => hasRole('hr'))
+const isHr = computed(() => can('jobs.manage')) // sửa, gỡ tin
 // Lối tắt tới hồ sơ ứng tuyển của tin này: Phòng Nhân sự, và trưởng bộ phận được nhờ cho ý kiến.
 const isReviewer = computed(() => !!job.value?.reviewer && job.value.reviewer === session.me?.name)
-const showApplicants = computed(() => isHr.value || isReviewer.value)
-const applicants = useAsync(() => (hasRole('hr') || hasRole('manager') ? api.listApplicants({ job: route.params.id }) : null))
+const showApplicants = computed(() => can('applicants.manage') || isReviewer.value)
+const applicants = useAsync(() => (can('applicants.manage') || hasRole('manager') ? api.listApplicants({ job: route.params.id }) : null))
 const applicantLine = computed(() => {
   const list = applicants.data.value
   if (!list) return ''

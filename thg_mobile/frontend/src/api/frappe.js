@@ -74,6 +74,19 @@ export async function uploadAttachment(file) {
 }
 
 export const listApprovals = () => call('list_approvals')
+// Đơn xin nghỉ việc (THG Resignation Request). Đơn có chữ ký tải lên bằng uploadAttachment rồi gửi letterUrl.
+export const getResignationOptions = () => call('get_resignation_options')
+export const createResignation = (fields) => call('create_resignation', { fields })
+export const listResignations = () => call('list_resignations')
+export const getResignation = (id) => call('get_resignation', { name: id })
+export const decideResignation = (id, decision, note) => call('decide_resignation', { name: id, decision, note })
+export const withdrawResignation = (id) => call('withdraw_resignation', { name: id })
+export const updateClearance = (id, key, status, note) => call('update_clearance', { name: id, key, status, note })
+// Quản lý nhân viên (Ban Giám đốc): vai trò, người quản lý, bộ phận, quyền bật/tắt riêng.
+// changes: { roles?: string[], reportsTo?: string, department?: string, overrides?: { key: true | false | null } }
+export const listEmployees = () => call('list_employees')
+export const getEmployeeAdmin = (id) => call('get_employee_admin', { name: id })
+export const updateEmployeeAdmin = (id, changes) => call('update_employee_admin', { name: id, changes })
 export const decideRequest = (id, decision, note) => call('decide_request', { name: id, decision, note })
 export const getTeam = () => call('get_team')
 
@@ -83,6 +96,7 @@ export const getLateAllowance = () => call('get_late_allowance')
 // Chấm công bộ phận (trưởng bộ phận) và toàn công ty (Phòng Nhân sự). Phòng Nhân sự sửa giờ bằng bản ghi điều chỉnh.
 export const getAttendanceDay = ({ date, scope = 'team', department = '' } = {}) => call('get_attendance_day', { date, scope, department })
 export const getAttendanceMonth = ({ month, scope = 'team', department = '' } = {}) => call('get_attendance_month', { month, scope, department })
+export const getAttendanceExport = ({ month, department = '' } = {}) => call('get_attendance_export', { month, department })
 // `in` là từ khóa của Python nên server nhận time_in, time_out.
 export const adjustAttendance = ({ employee, date, in: tin, out: tout, reason }) =>
   call('adjust_attendance', { employee, date, time_in: tin, time_out: tout || '', reason })

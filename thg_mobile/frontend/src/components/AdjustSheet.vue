@@ -5,6 +5,7 @@
 import { computed, nextTick, reactive, ref } from 'vue'
 import { CircleAlert, LoaderCircle, Info } from '@/lib/icons.js'
 import BottomSheet from '@/components/BottomSheet.vue'
+import TimeInput from '@/components/TimeInput.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { workDay, LATE_ALLOWANCE_MIN, isHalfStatus, halfOff } from '@/lib/attendance.js'
@@ -16,6 +17,14 @@ const sheet = ref(null)
 const row = ref(null)
 const form = reactive({ in: '', out: '', reason: '' })
 const errors = reactive({ in: '', out: '', reason: '' })
+// Chữ gõ trong ô giờ không đọc được (TimeInput báo khi rời ô).
+const bad = reactive({ in: false, out: false })
+const BAD_TIME = 'Chưa hiểu giờ này. Gõ số như 830, 8:30 hoặc 17:30.'
+function onBad(k, v) {
+  bad[k] = v
+  if (v) errors[k] = BAD_TIME
+  else if (errors[k] === BAD_TIME) errors[k] = ''
+}
 const busy = ref(false)
 const failure = ref('')
 // Bản nháp theo người và ngày: lỡ đóng sheet rồi mở lại thì không mất chữ đã nhập.
@@ -27,6 +36,7 @@ function open(r) {
   row.value = r
   Object.assign(form, drafts.get(keyOf(r)) ?? { in: r.in ?? '', out: r.out ?? '', reason: '' })
   Object.assign(errors, { in: '', out: '', reason: '' })
+  Object.assign(bad, { in: false, out: false })
   failure.value = ''
   sheet.value.open()
 }
@@ -59,8 +69,10 @@ const changed = computed(() => row.value && (form.in !== (row.value.in ?? '') ||
 async function save() {
   Object.assign(errors, { in: '', out: '', reason: '' })
   failure.value = ''
-  if (!form.in) errors.in = 'Nhập giờ vào.'
-  if (form.out && form.in && form.out <= form.in) errors.out = 'Giờ ra phải sau giờ vào.'
+  if (bad.in) errors.in = BAD_TIME
+  else if (!form.in) errors.in = 'Nhập giờ vào.'
+  if (bad.out) errors.out = BAD_TIME
+  else if (form.out && form.in && form.out <= form.in) errors.out = 'Giờ ra phải sau giờ vào.'
   if (!form.reason.trim()) errors.reason = 'Nhập lý do sửa. Người này sẽ thấy lý do trong thông báo.'
   if (!errors.in && !errors.out && !errors.reason && !changed.value) errors.in = 'Giờ chưa thay đổi so với hiện tại.'
   const first = ['in', 'out', 'reason'].find((k) => errors[k])
@@ -106,18 +118,20 @@ async function save() {
       <div class="field-row">
         <div class="field">
           <label class="field__label" for="adj-in">Giờ vào <span class="field__req" aria-hidden="true">*</span></label>
-          <input id="adj-in" v-model="form.in" class="input num" type="time" step="60" required
-                 :aria-invalid="!!errors.in" :aria-describedby="errors.in ? 'adj-in-err' : undefined" />
+          <TimeInput id="adj-in" v-model="form.in" required enterkeyhint="next"
+                     :aria-invalid="!!errors.in" :aria-describedby="errors.in ? 'adj-in-err adj-time-hint' : 'adj-time-hint'"
+                     @update:invalid="onBad('in', $event)" />
         </div>
         <div class="field">
           <label class="field__label" for="adj-out">Giờ ra</label>
-          <input id="adj-out" v-model="form.out" class="input num" type="time" step="60"
-                 :aria-invalid="!!errors.out" :aria-describedby="errors.out ? 'adj-out-err' : 'adj-out-hint'" />
+          <TimeInput id="adj-out" v-model="form.out" :after="form.in" enterkeyhint="next"
+                     :aria-invalid="!!errors.out" :aria-describedby="errors.out ? 'adj-out-err adj-time-hint' : 'adj-time-hint'"
+                     @update:invalid="onBad('out', $event)" />
         </div>
       </div>
       <p v-if="errors.in" id="adj-in-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.in }}</p>
       <p v-if="errors.out" id="adj-out-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.out }}</p>
-      <p v-else id="adj-out-hint" class="field__hint">Để trống giờ ra nếu người này chưa về hoặc chưa rõ giờ ra.</p>
+      <p id="adj-time-hint" class="field__hint">Chỉ cần gõ số, ví dụ 830 hoặc 5:30. App tự hiểu sáng hay chiều. Để trống giờ ra nếu người này chưa về.</p>
 
       <div class="field">
         <label class="field__label" for="adj-reason">Lý do sửa <span class="field__req" aria-hidden="true">*</span></label>

@@ -4,6 +4,7 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { CircleAlert, LoaderCircle, RotateCcw } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
+import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
@@ -62,7 +63,7 @@ async function submit() {
 </script>
 
 <template>
-  <AppBar title="Đề nghị tuyển dụng" :back="{ name: 'manage', query: { tab: 'hiring' } }" />
+  <AppBar title="Đề nghị tuyển dụng" :back="{ name: 'manage-hiring' }" />
   <main id="main" class="page page--with-action">
     <States v-if="!opts && !optsError" kind="loading" :rows="3" />
     <States v-else-if="optsError && !opts" kind="error" :error="optsError" @retry="run" />
@@ -93,7 +94,7 @@ async function submit() {
           </div>
           <div class="field">
             <label class="field__label" for="expectedBy">Cần người trước</label>
-            <input id="expectedBy" v-model="form.expectedBy" class="input" type="date" />
+            <DateInput id="expectedBy" v-model="form.expectedBy" type="date" />
           </div>
         </div>
         <span v-if="err('positions')" id="positions-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('positions') }}</span>

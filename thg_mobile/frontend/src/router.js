@@ -1,8 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { session, hasAnyRole } from '@/stores/session.js'
+import { session, allowed, attendanceTracked, filesRequests } from '@/stores/session.js'
+import { MANAGE_ACCESS } from '@/lib/permissions.js'
+// Mục Tuyển dụng: trưởng bộ phận, Ban Giám đốc (duyệt cuối đề nghị) và người có quyền tuyển dụng.
+import { HIRING_ACCESS } from '@/lib/manageTodo.js'
 
 /* global __ROUTER_BASE__ */
 const tab = (name) => ({ tab: name })
+const section = () => import('@/views/ManageSectionView.vue')
+
+const OLD_TABS = { approvals: 'manage-approvals', team: 'manage-team', appraisal: 'manage-appraisal', attendance: 'manage-attendance', hiring: 'manage-hiring' }
+function fromOldTab(to) {
+  const { tab: old, ...query } = to.query
+  return OLD_TABS[old] ? { name: OLD_TABS[old], query, replace: true } : true
+}
 
 const routes = [
   { path: '/dang-nhap', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
@@ -17,13 +27,26 @@ const routes = [
   { path: '/don-tu/so-du-phep', name: 'balances', component: () => import('@/views/BalancesView.vue') },
   { path: '/don-tu/:id', name: 'request', component: () => import('@/views/RequestDetailView.vue') },
 
-  { path: '/quan-ly', name: 'manage', component: () => import('@/views/ManageView.vue'), meta: { ...tab('manage'), role: ['manager', 'hr'] } },
+  // Quản lý là menu; mỗi mục một màn (14/12/2026). Link cũ dạng /quan-ly?tab=… chuyển sang màn của mục đó.
+  { path: '/quan-ly', name: 'manage', component: () => import('@/views/ManageView.vue'), meta: { ...tab('manage'), role: MANAGE_ACCESS }, beforeEnter: fromOldTab },
+  { path: '/quan-ly/duyet-don', name: 'manage-approvals', component: section, meta: { section: 'approvals', role: 'manager' } },
+  { path: '/quan-ly/bo-phan', name: 'manage-team', component: section, meta: { section: 'team', role: 'manager' } },
+  { path: '/quan-ly/danh-gia', name: 'manage-appraisal', component: section, meta: { section: 'appraisal', role: 'manager' } },
+  { path: '/quan-ly/cham-cong', name: 'manage-attendance', component: section, meta: { section: 'attendance', role: 'attendance.company' } },
+  { path: '/quan-ly/tuyen-dung', name: 'manage-hiring', component: section, meta: { section: 'hiring', role: HIRING_ACCESS } },
+  // Đơn xin nghỉ việc (14/12/2026): danh sách cho người duyệt và Kế toán; chi tiết mở được cho cả người gửi.
+  { path: '/quan-ly/nghi-viec', name: 'manage-resignations', component: () => import('@/views/ResignationListView.vue'), meta: { role: ['manager', 'hr', 'director', 'accounts'] } },
+  { path: '/nghi-viec/:id', name: 'resignation', component: () => import('@/views/ResignationDetailView.vue') },
+  { path: '/don-tu/nghi-viec/moi', name: 'resignation-new', component: () => import('@/views/ResignationFormView.vue') },
   { path: '/quan-ly/de-nghi-tuyen-dung/moi', name: 'requisition-new', component: () => import('@/views/RequisitionFormView.vue'), meta: { role: 'manager' } },
-  { path: '/quan-ly/de-nghi-tuyen-dung/:id', name: 'requisition', component: () => import('@/views/RequisitionDetailView.vue'), meta: { role: ['manager', 'hr'] } },
-  // Danh sách hồ sơ nằm trong tab Quản lý → Tuyển dụng → Hồ sơ ứng tuyển; đường dẫn này giữ lại cho link cũ và lối tắt.
-  { path: '/quan-ly/ung-vien', name: 'applicants', redirect: (to) => ({ name: 'manage', query: { ...to.query, tab: 'hiring', xem: 'ho-so' } }) },
-  { path: '/quan-ly/ung-vien/moi', name: 'applicant-new', component: () => import('@/views/ApplicantFormView.vue'), meta: { role: 'hr' } },
-  { path: '/quan-ly/ung-vien/:id', name: 'applicant', component: () => import('@/views/ApplicantDetailView.vue'), meta: { role: ['manager', 'hr'] } },
+  { path: '/quan-ly/de-nghi-tuyen-dung/:id', name: 'requisition', component: () => import('@/views/RequisitionDetailView.vue'), meta: { role: ['manager', 'director', 'requisitions.decide'] } },
+  // Danh sách hồ sơ nằm ở Quản lý → Tuyển dụng → Hồ sơ ứng tuyển; đường dẫn này giữ lại cho link cũ và lối tắt.
+  { path: '/quan-ly/ung-vien', name: 'applicants', redirect: (to) => ({ name: 'manage-hiring', query: { ...to.query, xem: 'ho-so' } }) },
+  { path: '/quan-ly/ung-vien/moi', name: 'applicant-new', component: () => import('@/views/ApplicantFormView.vue'), meta: { role: 'applicants.manage' } },
+  { path: '/quan-ly/ung-vien/:id', name: 'applicant', component: () => import('@/views/ApplicantDetailView.vue'), meta: { role: ['manager', 'applicants.manage'] } },
+  // Ban Giám đốc quản lý nhân viên: vai trò, người quản lý, bộ phận, quyền theo tính năng (14/12/2026).
+  { path: '/quan-ly/nhan-vien', name: 'manage-employees', component: () => import('@/views/EmployeeAdminListView.vue'), meta: { role: 'employees.manage' } },
+  { path: '/quan-ly/nhan-vien/:id', name: 'employee-admin', component: () => import('@/views/EmployeeAdminView.vue'), meta: { role: 'employees.manage' } },
   { path: '/quan-ly/don/:id', name: 'approval-detail', component: () => import('@/views/RequestDetailView.vue'), meta: { role: 'manager' } },
 
   { path: '/danh-gia', name: 'appraisal', component: () => import('@/views/AppraisalView.vue') },
@@ -33,20 +56,21 @@ const routes = [
   { path: '/tin-tuc', name: 'news', component: () => import('@/views/NewsView.vue'), meta: tab('news') },
   { path: '/tin-tuc/ban-tin/:id', name: 'issue', component: () => import('@/views/IssueView.vue') },
   { path: '/tin-tuc/ban-tin/:id/:article', name: 'article', component: () => import('@/views/ArticleView.vue') },
-  { path: '/tin-tuc/ban-tin/dang', name: 'issue-upload', component: () => import('@/views/IssueUploadView.vue'), meta: { role: 'hr' } },
-  { path: '/tin-tuc/tuyen-dung/moi', name: 'job-new', component: () => import('@/views/JobEditView.vue'), meta: { role: 'hr' } },
-  { path: '/tin-tuc/tuyen-dung/:id/sua', name: 'job-edit', component: () => import('@/views/JobEditView.vue'), meta: { role: 'hr' } },
-  { path: '/tin-tuc/tuyen-dung/:id', name: 'job', component: () => import('@/views/JobView.vue'), meta: { role: ['manager', 'hr'] } },
+  { path: '/tin-tuc/ban-tin/dang', name: 'issue-upload', component: () => import('@/views/IssueUploadView.vue'), meta: { role: 'news.publish' } },
+  { path: '/tin-tuc/tuyen-dung/moi', name: 'job-new', component: () => import('@/views/JobEditView.vue'), meta: { role: 'jobs.manage' } },
+  { path: '/tin-tuc/tuyen-dung/:id/sua', name: 'job-edit', component: () => import('@/views/JobEditView.vue'), meta: { role: 'jobs.manage' } },
+  { path: '/tin-tuc/tuyen-dung/:id', name: 'job', component: () => import('@/views/JobView.vue'), meta: { role: ['manager', 'hr', 'director', 'jobs.manage'] } },
 
   { path: '/ca-nhan', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: tab('profile') },
   { path: '/ca-nhan/ho-so', name: 'employee', component: () => import('@/views/EmployeeView.vue') },
-  { path: '/ca-nhan/cham-cong', name: 'attendance', component: () => import('@/views/AttendanceView.vue') },
+  { path: '/ca-nhan/cham-cong', name: 'attendance', component: () => import('@/views/AttendanceView.vue'), meta: { tracked: true } },
   { path: '/ca-nhan/luong', name: 'pay', component: () => import('@/views/PayView.vue') },
   { path: '/ca-nhan/luong/:id', name: 'payslip', component: () => import('@/views/PayslipView.vue') },
 
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
 ]
 
+const FILING_ROUTES = new Set(['requests', 'request-pick', 'leave-new', 'request-new', 'balances', 'resignation-new'])
 export const router = createRouter({
   history: createWebHistory(__ROUTER_BASE__),
   routes,
@@ -61,6 +85,12 @@ router.beforeEach((to) => {
   if (!session.ready) return true
   if (!to.meta.public && !session.me) return { name: 'login', query: { next: to.fullPath } }
   if (to.name === 'login' && session.me) return { name: 'home' }
-  if (to.meta.role && !hasAnyRole(to.meta.role)) return { name: 'home' }
+  if (to.meta.role && !allowed(to.meta.role)) return { name: 'home' }
+  // Ban Giám đốc không bị chấm công: không có bảng công cá nhân.
+  if (to.meta.tracked && session.me && !attendanceTracked()) return { name: 'home' }
+  // Người không chấm công chỉ gửi đơn nghỉ phép và đơn xin nghỉ việc; các đơn ghi vào bảng công thì quay về chọn loại đơn.
+  if (to.name === 'request-new' && session.me && !attendanceTracked()) return { name: 'request-pick' }
+  // Ban Giám đốc tạm thời không gửi đơn (14/12/2026): các màn tạo đơn, danh sách đơn, số dư phép quay về Trang chủ.
+  if (FILING_ROUTES.has(to.name) && session.me && !filesRequests()) return { name: 'home' }
   return true
 })

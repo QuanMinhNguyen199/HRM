@@ -1,7 +1,8 @@
 <script setup>
-// Chi tiết đề nghị tuyển dụng. Phòng Nhân sự duyệt, tạm hoãn hoặc từ chối; sau khi duyệt thì tạo tin
-// tuyển dụng từ đây và đánh dấu đã tuyển đủ khi xong. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa duyệt.
-import { computed, nextTick, ref } from 'vue'
+// Chi tiết đề nghị tuyển dụng. Phòng Nhân sự duyệt, tạm hoãn hoặc từ chối; Phòng Nhân sự duyệt xong thì
+// đề nghị sang Ban Giám đốc duyệt bước cuối (14/12/2026). Đã duyệt thì Phòng Nhân sự tạo tin tuyển dụng từ đây
+// và đánh dấu đã tuyển đủ khi xong. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
@@ -9,28 +10,32 @@ import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { api } from '@/api/index.js'
-import { hasRole, session, toast } from '@/stores/session.js'
+import { can, session, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtDateTime, relativeTime } from '@/lib/dates.js'
 import { fmtNumber } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
+import { reqCanDecide } from '@/lib/manageTodo.js'
 
 const route = useRoute()
 const { data: r, error, loading, run } = useAsync(() => api.getRequisition(route.params.id))
-const isHr = hasRole('hr')
-if (isHr) markSeen('requisition', route.params.id) // bỏ dấu "chưa xem" ở màn Quản lý
+const isHr = can('requisitions.decide')
 const mine = computed(() => r.value?.mine ?? r.value?.requestedBy === session.me?.name)
-const unresolved = computed(() => ['open', 'on_hold'].includes(r.value?.status))
-const canDecide = computed(() => isHr && unresolved.value)
-const canPost = computed(() => isHr && r.value?.status === 'approved' && !r.value.jobId)
+const unresolved = computed(() => ['open', 'on_hold', 'pending_director'].includes(r.value?.status))
+// Server biết đề nghị đang ở bước nào và người xem có quyền ở bước đó không.
+const canDecide = computed(() => !!r.value && reqCanDecide(r.value) && unresolved.value)
+const atDirector = computed(() => r.value?.status === 'pending_director')
+const canPost = computed(() => can('jobs.manage') && r.value?.status === 'approved' && !r.value.jobId)
 const canFill = computed(() => isHr && r.value?.status === 'approved')
-const canCancel = computed(() => mine.value && !isHr && unresolved.value)
+const canCancel = computed(() => mine.value && !canDecide.value && unresolved.value)
+watch(canDecide, (v) => v && markSeen('requisition', route.params.id), { immediate: true }) // bỏ dấu "chưa xem" ở màn Quản lý
 const hasBar = computed(() => canDecide.value || canFill.value || canCancel.value)
 
 const chip = computed(() => {
   const x = r.value
   if (x?.status === 'approved') return x.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
-  if (x?.status === 'open') return { tone: 'pending', label: 'Chờ duyệt' }
+  if (x?.status === 'open') return { tone: 'pending', label: 'Chờ Phòng Nhân sự duyệt' }
+  if (x?.status === 'pending_director') return { tone: 'pending', label: 'Chờ Ban Giám đốc duyệt' }
   return null
 })
 const details = computed(() => {
@@ -47,7 +52,10 @@ const details = computed(() => {
 const ACTION = {
   submitted: { label: 'Gửi đề nghị', tone: 'info' },
   approved: { label: 'Đã duyệt', tone: 'approved' },
+  approved_hr: { label: 'Phòng Nhân sự duyệt', tone: 'approved' },
+  approved_director: { label: 'Ban Giám đốc duyệt', tone: 'approved' },
   rejected: { label: 'Từ chối', tone: 'rejected' },
+  rejected_director: { label: 'Ban Giám đốc từ chối', tone: 'rejected' },
   cancelled: { label: 'Đã hủy', tone: 'neutral' },
   on_hold: { label: 'Tạm hoãn', tone: 'hold' },
   posted: { label: 'Đăng tin tuyển dụng', tone: 'approved' },
@@ -59,6 +67,7 @@ const timeline = computed(() => {
   if (!x) return []
   const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
   if (x.status === 'open') items.push({ pending: true, label: 'Chờ Phòng Nhân sự duyệt' })
+  if (x.status === 'pending_director') items.push({ pending: true, label: 'Chờ Ban Giám đốc duyệt' })
   if (x.status === 'on_hold') items.push({ pending: true, label: 'Chờ Phòng Nhân sự xử lý tiếp' })
   if (x.status === 'approved' && !x.jobId) items.push({ pending: true, label: 'Chờ đăng tin tuyển dụng' })
   return items
@@ -80,7 +89,13 @@ const DECIDE = {
   on_hold: { title: 'Tạm hoãn đề nghị', note: 'Lý do tạm hoãn', button: 'Tạm hoãn', cls: 'btn--primary', done: 'Đã tạm hoãn đề nghị' },
   rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Từ chối đề nghị', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
 }
-const d = computed(() => DECIDE[decision.value])
+const d = computed(() => {
+  const base = DECIDE[decision.value]
+  if (!atDirector.value) return decision.value === 'approved' ? { ...base, done: 'Đã duyệt. Đề nghị chuyển tới Ban Giám đốc.' } : base
+  // Bước Ban Giám đốc: ghi chú gửi cho cả trưởng bộ phận và Phòng Nhân sự.
+  const note = decision.value === 'approved' ? 'Ghi chú cho Phòng Nhân sự và trưởng bộ phận' : 'Lý do từ chối'
+  return { ...base, note, done: decision.value === 'approved' ? 'Đã duyệt. Phòng Nhân sự có thể đăng tin.' : base.done }
+})
 async function confirmDecide() {
   if (decision.value === 'rejected' && !note.value.trim()) {
     noteError.value = 'Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì.'
@@ -139,7 +154,7 @@ async function confirmCancel() {
 </script>
 
 <template>
-  <AppBar :heading="false" title="Đề nghị tuyển dụng" :back="{ name: 'manage', query: { tab: 'hiring' } }" />
+  <AppBar :heading="false" title="Đề nghị tuyển dụng" :back="{ name: 'manage-hiring' }" />
   <main id="main" class="page" :class="{ 'page--with-action': hasBar }">
     <States v-if="loading && !r" kind="loading" :rows="3" />
     <States v-else-if="error && !r" kind="error" :error="error" @retry="run" />
@@ -180,7 +195,7 @@ async function confirmCancel() {
           <li v-for="(h, i) in timeline" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
             <span class="tl__dot" aria-hidden="true" />
             <div>
-              <p class="tl__title">{{ h.label }}<template v-if="h.by"> · {{ h.by }}</template></p>
+              <p class="tl__title">{{ h.label }}<template v-if="h.by"> · <span class="tl__by">{{ h.by }}</span></template></p>
               <p v-if="h.at" class="meta num">{{ fmtDateTime(h.at) }}</p>
               <p v-if="h.note" class="tl__note">{{ h.note }}</p>
             </div>
@@ -194,6 +209,7 @@ async function confirmCancel() {
   <div v-if="canDecide" class="action-bar" v-bar-height="'--action-space'">
     <div class="btn-row">
       <button type="button" class="btn btn--secondary" @click="openDecide('rejected')">Từ chối</button>
+      <!-- Ban Giám đốc chỉ duyệt hoặc từ chối; tạm hoãn là việc của Phòng Nhân sự. -->
       <button v-if="r.status === 'open'" type="button" class="btn btn--secondary" @click="openDecide('on_hold')">Tạm hoãn</button>
       <button type="button" class="btn btn--primary" @click="openDecide('approved')">Duyệt</button>
     </div>
@@ -282,4 +298,5 @@ async function confirmCancel() {
 .tl__title { font-weight: 500; }
 .tl--pending .tl__title { color: var(--pending-text); }
 .tl__note { margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
+.tl__by { white-space: nowrap; } /* tên người duyệt không bị ngắt giữa họ và tên */
 </style>

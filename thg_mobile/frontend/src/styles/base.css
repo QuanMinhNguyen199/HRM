@@ -161,7 +161,12 @@ body {
 }
 
 h1, h2, h3, h4 { margin: 0; text-wrap: balance; color: var(--ink); }
-p, li { text-wrap: pretty; }
+p, li, dt, dd, summary, .item__line, .item__meta, .row__title, .row__sub { text-wrap: pretty; }
+/* Safari trước 26 và Firefox chưa có text-wrap: pretty, dòng cuối hay còn một chữ. Dùng balance cho chữ ngắn
+   (Modern Web Guidance: balance cho khối ≤ 6 dòng, pretty cho đoạn văn, có phương án dự phòng). */
+@supports not (text-wrap: pretty) {
+  p, li, dt, dd, summary, .item__line, .item__meta, .row__title, .row__sub, .notice span { text-wrap: balance; }
+}
 p { margin: 0; }
 ul, ol { margin: 0; padding: 0; }
 img, svg, video { max-inline-size: 100%; block-size: auto; }
@@ -527,6 +532,8 @@ dd { margin-inline-start: 0; }
   .select option::checkmark { order: 1; margin-inline-start: auto; color: var(--brand-red); }
 }
 input[type='date'], input[type='time'] { min-inline-size: 0; }
+/* DateInput: hai ô ngày cạnh nhau (Từ ngày – Đến hết ngày) ở màn 360–393px chỉ đủ chỗ cho ngày, bỏ icon để không cắt chữ. */
+.field-row .dti__icon { display: none; }
 input[type='date']::-webkit-date-and-time-value, input[type='time']::-webkit-date-and-time-value { text-align: start; }
 fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 legend { padding: 0; }
@@ -692,3 +699,24 @@ fieldset.form-card > legend + * { clear: both; }
   /* Mũi tên chỉ trang trí; chữ to thì bỏ để không chiếm một dòng riêng. */
   .item > .row__chev.item__end { display: none; }
 }
+
+/* ---------- Công tắc (dùng chung: nhắc chấm công, vai trò và quyền của nhân viên) ---------- */
+/* Công tắc: checkbox có thuộc tính switch (Safari vẽ sẵn) và role="switch" cho trình duyệt khác; vẽ chung một kiểu.
+   Bật = màu đỏ thương hiệu (trạng thái đang chọn), núm sang phải. Bấm cả nhãn bên trái cũng bật/tắt, nên vùng chạm là cả dòng. */
+.toggle-switch {
+  appearance: none; flex: none; position: relative;
+  inline-size: 52px; block-size: 32px; margin: 8px 0;
+  border-radius: 999px; background: var(--interactive-pressed);
+  cursor: pointer; transition: background-color var(--dur) var(--ease-out);
+}
+.toggle-switch::before {
+  content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px;
+  inline-size: 26px; block-size: 26px; border-radius: 50%; background: var(--paper);
+  box-shadow: 0 1px 3px rgb(24 24 27 / 0.25);
+  transition: translate var(--dur) var(--ease-out);
+}
+.toggle-switch:checked { background: var(--brand-red); }
+.toggle-switch:checked::before { translate: 20px 0; }
+.toggle-switch:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 3px; }
+.toggle-switch:disabled { opacity: 0.5; cursor: default; }
+@media (forced-colors: active) { .toggle-switch { border: 1px solid CanvasText; } .toggle-switch::before { background: CanvasText; } }

@@ -4,11 +4,12 @@
 // Một màn cuộn: theo ngày (đi muộn, chưa chấm công, về sớm hoặc thiếu giờ ra), rồi quỹ đi muộn của tháng chứa ngày đó.
 // Trạng thái nói một lần ở tiêu đề nhóm; dòng chỉ ghi giờ và số phút (CLAUDE.md, trang nhiều thông tin, mục 4).
 import { computed, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, CircleCheck } from '@/lib/icons.js'
+import { ChevronLeft, ChevronRight, CircleCheck, FileXls, LoaderCircle } from '@/lib/icons.js'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import AdjustSheet from '@/components/AdjustSheet.vue'
 import { api } from '@/api/index.js'
+import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { todayStr, fmtDate, fmtDateLong, fmtMonth, prevWorkingDay, nextWorkingDay, isWeekend } from '@/lib/dates.js'
 import { fmtDuration, initials } from '@/lib/format.js'
@@ -64,19 +65,20 @@ function line(r) {
     parts.push(r.half?.session ? `${halfOff(r.half.session)} ${halfFrame(r.half.session)}` : 'Nghỉ nửa ngày, chưa xác định buổi')
     parts.push(r.in ? `Vào ${r.in}` : 'chưa có giờ vào')
     if (r.out) parts.push(`Ra ${r.out}`)
+    else if (r.in && r.group === 'short') parts.push('thiếu giờ ra')
     return parts.join(' · ')
   }
-  if (!r.in) parts.push(isToday.value ? 'Chưa có giờ vào' : 'Không có giờ vào, không có đơn nghỉ đã duyệt')
+  if (!r.in) parts.push(isToday.value ? 'Chưa có giờ vào' : 'Không có giờ vào')
   else {
     parts.push(`Vào ${r.in}`)
     if (r.out) parts.push(`Ra ${r.out}`)
-    if (r.lateMinutes) parts.push(`muộn ${r.lateMinutes} phút`)
-    if (r.earlyMinutes) parts.push(`về sớm ${r.earlyMinutes} phút`)
-    if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công từ ${r.requiredOut}` : `đang làm, đủ công lúc ${r.requiredOut}`) : 'thiếu giờ ra')
+    if (r.lateMinutes) parts.push(`muộn ${r.lateMinutes} phút`)
+    if (r.earlyMinutes) parts.push(`về sớm ${r.earlyMinutes} phút`)
+    if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công ${r.requiredOut}` : `đủ công lúc ${r.requiredOut}`) : 'thiếu giờ ra')
   }
   // Đơn đang chờ không miễn giờ, chỉ ghi chú để người xem biết.
-  if (r.pendingLeave) parts.push(r.pendingLeave.kind === 'full' ? 'có đơn nghỉ chờ duyệt' : `có đơn ${halfOff(r.pendingLeave.session).toLowerCase()} chờ duyệt`)
-  if (r.halfMark) parts.push('bảng công ghi nửa ngày, không có đơn nghỉ đã duyệt')
+  if (r.pendingLeave) parts.push(r.pendingLeave.kind === 'full' ? 'đơn nghỉ chờ duyệt' : `đơn ${halfOff(r.pendingLeave.session).toLowerCase()} chờ duyệt`)
+  if (r.halfMark) parts.push('bảng công ghi nửa ngày, chưa có đơn')
   return parts.join(' · ')
 }
 const subOf = (r) => (props.scope === 'company' ? r.employee.department : r.employee.designation)
@@ -87,13 +89,34 @@ const showAll = ref(false)
 const used = computed(() => (month.data.value?.rows ?? []).filter((r) => r.total > 0).sort((a, b) => b.total - a.total))
 const shown = computed(() => (showAll.value ? used.value : used.value.slice(0, FIRST)))
 const overCount = computed(() => used.value.filter((r) => r.over).length)
-const monthLine = (r) => (r.over ? `Thiếu ${fmtDuration(r.total)}, vượt quỹ ${fmtDuration(r.over)}` : `Đã dùng ${fmtDuration(r.used)}, còn ${fmtDuration(allowance.value - r.used)}`)
+const monthLine = (r) => (r.over ? `Vượt quỹ ${fmtDuration(r.over)}` : `Đã dùng ${fmtDuration(r.used)}, còn ${fmtDuration(allowance.value - r.used)}`)
 function monthMeta(r) {
   const parts = []
   if (r.lateDays) parts.push(`muộn ${r.lateDays} lần`)
   if (r.earlyDays) parts.push(`về sớm ${r.earlyDays} lần`)
   if (r.incompleteDays) parts.push(`${r.incompleteDays} ngày thiếu giờ ra`)
   return parts.join(' · ')
+}
+
+// Xuất Excel cả tháng (chỉ màn toàn công ty, tức Phòng Nhân sự). Theo bộ phận đang lọc.
+const hasIssues = computed(() => (month.data.value?.rows ?? []).some((r) => r.total > 0 || r.incompleteDays > 0))
+const exporting = ref(false)
+const exportError = ref('')
+const monthLabel = computed(() => `${date.value.slice(5, 7)}/${date.value.slice(0, 4)}`)
+async function exportMonth() {
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const data = await api.getAttendanceExport({ month: date.value.slice(0, 7), department: department.value })
+    // Tải phần dựng file khi cần, không làm nặng màn chấm công.
+    const { downloadAttendanceExport, exportFileName } = await import('@/lib/attendanceExport.js')
+    const how = await downloadAttendanceExport(data)
+    if (how !== 'cancelled') toast(`Đã tạo file ${exportFileName(data)}.`, 'success')
+  } catch (e) {
+    exportError.value = `Chưa tạo được file. ${e.message ?? ''}`.trim()
+  } finally {
+    exporting.value = false
+  }
 }
 
 const sheet = ref(null)
@@ -132,7 +155,7 @@ function onSaved() { day.run(); month.run() }
           <template v-if="!rows.length">Chưa có ai trong danh sách.</template>
           <template v-else-if="summary"><strong>{{ summary }}</strong> trên {{ rows.length }} người</template>
           <template v-else>Không ai đi muộn hay thiếu giờ trong {{ rows.length }} người.</template>
-          <template v-if="isToday && waiting"><br />Trước 9:00 chưa tính đi muộn; {{ waiting }} người chưa chấm công vào.</template>
+          <template v-if="isToday && waiting"><br />{{ waiting }} người chưa chấm vào, trước 9:00 chưa tính muộn.</template>
         </p>
 
         <section v-for="g in groups" :key="g.key" class="grp" :aria-labelledby="`grp-${g.key}`">
@@ -156,7 +179,7 @@ function onSaved() { day.run(); month.run() }
 
         <!-- Những người còn lại: thu gọn. Phòng Nhân sự vẫn mở ra để sửa giờ của bất kỳ ai trong ngày. -->
         <details v-if="rest.length" class="rest">
-          <summary class="rest__sum">Những người đủ giờ, đang làm hoặc nghỉ</summary>
+          <summary class="rest__sum">Những người còn lại</summary>
           <div class="group">
             <component :is="canEdit && r.group !== 'off' ? 'button' : 'div'" v-for="r in rest" :key="r.employee.id" :type="canEdit && r.group !== 'off' ? 'button' : undefined" class="item" :class="{ 'item--btn': canEdit && r.group !== 'off' }" @click="canEdit && r.group !== 'off' && edit(r)">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
@@ -176,9 +199,8 @@ function onSaved() { day.run(); month.run() }
       <States v-if="month.loading.value && !month.data.value" kind="loading" :rows="2" />
       <States v-else-if="month.error.value" kind="error" :error="month.error.value" @retry="month.run" />
       <template v-else-if="month.data.value">
-        <p class="meta chips-meta num">
-          Mỗi người có {{ fmtDuration(allowance) }} mỗi tháng cho phần vào muộn và về sớm.
-          <template v-if="used.length"><br /><strong v-if="overCount">{{ overCount }} người đã hết quỹ</strong><template v-if="overCount">, </template>{{ used.length }} người đã dùng quỹ.</template>
+        <p v-if="used.length" class="meta chips-meta num">
+          <strong v-if="overCount">{{ overCount }} người đã hết quỹ</strong><template v-if="overCount">, </template>{{ used.length }} người đã dùng quỹ.
         </p>
         <p v-if="!used.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Tháng này chưa ai dùng quỹ.</p>
         <div v-else class="group">
@@ -193,6 +215,17 @@ function onSaved() { day.run(); month.run() }
             {{ showAll ? 'Thu gọn' : `Xem cả ${used.length} người` }}
           </button>
         </div>
+        <div v-if="scope === 'company' && hasIssues" class="export">
+          <button type="button" class="btn btn--secondary btn--block" :disabled="exporting" aria-describedby="att-export-hint" @click="exportMonth">
+            <LoaderCircle v-if="exporting" :size="20" class="spin" aria-hidden="true" />
+            <FileXls v-else :size="20" aria-hidden="true" />
+            {{ exporting ? 'Đang tạo file…' : `Xuất Excel tháng ${monthLabel}` }}
+          </button>
+          <p id="att-export-hint" class="meta">
+            {{ department ? `Bộ phận ${department}` : 'Toàn công ty' }}{{ date.slice(0, 7) === today.slice(0, 7) ? ', tính đến hôm nay' : '' }}. Một sheet tổng hợp từng người, một sheet chi tiết từng lần đi muộn, về sớm, thiếu giờ ra.
+          </p>
+          <p v-if="exportError" class="notice notice--error" role="alert">{{ exportError }}</p>
+        </div>
       </template>
     </section>
 
@@ -202,6 +235,8 @@ function onSaved() { day.run(); month.run() }
 
 <style scoped>
 .dept { margin-block-end: 16px; }
+.export { display: grid; gap: 8px; margin-block-start: 16px; }
+.export .meta { padding-inline: 4px; }
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 4px; }
 .stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; }
 .grp { margin-block-start: 16px; }

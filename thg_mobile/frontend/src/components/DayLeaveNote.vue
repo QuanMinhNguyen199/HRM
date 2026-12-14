@@ -7,24 +7,23 @@ import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 
 const props = defineProps({
   day: { type: Object, required: true },
-  today: { type: Boolean, default: false }, // câu viết cho "hôm nay" ở Trang chủ
+  today: { type: Boolean, default: false }, // giữ cho chỗ gọi ở Trang chủ; câu chữ không còn khác nhau
 })
 
-const sessionText = (s) => (HALF_SESSIONS[s] ? `nghỉ ${HALF_SESSIONS[s].label.toLowerCase()} (${halfFrame(s)})` : 'nghỉ nửa ngày')
-const other = (s) => (s === 'am' ? 'buổi chiều' : s === 'pm' ? 'buổi sáng' : 'buổi còn lại')
+const sessionText = (s) => (HALF_SESSIONS[s] ? `Nghỉ ${HALF_SESSIONS[s].label.toLowerCase()} ${halfFrame(s)}` : 'Nghỉ nửa ngày')
 
 const half = computed(() => {
   const h = props.day.half
   if (!h) return ''
-  const who = props.today ? 'Hôm nay bạn' : 'Ngày này bạn'
-  if (!h.session) return `${who} nghỉ nửa ngày, đơn đã duyệt nhưng chưa ghi buổi sáng hay chiều. Ngày này không tính đi muộn, về sớm. Cần ghi rõ buổi thì liên hệ Phòng Nhân sự.`
-  return `${who} ${sessionText(h.session)}, đơn đã duyệt. Giờ nghỉ được miễn khi kiểm tra chấm công. Cách tính giờ ${other(h.session)} chưa được chốt, nên ngày này chưa tính đi muộn, về sớm và chưa trừ vào quỹ.`
+  // Cách tính giờ buổi còn lại chưa chốt: chưa tính muộn/sớm, chưa trừ quỹ (PRODUCT.md mục 9).
+  if (!h.session) return 'Nghỉ nửa ngày, đơn đã duyệt nhưng chưa ghi buổi. Chưa tính đi muộn, về sớm.'
+  return `${sessionText(h.session)}, đơn đã duyệt. Chưa tính đi muộn, về sớm.`
 })
 const pending = computed(() => {
   const p = props.day.pendingLeave
   if (!p) return ''
-  const what = p.kind === 'full' ? 'nghỉ cả ngày' : sessionText(p.session)
-  return `Đơn ${what} đang chờ duyệt. Giờ ${props.today ? 'hôm nay' : 'ngày này'} vẫn tính như ngày làm đủ cho tới khi đơn được duyệt.`
+  const what = p.kind === 'full' ? 'nghỉ cả ngày' : sessionText(p.session).toLowerCase()
+  return `Đơn ${what} đang chờ duyệt. Giờ vẫn tính như ngày làm đủ.`
 })
 </script>
 
@@ -37,6 +36,6 @@ const pending = computed(() => {
   </p>
   <p v-if="day.halfMark" class="notice notice--info dln">
     <Info :size="18" aria-hidden="true" />
-    <span>Bảng công trên Frappe HR ghi nửa ngày, nhưng không có đơn nghỉ nửa ngày đã duyệt cho ngày này. Giờ được tính như ngày làm đủ. Nếu bạn đã nghỉ có phép, liên hệ Phòng Nhân sự.</span>
+    <span>Bảng công ghi nửa ngày nhưng chưa có đơn nghỉ đã duyệt. Giờ tính như ngày làm đủ.</span>
   </p>
 </template>

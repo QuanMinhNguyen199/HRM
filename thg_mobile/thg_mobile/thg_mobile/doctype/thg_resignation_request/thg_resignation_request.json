@@ -1,0 +1,253 @@
+{
+ "doctype": "DocType",
+ "name": "THG Resignation Request",
+ "module": "THG Mobile",
+ "custom": 0,
+ "engine": "InnoDB",
+ "description": "Đơn xin nghỉ việc gửi từ app THG Nội bộ (14/12/2026). Duyệt ba bước: trưởng bộ phận, Phòng Nhân sự, Ban Giám đốc. Thời hạn báo trước tính theo loại hợp đồng (Employee.thg_contract_type); báo trước thiếu vẫn gửi được nhưng có cờ notice_short. Sau khi duyệt, Phòng Nhân sự và Kế toán đánh dấu bàn giao tài sản, tài chính trước khi chốt lương cuối.",
+ "autoname": "format:NV-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "is_submittable": 0,
+ "track_changes": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "department",
+  "approver_user",
+  "status",
+  "column_break_dates",
+  "submitted_on",
+  "last_working_day",
+  "section_notice",
+  "contract_type",
+  "notice_required",
+  "notice_unit",
+  "notice_given",
+  "notice_short",
+  "section_reason",
+  "reason_category",
+  "reason_note",
+  "section_handover",
+  "handover_to",
+  "handover_notes",
+  "letter",
+  "signature",
+  "section_clearance",
+  "clearance",
+  "section_history",
+  "history"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Nhân viên",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Tên nhân viên",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Bộ phận",
+   "options": "Department",
+   "fetch_from": "employee.department",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "approver_user",
+   "fieldtype": "Link",
+   "label": "Trưởng bộ phận duyệt",
+   "options": "User",
+   "read_only": 1,
+   "description": "Tài khoản của người quản lý trực tiếp (Reports To) lúc gửi đơn. Để trống thì đơn đi thẳng tới Phòng Nhân sự."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Chờ trưởng bộ phận\nChờ Phòng Nhân sự\nChờ Ban Giám đốc\nĐã duyệt\nTừ chối\nĐã rút",
+   "default": "Chờ trưởng bộ phận",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Date",
+   "label": "Ngày nộp đơn",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_working_day",
+   "fieldtype": "Date",
+   "label": "Ngày làm việc cuối",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "section_notice",
+   "fieldtype": "Section Break",
+   "label": "Thời hạn báo trước"
+  },
+  {
+   "fieldname": "contract_type",
+   "fieldtype": "Data",
+   "label": "Loại hợp đồng lúc gửi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notice_required",
+   "fieldtype": "Int",
+   "label": "Số ngày báo trước theo quy định",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notice_unit",
+   "fieldtype": "Select",
+   "label": "Đơn vị",
+   "options": "\nngày\nngày làm việc",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notice_given",
+   "fieldtype": "Int",
+   "label": "Số ngày đã báo trước",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notice_short",
+   "fieldtype": "Check",
+   "label": "Báo trước chưa đủ",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "section_reason",
+   "fieldtype": "Section Break",
+   "label": "Lý do"
+  },
+  {
+   "fieldname": "reason_category",
+   "fieldtype": "Select",
+   "label": "Nhóm lý do",
+   "options": "Lương thưởng\nMôi trường làm việc\nĐịnh hướng cá nhân\nLý do gia đình\nSức khỏe\nHọc tập\nKhác",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "reason_note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú lý do"
+  },
+  {
+   "fieldname": "section_handover",
+   "fieldtype": "Section Break",
+   "label": "Bàn giao công việc"
+  },
+  {
+   "fieldname": "handover_to",
+   "fieldtype": "Data",
+   "label": "Người nhận bàn giao",
+   "length": 140
+  },
+  {
+   "fieldname": "handover_notes",
+   "fieldtype": "Small Text",
+   "label": "Việc đang làm cần bàn giao"
+  },
+  {
+   "fieldname": "letter",
+   "fieldtype": "Attach",
+   "label": "Đơn có chữ ký (ảnh hoặc PDF)",
+   "reqd": 0
+  },
+  {
+   "fieldname": "signature",
+   "fieldtype": "Attach Image",
+   "label": "Chữ ký",
+   "description": "Chữ ký vẽ trên app lúc gửi đơn. Đơn có một trong hai: chữ ký này hoặc file đơn có chữ ký."
+  },
+  {
+   "fieldname": "section_clearance",
+   "fieldtype": "Section Break",
+   "label": "Bàn giao tài sản, tài chính"
+  },
+  {
+   "fieldname": "clearance",
+   "fieldtype": "Table",
+   "label": "Danh sách bàn giao",
+   "options": "THG Resignation Clearance"
+  },
+  {
+   "fieldname": "section_history",
+   "fieldtype": "Section Break",
+   "label": "Quá trình duyệt",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "history",
+   "fieldtype": "Table",
+   "label": "Các bước",
+   "options": "THG Resignation Step",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 0,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  }
+ ]
+}

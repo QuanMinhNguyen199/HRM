@@ -5,6 +5,7 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleAlert, LoaderCircle, Plus, RotateCcw, Trash2 } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
+import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import SuggestInput from '@/components/SuggestInput.vue'
@@ -188,7 +189,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
           </div>
           <div class="field">
             <label class="field__label" for="deadline">Hạn nhận hồ sơ</label>
-            <input id="deadline" v-model="form.deadline" class="input" type="date" />
+            <DateInput id="deadline" v-model="form.deadline" type="date" />
           </div>
         </div>
         <span v-if="err('positions')" id="positions-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('positions') }}</span>

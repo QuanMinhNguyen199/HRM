@@ -34,9 +34,9 @@ const views = computed(() => {
   const d = data.value
   if (!d) return []
   return [
-    { value: 'tasks', label: 'Cần bạn nhận xét', alert: d.tasks.length ? 'có phiếu cần bạn nhận xét' : undefined },
+    { value: 'tasks', label: 'Cần nhận xét', alert: d.tasks.length ? 'có phiếu cần bạn nhận xét' : undefined },
     { value: 'goals', label: 'Mục tiêu' },
-    { value: 'received', label: 'Nhận xét bạn nhận được' },
+    { value: 'received', label: 'Đã nhận' },
     ...(d.done.length ? [{ value: 'done', label: 'Đã gửi' }] : []),
   ]
 })
@@ -114,7 +114,7 @@ const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 
       </section>
 
       <section v-else-if="view === 'received'" aria-labelledby="fb-title">
-        <h2 id="fb-title" class="visually-hidden">Nhận xét bạn nhận được</h2>
+        <h2 id="fb-title" class="visually-hidden">Nhận xét bạn đã nhận</h2>
         <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét từ quản lý và đồng nghiệp sẽ hiện ở đây khi được gửi." />
         <div v-else class="group">
           <figure v-for="(f, i) in mine.feedbackReceived" :key="i" class="fb">

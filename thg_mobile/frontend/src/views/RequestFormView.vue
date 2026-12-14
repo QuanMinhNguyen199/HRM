@@ -4,6 +4,7 @@ import { computed, reactive, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LoaderCircle, CircleAlert, RotateCcw } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
+import DateInput from '@/components/DateInput.vue'
 import { finishTo } from '@/lib/nav.js'
 import States from '@/components/States.vue'
 import Segmented from '@/components/Segmented.vue'
@@ -142,11 +143,11 @@ async function submit() {
           <div class="field-row">
             <div class="field">
               <label class="field__label" for="from">Từ ngày <span class="field__req" aria-hidden="true">*</span></label>
-              <input id="from" v-model="form.from" type="date" class="input" required :aria-invalid="!!err('from') || undefined" aria-describedby="from-err" @change="onFromChange" />
+              <DateInput id="from" v-model="form.from" type="date" required :aria-invalid="!!err('from') || undefined" aria-describedby="from-err" @change="onFromChange" />
             </div>
             <div class="field">
               <label class="field__label" for="to">Đến hết ngày</label>
-              <input id="to" v-model="form.to" type="date" class="input" :min="form.from || undefined" :aria-invalid="!!err('to') || undefined" aria-describedby="to-err" @change="clearErr('to')" />
+              <DateInput id="to" v-model="form.to" type="date" :min="form.from || undefined" :aria-invalid="!!err('to') || undefined" aria-describedby="to-err" @change="clearErr('to')" />
             </div>
           </div>
           <span v-if="err('from')" id="from-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('from') }}</span>
@@ -158,7 +159,7 @@ async function submit() {
         <template v-if="kind === 'checkin'">
           <div class="field">
             <label class="field__label" for="date">Ngày cần sửa <span class="field__req" aria-hidden="true">*</span></label>
-            <input id="date" v-model="form.date" type="date" class="input" :max="todayStr()" required :aria-invalid="!!err('date') || undefined" aria-describedby="date-err" @change="clearErr('date')" />
+            <DateInput id="date" v-model="form.date" type="date" :max="todayStr()" required :aria-invalid="!!err('date') || undefined" aria-describedby="date-err" @change="clearErr('date')" />
             <span v-if="err('date')" id="date-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('date') }}</span>
           </div>
           <div class="field-row">
@@ -180,7 +181,7 @@ async function submit() {
         <template v-if="kind === 'ot'">
           <div class="field">
             <label class="field__label" for="date">Ngày làm thêm <span class="field__req" aria-hidden="true">*</span></label>
-            <input id="date" v-model="form.date" type="date" class="input" required :aria-invalid="!!err('date') || undefined" aria-describedby="date-err" @change="clearErr('date')" />
+            <DateInput id="date" v-model="form.date" type="date" required :aria-invalid="!!err('date') || undefined" aria-describedby="date-err" @change="clearErr('date')" />
             <span v-if="err('date')" id="date-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('date') }}</span>
           </div>
           <div class="field-row">
@@ -207,7 +208,7 @@ async function submit() {
         </div>
         <dl class="kv">
           <dt>Người duyệt</dt>
-          <dd>{{ opts.approver }}</dd>
+          <dd>{{ opts.approver || 'Chưa đặt người duyệt, Phòng Nhân sự xử lý' }}</dd>
         </dl>
       </div>
 

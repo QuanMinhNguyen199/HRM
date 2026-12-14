@@ -25,6 +25,8 @@ export function buildDemo() {
     phone: '0900 000 101',
     dateOfJoining: D(-2 * 365 - 40),
     employmentType: 'Chính thức',
+    // Loại hợp đồng (Employee.thg_contract_type), dùng tính thời hạn báo trước khi nghỉ việc.
+    contractType: 'Không xác định thời hạn',
     reportsTo: 'Trịnh Văn Khôi',
     shift: 'Ca hành chính',
     roles: ['employee', 'manager'],
@@ -39,10 +41,16 @@ export function buildDemo() {
     staff: {
       ...me, id: 'GEO-DEMO-12', name: 'Đỗ Quang Huy', designation: 'MLOps Engineer', email: 'quanghuy.do@example.com',
       phone: '0900 000 112', dateOfJoining: D(-480), reportsTo: me.name, roles: ['employee'],
+      contractType: 'Xác định thời hạn 12–36 tháng',
     },
     hr: {
       ...me, id: 'GEO-DEMO-31', name: 'Trần Thu Trang', designation: 'HR Executive', department: 'Hành chính – Nhân sự',
-      email: 'thutrang.tran@example.com', phone: '0900 000 131', dateOfJoining: D(-900), reportsTo: 'Nguyễn Hoài Nam', roles: ['employee', 'hr'],
+      email: 'thutrang.tran@example.com', phone: '0900 000 131', dateOfJoining: D(-900), reportsTo: 'Nguyễn Hoài Nam', roles: ['employee', 'hr', 'accounts'],
+    },
+    // Ban Giám đốc: duyệt bước cuối, quản lý nhân viên, không chấm công (14/12/2026).
+    director: {
+      ...me, id: 'GEO-DEMO-41', name: 'Trịnh Văn Khôi', designation: 'Giám đốc điều hành', department: 'Ban Giám đốc',
+      email: 'vankhoi.trinh@example.com', phone: '0900 000 141', dateOfJoining: D(-2400), reportsTo: '', roles: ['employee', 'director'],
     },
   }
 
@@ -58,7 +66,7 @@ export function buildDemo() {
   // Phép năm "allocated" là số ngày đã tích lũy: cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa 12/năm.
   // Ngày minh họa là tháng 12 nên đã tích lũy 11 ngày (đủ tháng 1 đến tháng 11).
   const leaveTypes = [
-    { name: 'Nghỉ phép năm', role: 'annual', allocated: 11, used: 8.5, pending: 1, unit: 'ngày', counts: true },
+    { name: 'Nghỉ có phép', role: 'annual', allocated: 11, used: 8.5, pending: 1, unit: 'ngày', counts: true },
     { name: 'Nghỉ bù', role: 'comp', allocated: 2, used: 0.5, pending: 0, unit: 'ngày', counts: true },
     { name: 'Nghỉ có giấy chứng nhận bệnh viện', role: 'sick', allocated: null, used: 1, pending: 0, unit: 'ngày', counts: false, note: 'Không trừ vào phép năm' },
     { name: 'Nghỉ thai sản', role: 'maternity', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
@@ -130,7 +138,7 @@ export function buildDemo() {
   }
 
   const myRequests = [
-    mk('leave', me, 'open', leaveFields('Nghỉ phép năm', W(8), W(8), 'Việc gia đình'), { hours: 20 }, { approver: me.reportsTo }),
+    mk('leave', me, 'open', leaveFields('Nghỉ có phép', W(8), W(8), 'Việc gia đình'), { hours: 20 }, { approver: me.reportsTo }),
     mk('ot', me, 'approved', { date: W(-3), fromTime: '18:00', toTime: '21:00', minutes: minutesBetween('18:00', '21:00'), reason: 'Triển khai bản cập nhật hệ thống ngoài giờ' }, { days: 3 }, { approver: me.reportsTo }),
     mk('wfh', me, 'approved', { reasonType: 'Work From Home', from: W(-6), to: W(-6), reason: 'Chờ thợ sửa điện tại nhà' }, { days: 8 }, { approver: me.reportsTo }),
     mk('checkin', me, 'rejected', { date: W(-10), timeIn: '08:25', timeOut: '17:40', reason: 'Quên chấm công ra' }, { days: 9 }, { approver: me.reportsTo, note: 'Dữ liệu máy chấm công đã có giờ ra 17:40, không cần sửa.' }),
@@ -142,13 +150,13 @@ export function buildDemo() {
     // Đang thử việc nên chưa có phép năm: đơn gửi thành nghỉ không lương.
     mk('leave', ha, 'open', leaveFields('Nghỉ không lương', W(3), W(4), 'Về quê dự đám cưới người thân'), { hours: 3 }),
     // Nghỉ đột xuất báo muộn quá 08:00 hôm sau: khi duyệt trừ phép x1,5.
-    mk('leave', long, 'open', leaveFields('Nghỉ phép năm', W(-2), W(-2), 'Con ốm đột xuất, phải đưa đi khám', { notice: 'sudden', late: true, deductDays: 1.5, handover: 'Hoàng Gia Bảo nhận việc gấp' }), { hours: 7 }),
+    mk('leave', long, 'open', leaveFields('Nghỉ có phép', W(-2), W(-2), 'Con ốm đột xuất, phải đưa đi khám', { notice: 'sudden', late: true, deductDays: 1.5, handover: 'Hoàng Gia Bảo nhận việc gấp' }), { hours: 7 }),
     mk('ot', huy, 'open', { date: W(-1), fromTime: '18:30', toTime: '22:00', minutes: minutesBetween('18:30', '22:00'), reason: 'Xử lý sự cố cụm Kubernetes' }, { hours: 5 }),
     mk('wfh', lan, 'open', { reasonType: 'On Duty', from: W(2), to: W(3), reason: 'Khảo sát dữ liệu tại văn phòng khách hàng' }, { hours: 26 }),
     mk('checkin', bao, 'open', { date: W(-2), timeIn: '08:20', timeOut: '', reason: 'Máy chấm công lỗi khi ra về' }, { days: 1, hours: 4 }),
     mk('shift', long, 'open', { shiftType: 'Ca muộn (10:00–19:00)', from: W(5), to: W(9), reason: 'Phối hợp với nhóm đối tác lệch múi giờ' }, { days: 2 }),
     mk('leave', huy, 'approved', leaveFields('Nghỉ có giấy chứng nhận bệnh viện', W(-4), W(-4), 'Sốt, đã đi khám', { notice: 'after', certificate: { name: 'giay-chung-nhan-minh-hoa.jpg', url: null } }), { days: 4 }),
-    mk('leave', bao, 'rejected', leaveFields('Nghỉ phép năm', W(-1), W(1), 'Du lịch'), { days: 6 }, { note: 'Trùng đợt nghiệm thu với khách hàng, đề nghị dời sang tuần sau.' }),
+    mk('leave', bao, 'rejected', leaveFields('Nghỉ có phép', W(-1), W(1), 'Du lịch'), { days: 6 }, { note: 'Trùng đợt nghiệm thu với khách hàng, đề nghị dời sang tuần sau.' }),
   ]
 
   // Chấm công 30 ngày gần nhất của tôi. Chỉ lưu giờ vào – ra; trạng thái đi muộn, về sớm do adapter tính theo
@@ -176,7 +184,7 @@ export function buildDemo() {
   // Nghỉ nửa ngày trên bảng công của tôi (quy định 11/12/2026: sáng 08:00–12:00, chiều 13:30–18:30).
   // Mỗi trường hợp một ngày đã qua, tránh các ngày đã dùng ở trên (WFH, đơn sửa giờ, hôm qua đi muộn).
   const halfLeave = (session, date, status, extra = {}) =>
-    mk('leave', me, status, leaveFields('Nghỉ phép năm', date, date, extra.reason ?? 'Việc cá nhân', { halfDay: true, halfDaySession: session, totalDays: 0.5, deductDays: 0.5 }),
+    mk('leave', me, status, leaveFields('Nghỉ có phép', date, date, extra.reason ?? 'Việc cá nhân', { halfDay: true, halfDaySession: session, totalDays: 0.5, deductDays: 0.5 }),
       { days: extra.ago ?? 14 }, { approver: me.reportsTo, note: extra.note })
   const used = new Set([myRequests[2].fields.from, myRequests[3].fields.date, D(-1)])
   const free = attendance.filter((a) => a.date < todayStr() && !used.has(a.date) && a.date !== attendance[1]?.date).map((a) => a.date)
@@ -186,6 +194,8 @@ export function buildDemo() {
     ['13:26', '18:34', (d) => halfLeave('am', d, 'approved', { reason: 'Đưa con đi tiêm phòng' })],
     // Nghỉ chiều đã duyệt, ra 12:03 không tính về sớm.
     ['08:14', '12:03', (d) => halfLeave('pm', d, 'approved', { reason: 'Khám sức khỏe định kỳ' })],
+    // Nghỉ chiều đã duyệt nhưng quên chấm ra: báo "Thiếu giờ ra" ở Ngày cần để ý, không tính về sớm.
+    ['08:09', null, (d) => halfLeave('pm', d, 'approved', { reason: 'Đi làm thủ tục ngân hàng' })],
     // Đơn đang chờ duyệt: chưa miễn giờ, ra 12:05 vẫn tính về sớm.
     ['08:20', '12:05', (d) => halfLeave('pm', d, 'open', { reason: 'Việc gia đình đột xuất', ago: 1 })],
     // Đơn nửa ngày tạo trước khi app có trường buổi: hiện "Chưa xác định buổi".
@@ -210,12 +220,13 @@ export function buildDemo() {
   const teamHalf = [
     { who: 'GEO-DEMO-11', date: W(-2), session: 'am', status: 'approved', in: '13:31', out: '18:36' },
     { who: 'GEO-DEMO-12', date: W(-3), session: 'pm', status: 'open', in: '08:22', out: '12:04' },
+    { who: 'GEO-DEMO-11', date: W(-4), session: 'pm', status: 'approved', in: '08:05', out: null },
   ]
   const teamToday = [
     { ...ha, today: { status: 'present', in: '08:12' } },
     { ...huy, today: { status: 'present', in: '08:29' } },
     { ...lan, today: { status: 'wfh', in: '08:40' } },
-    { ...long, today: { status: 'leave', note: 'Nghỉ phép năm' } },
+    { ...long, today: { status: 'leave', note: 'Nghỉ có phép' } },
     { ...bao, today: { status: 'absent' } },
   ]
   // Danh sách chấm công toàn công ty cho Phòng Nhân sự (tên giả, minh họa). Nhóm của trưởng bộ phận nằm trong đây;
@@ -272,7 +283,7 @@ export function buildDemo() {
     const row = companyLogs[h.who]?.find((r) => r.date === h.date)
     if (row) Object.assign(row, { in: h.in, out: h.out, status: undefined })
     const m = team.find((x) => x.id === h.who)
-    approvals.push(mk('leave', m, h.status, leaveFields(m.probation ? 'Nghỉ không lương' : 'Nghỉ phép năm', h.date, h.date, h.session === 'am' ? 'Đi khám răng' : 'Việc gia đình',
+    approvals.push(mk('leave', m, h.status, leaveFields(m.probation ? 'Nghỉ không lương' : 'Nghỉ có phép', h.date, h.date, h.session === 'am' ? 'Đi khám răng' : 'Việc gia đình',
       { halfDay: true, halfDaySession: h.session, totalDays: 0.5, deductDays: 0.5 }), { days: 5 }))
   }
 
@@ -373,6 +384,14 @@ export function buildDemo() {
       reason: 'Thay thế một kỹ sư nghỉ việc và bổ sung nhân lực cho gói khảo sát đường sắt đô thị.',
       description: 'Tốt nghiệp ngành địa kỹ thuật hoặc xây dựng, biết đọc và lập hồ sơ khảo sát địa chất.',
     },
+    // Phòng Nhân sự đã duyệt, chờ Ban Giám đốc duyệt bước cuối (14/12/2026).
+    {
+      id: 'DEMO-JR-0008', designation: 'Fullstack Engineer', department: 'AI & ML Engineering', positions: 1,
+      expectedBy: W(40), compensation: 22000000, requestedBy: me.name, createdAt: instantAgo({ days: 3 }), status: 'pending_director',
+      reason: 'Làm giao diện và API cho cổng tra cứu kết quả khảo sát, dự án bắt đầu từ tháng sau.',
+      description: 'Ba năm kinh nghiệm Vue hoặc React và Python, đã làm sản phẩm có người dùng thật.',
+      history: reqHistory(instantAgo({ days: 3 }), me.name, [{ at: instantAgo({ days: 1, hours: 3 }), by: personas.hr.name, action: 'approved_hr', note: 'Có trong kế hoạch nhân sự quý 1.' }]),
+    },
     {
       id: 'DEMO-JR-0004', designation: 'MLOps Engineer', department: 'AI & ML Engineering', positions: 1,
       expectedBy: W(10), compensation: null, requestedBy: me.name, createdAt: instantAgo({ days: 12 }), status: 'approved', jobId: 'mlops-engineer',
@@ -466,9 +485,64 @@ export function buildDemo() {
   // Lịch phỏng vấn minh họa: ngày làm việc thứ ba kể từ hôm nay, link họp giả.
   Object.assign(applicants.find((a) => a.id === 'DEMO-APP-04'), { interviewAt: `${W(3)}T09:30`, interviewPlace: 'https://meet.example.com/thg-mlops' })
 
+  // Đơn xin nghỉ việc minh họa, mỗi đơn ở một bước để thử ba người duyệt và phần bàn giao.
+  const resign = (emp, status, o) => {
+    const createdAt = instantAgo({ days: o.ago })
+    const submittedOn = D(-o.ago)
+    const history = [{ at: createdAt, by: emp.name, action: 'submitted' }]
+    const steps = [['approved_manager', o.approver ?? me.name], ['approved_hr', personas.hr.name], ['approved_director', personas.director.name]]
+    const done = { pending_manager: 0, pending_hr: 1, pending_director: 2, approved: 3 }[status] ?? 0
+    steps.slice(0, done).forEach(([action, by], i) => history.push({ at: instantAgo({ days: o.ago - i - 1 }), by, action }))
+    return {
+      id: o.id, status, createdAt, submittedOn, lastDay: o.lastDay,
+      employee: { id: emp.id, name: emp.name, designation: emp.designation, department: emp.department ?? me.department },
+      approverName: o.approver ?? me.name, contractType: o.contract,
+      reasonCategory: o.reason, reasonNote: o.note ?? '', handoverTo: o.handoverTo ?? '', handoverNotes: o.handoverNotes ?? '',
+      letter: { name: 'don-xin-nghi-viec.pdf', url: '' }, history,
+      clearance: status === 'approved' ? o.clearance : [],
+    }
+  }
+  const resignations = [
+    resign(team.find((x) => x.id === 'GEO-DEMO-14'), 'pending_manager', {
+      id: 'DEMO-NV-0004', ago: 1, lastDay: W(50), contract: 'Không xác định thời hạn', reason: 'Định hướng cá nhân',
+      note: 'Chuyển sang mảng sản phẩm riêng.', handoverTo: 'Vũ Ngọc Lan', handoverNotes: 'Module báo cáo khối lượng, tài liệu API.',
+    }),
+    resign(team.find((x) => x.id === 'GEO-DEMO-13'), 'pending_hr', {
+      id: 'DEMO-NV-0003', ago: 4, lastDay: W(16), contract: 'Xác định thời hạn 12–36 tháng', reason: 'Lý do gia đình',
+      note: 'Chuyển về quê chăm bố mẹ.', handoverTo: 'Bùi Đức Long', handoverNotes: 'Pipeline dữ liệu quan trắc.',
+    }),
+    resign({ id: 'GEO-DEMO-61', name: 'Ngô Thanh Hải', designation: 'Kỹ sư địa kỹ thuật', department: 'Địa kỹ thuật' }, 'pending_director', {
+      id: 'DEMO-NV-0002', ago: 9, lastDay: W(38), contract: 'Không xác định thời hạn', reason: 'Lương thưởng', approver: 'Đinh Công Minh',
+    }),
+    resign({ id: 'GEO-DEMO-62', name: 'Phan Thảo Vy', designation: 'Chuyên viên kinh doanh', department: 'Kinh doanh' }, 'approved', {
+      id: 'DEMO-NV-0001', ago: 40, lastDay: W(6), contract: 'Không xác định thời hạn', reason: 'Môi trường làm việc', approver: 'Lý Hải Yến',
+      clearance: [
+        { key: 'laptop', label: 'Laptop và thiết bị', owner: 'hr', status: 'done', note: 'Đã nhận laptop, sạc', by: personas.hr.name, at: instantAgo({ days: 2 }) },
+        { key: 'card', label: 'Thẻ từ, thẻ nhân viên', owner: 'hr', status: 'pending', note: '' },
+        { key: 'advance', label: 'Tạm ứng chưa hoàn', owner: 'accounts', status: 'pending', note: '' },
+        { key: 'expense', label: 'Công nợ, chi phí chưa quyết toán', owner: 'accounts', status: 'na', note: '', by: personas.hr.name, at: instantAgo({ days: 1 }) },
+      ],
+    }),
+  ]
+
+  // Danh bạ nhân viên cho Ban Giám đốc quản lý vai trò và quyền (Quản lý → Nhân viên). Tên giả, minh họa.
+  // roles: vai trò gắn trên tài khoản (không gồm "employee"); trưởng bộ phận còn tự có khi có người báo cáo trực tiếp.
+  const head = { id: 'GEO-DEMO-30', name: 'Nguyễn Hoài Nam', designation: 'Trưởng phòng Hành chính – Nhân sự', department: 'Hành chính – Nhân sự' }
+  const P = (p, roles, reportsTo = '', extra = {}) => ({ id: p.id, name: p.name, designation: p.designation, department: p.department, roles, reportsTo, hasUser: true, overrides: {}, ...extra })
+  const directory = [
+    P(personas.director, ['director']),
+    P(me, ['manager'], personas.director.id),
+    ...team.map((m) => P(m, [], me.id)),
+    P(head, ['hr'], personas.director.id),
+    // THG: Phòng Nhân sự làm luôn kế toán (người dùng 14/12/2026), nên HR Executive giữ cả vai trò Kế toán.
+    P(personas.hr, ['hr', 'accounts'], head.id),
+    ...others.map((o) => P(o, [], '', o.id === 'GEO-DEMO-23' ? { hasUser: false } : {})),
+  ]
+
   return {
+    directory,
     me, personas, team, leaveTypes, annualInfo, payslips, shiftTypes, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
     roster, companyLogs, adjustments: [], reminder: { enabled: false },
-    uploads: [], issues: [], requisitions, applicants, departments, designations, locations,
+    uploads: [], issues: [], requisitions, applicants, resignations, departments, designations, locations,
   }
 }

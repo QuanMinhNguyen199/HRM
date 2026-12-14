@@ -1,10 +1,10 @@
 <script setup>
 import { computed } from 'vue'
-import { ArrowUpRight, Bell, CalendarClock, CalendarDate, ChevronRight, ClockIn, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList } from '@/lib/icons.js'
+import { ArrowUpRight, Bell, CalendarClock, CalendarDate, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
-import { session, hasRole } from '@/stores/session.js'
+import { session, hasRole, attendanceTracked, filesRequests } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
@@ -20,11 +20,12 @@ const tasks = computed(() => {
   if (!d) return []
   const list = []
   // Mỗi việc một dòng, số đứng đầu để quét nhanh; icon cho biết loại việc.
-  if (d.approvalsPending) list.push({ to: { name: 'manage' }, icon: Inbox, count: d.approvalsPending, title: 'đơn chờ bạn duyệt' })
-  if (d.requisitionsPending) list.push({ to: { name: 'manage', query: { tab: 'hiring' } }, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ duyệt' })
+  if (d.approvalsPending) list.push({ to: { name: 'manage-approvals' }, icon: Inbox, count: d.approvalsPending, title: 'đơn chờ bạn duyệt' })
+  if (d.requisitionsPending) list.push({ to: { name: 'manage-hiring' }, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ duyệt' })
   if (d.applicantsNew) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsNew, title: 'hồ sơ ứng tuyển cần bạn xử lý' })
   if (d.applicantsToReview) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToReview, title: 'ứng viên chờ bạn cho ý kiến' })
-  if (d.feedbackPending) list.push({ to: hasRole('manager') ? { name: 'manage', query: { tab: 'appraisal' } } : { name: 'appraisal' }, icon: MessageSquareQuote, count: d.feedbackPending, title: 'phiếu nhận xét cần gửi' })
+  if (d.resignationsPending) list.push({ to: { name: 'manage-resignations' }, icon: DoorOpen, count: d.resignationsPending, title: 'đơn nghỉ việc chờ duyệt' })
+  if (d.feedbackPending) list.push({ to: hasRole('manager') ? { name: 'manage-appraisal' } : { name: 'appraisal' }, icon: MessageSquareQuote, count: d.feedbackPending, title: 'phiếu nhận xét cần gửi' })
   return list
 })
 
@@ -64,7 +65,8 @@ const bar = computed(() => {
 
     <template v-else-if="data">
       <!-- Phép năm: điểm nhấn duy nhất của Trang chủ (PRODUCT.md: số dư phép là việc nhân viên xem nhiều nhất, giả định chưa đo). -->
-      <section v-if="data.annual" class="leave" aria-labelledby="leave-title">
+      <!-- Ban Giám đốc tạm thời không gửi đơn (14/12/2026): không có thẻ phép và danh sách đơn của mình. -->
+      <section v-if="data.annual && filesRequests()" class="leave" aria-labelledby="leave-title">
         <div class="leave__head">
           <h2 id="leave-title" class="leave__label">{{ data.annual.name }} còn lại</h2>
           <RouterLink :to="{ name: 'balances' }" class="leave__link" aria-label="Xem số dư các loại nghỉ" title="Số dư phép"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
@@ -72,9 +74,7 @@ const bar = computed(() => {
         <p class="leave__value num">
           {{ fmtNumber(data.annual.remaining) }}<span class="leave__unit"> ngày</span>
         </p>
-        <p class="leave__calc num">
-          Đã tích lũy {{ fmtNumber(data.annual.allocated) }} ngày, trừ đơn đã duyệt và đang chờ duyệt
-        </p>
+        <p class="leave__calc num">Đã tích lũy {{ fmtNumber(data.annual.allocated) }} ngày</p>
         <div v-if="bar" class="leave__bar" aria-hidden="true">
           <span class="seg seg--used" :style="{ inlineSize: bar.used }" />
           <span class="seg seg--pending" :style="{ inlineSize: bar.pending }" />
@@ -84,14 +84,13 @@ const bar = computed(() => {
           <div><dt><span class="key key--pending" aria-hidden="true" />Đang chờ duyệt</dt><dd class="num">{{ fmtNumber(data.annual.pending) }}</dd></div>
           <div v-if="data.compOff?.remaining != null"><dt>{{ data.compOff.name }} còn</dt><dd class="num">{{ fmtNumber(data.compOff.remaining) }}</dd></div>
         </dl>
-        <p class="leave__rule">Mỗi tháng làm việc chính thức cộng 1 ngày, tối đa <span class="num">{{ data.annual.quota ?? 12 }}</span> ngày/năm.</p>
         <RouterLink :to="{ name: 'leave-new' }" class="btn btn--primary btn--block">
           <Plus :size="20" aria-hidden="true" /> Tạo đơn nghỉ phép
         </RouterLink>
         <p v-if="data.upcomingLeave" class="leave__next">
           <!-- Lịch có dấu tích chỉ khi đơn đã duyệt; đơn còn chờ dùng lịch trơn. -->
           <component :is="data.upcomingLeave.status === 'open' ? CalendarDate : CalendarClock" :size="16" aria-hidden="true" />
-          <span>Lịch nghỉ sắp tới: <span class="num">{{ leaveWhen(data.upcomingLeave.fields) }}</span>
+          <span>Sắp nghỉ: <span class="num">{{ leaveWhen(data.upcomingLeave.fields) }}</span>
           · {{ data.upcomingLeave.status === 'open' ? 'chờ duyệt' : 'đã duyệt' }}</span>
         </p>
       </section>
@@ -107,10 +106,11 @@ const bar = computed(() => {
         </div>
       </section>
 
-      <section class="section" aria-labelledby="att-title">
+      <!-- Ban Giám đốc không chấm công (14/12/2026): server trả attendanceTracked = false thì bỏ cả khối. -->
+      <section v-if="(data.attendanceTracked ?? attendanceTracked()) !== false" class="section" aria-labelledby="att-title">
         <div class="section__head">
-          <h2 id="att-title" class="section__title">Chấm công hôm nay</h2>
-          <RouterLink :to="{ name: 'attendance' }" class="section__go" aria-label="Xem bảng công" title="Bảng công"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
+          <h2 id="att-title" class="section__title">Chấm công</h2>
+          <RouterLink :to="{ name: 'attendance' }" class="section__link">Bảng công</RouterLink>
         </div>
         <div v-if="!data.today" class="att att--empty">
           <p class="lead">Chưa có giờ vào hôm nay.</p>
@@ -139,15 +139,15 @@ const bar = computed(() => {
           </dl>
           <DayLeaveNote :day="data.today" today />
           <p v-if="data.late" class="att__note meta">
-            <template v-if="data.late.over">Đã vượt quỹ đi muộn, về sớm tháng này <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong></template>
-            <template v-else>Quỹ đi muộn, về sớm tháng này còn <strong>{{ fmtDuration(data.late.allowance - data.late.total) }}</strong></template>
+            <template v-if="data.late.over">Vượt quỹ đi muộn <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong></template>
+            <template v-else>Quỹ đi muộn còn <strong>{{ fmtDuration(data.late.allowance - data.late.total) }}</strong></template>
           </p>
         </div>
       </section>
 
-      <section v-if="data.myOpen.length" class="section" aria-labelledby="mine-title">
+      <section v-if="data.myOpen.length && filesRequests()" class="section" aria-labelledby="mine-title">
         <div class="section__head">
-          <h2 id="mine-title" class="section__title">Đơn của bạn đang chờ duyệt</h2>
+          <h2 id="mine-title" class="section__title">Đơn chờ duyệt</h2>
           <RouterLink :to="{ name: 'requests' }" class="section__go" aria-label="Xem tất cả đơn của bạn" title="Tất cả đơn"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
         </div>
         <div class="group">
@@ -232,7 +232,7 @@ const bar = computed(() => {
 .key { inline-size: 8px; block-size: 8px; border-radius: 2px; flex: none; }
 .key--used { background: var(--on-ink-data-used); }
 .key--pending { background: var(--on-ink-data-pending); }
-.leave__rule { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--on-ink-2); margin-block: 12px 12px; }
+.leave > .btn { margin-block-start: 16px; }
 .leave__next { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--on-ink-2); font-size: var(--fs-meta); line-height: var(--lh-meta); margin-block-start: 8px; text-align: center; }
 .leave__next svg { flex: none; }
 

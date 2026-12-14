@@ -46,6 +46,9 @@ export function halfText(session) {
 }
 // "Nghỉ sáng", "Nghỉ chiều", "Nghỉ nửa ngày": nhãn ngắn trên bảng công.
 export const halfOff = (session) => HALF_SESSIONS[session]?.off ?? 'Nghỉ nửa ngày'
+// Buổi phải làm khi nghỉ nửa ngày: nghỉ sáng thì làm chiều và ngược lại. Chỉ dùng cho mốc nhắc và nhóm trên bảng
+// công, không dùng để tính muộn, sớm (cách tính giờ buổi còn lại chưa chốt).
+export const halfWork = (session) => HALF_SESSIONS[session === 'am' ? 'pm' : session === 'pm' ? 'am' : ''] ?? null
 
 // Phân loại một ngày trên bảng công. Server làm đúng như vậy trong api.py (_day_item).
 // a: { date, in, out, status?: 'leave' | 'wfh' (Attendance đã đánh dấu hoặc đơn công tác/WFH đã duyệt), mark?: 'Half Day' }
@@ -58,13 +61,16 @@ export function classifyDay(a, leave = {}, today = '') {
   const ap = leave.approved ?? null
   const out = {
     ...a, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null,
-    half: null, pendingLeave: ap ? null : leave.pending ?? null, halfMark: false,
+    half: null, pendingLeave: ap ? null : leave.pending ?? null, halfMark: false, halfGap: null,
   }
   if (a.status === 'wfh') return { ...out, status: 'wfh' }
   if (a.status === 'leave' || ap?.kind === 'full') return { ...out, status: 'leave' }
   if (ap?.kind === 'half') {
     const session = ap.session ?? null
-    return { ...out, status: session ? `half_${session}` : 'half', half: { session } }
+    // Ngày đã qua mà thiếu log của buổi phải làm: 'none' không có giờ vào – ra, 'out' thiếu giờ ra.
+    // Chỉ báo thiếu dữ liệu để gửi đơn sửa giờ, không tính muộn, sớm.
+    const gap = today && a.date < today ? (!a.in ? 'none' : !a.out ? 'out' : null) : null
+    return { ...out, status: session ? `half_${session}` : 'half', half: { session }, halfGap: gap }
   }
   out.halfMark = a.mark === 'Half Day'
   if (!a.in) return { ...out, status: 'absent' }

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { FileText, Plus } from '@/lib/icons.js'
+import { DoorOpen, FileText, Plus } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -9,9 +9,13 @@ import { useQueryState } from '@/composables/useQueryState.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
-import { relativeTime, instantToDate } from '@/lib/dates.js'
+import { relativeTime, instantToDate, fmtDate } from '@/lib/dates.js'
+import { RES_STATUS } from '@/lib/resignation.js'
 
 const { data, error, loading, run } = useAsync(() => api.listMyRequests())
+// Đơn xin nghỉ việc của chính mình: khối riêng trên đầu, chỉ hiện khi có. Lỗi tải thì bỏ qua, danh sách đơn vẫn dùng được.
+const resign = useAsync(() => api.listResignations().catch(() => null))
+const myResign = computed(() => resign.data.value?.mine ?? [])
 // Nhóm đang chọn lưu ở ?nhom= để mở một đơn rồi quay lại vẫn đúng nhóm.
 const filter = useQueryState('nhom', ['all', 'open', 'done'], 'all')
 const shown = computed(() => groups.value.reduce((n, [, items]) => n + items.length, 0))
@@ -51,6 +55,19 @@ const metaLine = computed(() => {
       </RouterLink>
       <RouterLink :to="{ name: 'balances' }" class="btn btn--secondary">Số dư phép</RouterLink>
     </div>
+
+    <section v-if="myResign.length" class="section" aria-labelledby="res-title">
+      <div class="section__head"><h2 id="res-title" class="section__title">Đơn xin nghỉ việc</h2></div>
+      <div class="group">
+        <RouterLink v-for="r in myResign" :key="r.id" :to="{ name: 'resignation', params: { id: r.id } }" class="item">
+          <span class="row__icon" aria-hidden="true"><DoorOpen :size="20" /></span>
+          <span class="item__title">Nghỉ việc</span>
+          <StatusChip :tone="RES_STATUS[r.status].tone" :label="RES_STATUS[r.status].label" />
+          <span class="item__line num">Làm đến {{ fmtDate(r.lastDay) }}</span>
+          <span class="item__meta">Gửi {{ relativeTime(r.createdAt) }}</span>
+        </RouterLink>
+      </div>
+    </section>
 
     <section class="section" aria-labelledby="mine-title">
       <div class="section__head"><h2 id="mine-title" class="section__title">Đơn của tôi</h2></div>

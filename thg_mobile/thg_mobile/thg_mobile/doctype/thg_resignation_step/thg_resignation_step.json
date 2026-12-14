@@ -1,0 +1,44 @@
+{
+ "doctype": "DocType",
+ "name": "THG Resignation Step",
+ "module": "THG Mobile",
+ "custom": 0,
+ "istable": 1,
+ "engine": "InnoDB",
+ "description": "Một bước trong quá trình xử lý đơn nghỉ việc.",
+ "field_order": [
+  "action",
+  "by_user",
+  "at",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Thao tác",
+   "in_list_view": 1,
+   "options": "Gửi đơn\nTrưởng bộ phận duyệt\nPhòng Nhân sự duyệt\nBan Giám đốc duyệt\nTừ chối\nRút đơn"
+  },
+  {
+   "fieldname": "by_user",
+   "fieldtype": "Link",
+   "label": "Người thực hiện",
+   "options": "User",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "at",
+   "fieldtype": "Datetime",
+   "label": "Lúc",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú",
+   "in_list_view": 1
+  }
+ ],
+ "permissions": []
+}

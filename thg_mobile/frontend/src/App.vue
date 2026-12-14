@@ -4,9 +4,10 @@ import { useRoute } from 'vue-router'
 import { WifiOff } from '@/lib/icons.js'
 import TabBar from '@/components/TabBar.vue'
 import ToastHost from '@/components/ToastHost.vue'
-import { session, hasRole } from '@/stores/session.js'
+import { session, allowed } from '@/stores/session.js'
+import { manageTodoTotal } from '@/lib/manageTodo.js'
+import { MANAGE_ACCESS } from '@/lib/permissions.js'
 import { api } from '@/api/index.js'
-import { isTodo } from '@/lib/applicants.js'
 
 const route = useRoute()
 const showTabs = computed(() => !!route.meta.tab && !!session.me)
@@ -17,14 +18,9 @@ async function refreshCounts() {
   try {
     const n = await api.listNotifications()
     session.unread = n.filter((x) => !x.read).length
-    // Số trên tab Quản lý: đơn chờ duyệt (trưởng bộ phận), đề nghị tuyển dụng chờ duyệt (Phòng Nhân sự), hồ sơ ứng tuyển cần xử lý.
-    // Mục con góp vào số này có chấm đỏ trong màn Quản lý (ManageView).
-    let pending = 0
-    if (hasRole('manager')) pending += (await api.listApprovals()).pending.length
-    // Tạm hoãn không tính (Phòng Nhân sự đã xử lý một lần), giống Trang chủ.
-    if (hasRole('hr')) pending += (await api.listRequisitions()).open.filter((r) => r.status === 'open').length
-    // Hồ sơ ứng tuyển: mới nhận (Phòng Nhân sự) hoặc chờ trưởng bộ phận cho ý kiến.
-    if (hasRole('hr') || hasRole('manager')) pending += (await api.listApplicants()).filter(isTodo).length
+    // Số trên tab Quản lý: tổng việc đang chờ của các mục có chấm đỏ trong menu Quản lý (lib/manageTodo.js),
+    // cùng nguồn get_home với menu nên không lệch nhau.
+    const pending = allowed(MANAGE_ACCESS) ? manageTodoTotal(await api.getHome()) : 0
     session.approvalsPending = pending
   } catch {}
 }

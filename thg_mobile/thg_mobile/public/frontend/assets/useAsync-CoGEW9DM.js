@@ -1,0 +1,1 @@
+import{It as e,Rt as t}from"./vue.runtime.esm-bundler-Fx7kXCuQ.js";function n(n,{immediate:r=!0}={}){let i=t(null),a=e(null),o=e(!1),s=0;async function c(...e){let t=++s;o.value=!0,a.value=null;try{let r=await n(...e);return t===s&&(i.value=r),r}catch(e){t===s&&(a.value=e)}finally{t===s&&(o.value=!1)}}return r&&c(),{data:i,error:a,loading:o,run:c}}export{n as t};

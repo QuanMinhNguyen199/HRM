@@ -2,14 +2,16 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { House, FileText, UsersThree, Newspaper, CircleUser } from '@/lib/icons.js'
-import { session, hasAnyRole } from '@/stores/session.js'
+import { session, allowed, filesRequests } from '@/stores/session.js'
+import { MANAGE_ACCESS } from '@/lib/permissions.js'
 
 const route = useRoute()
 const tabs = computed(() => [
   { name: 'home', label: 'Trang chủ', icon: House },
-  { name: 'requests', label: 'Đơn từ', icon: FileText }, // tài liệu: đại diện mọi loại đơn, không trùng icon lịch của Nghỉ phép
+  // Đơn từ: tài liệu, đại diện mọi loại đơn, không trùng icon lịch của Nghỉ phép. Ban Giám đốc tạm thời không gửi đơn nên không có tab này.
+  ...(filesRequests() ? [{ name: 'requests', label: 'Đơn từ', icon: FileText }] : []),
   // Quản lý: nhóm người (việc của trưởng bộ phận và Phòng Nhân sự). Không dùng bìa kẹp hồ sơ: dễ lẫn với Đơn từ và trùng icon phiếu đánh giá.
-  ...(hasAnyRole(['manager', 'hr']) ? [{ name: 'manage', label: 'Quản lý', icon: UsersThree, badge: session.approvalsPending }] : []),
+  ...(allowed(MANAGE_ACCESS) ? [{ name: 'manage', label: 'Quản lý', icon: UsersThree, badge: session.approvalsPending }] : []),
   { name: 'news', label: 'Tin tức', icon: Newspaper },
   { name: 'profile', label: 'Cá nhân', icon: CircleUser },
 ])
@@ -30,10 +32,11 @@ const activeTab = computed(() => route.meta.tab)
           >
             <span class="tabbar__icon">
               <component :is="t.icon" :size="22" :weight="activeTab === t.name ? 'fill' : 'regular'" aria-hidden="true" />
-              <span v-if="t.badge" class="tabbar__badge num" aria-hidden="true">{{ t.badge > 9 ? '9+' : t.badge }}</span>
+              <!-- Chỉ chấm, không số (người dùng chọn 14/12/2026), giống chấm cạnh tên mục trong menu Quản lý. -->
+              <span v-if="t.badge" class="tabbar__dot" aria-hidden="true" />
             </span>
             <span class="tabbar__label">{{ t.label }}</span>
-            <span v-if="t.badge" class="visually-hidden">, {{ t.badge }} việc chờ xử lý</span>
+            <span v-if="t.badge" class="visually-hidden">, có việc chờ xử lý</span>
           </RouterLink>
         </li>
       </ul>
@@ -87,16 +90,12 @@ const activeTab = computed(() => route.meta.tab)
 .tabbar__link:not([aria-current='page']):active { background: var(--on-ink-pressed); color: var(--on-ink); }
 .tabbar__link:focus-visible { outline: 3px solid var(--on-ink); outline-offset: -3px; }
 .tabbar__icon { position: relative; display: grid; place-items: center; }
-.tabbar__badge {
-  /* Neo mép trái của chấm vào gần mép phải icon: chấm to theo cỡ chữ nhưng chỉ chồng lên góc icon. */
-  position: absolute; inset-block-start: -0.4em; inset-inline-start: calc(100% - 8px);
-  min-inline-size: 1.5em;  padding: 0.1em 0.4em; border-radius: 999px;
-  background: var(--brand-red); color: var(--on-brand); border: 2px solid var(--ink-block);
-  font-size: var(--fs-tab); font-weight: 600; line-height: var(--lh-tab); text-align: center;
-  display: inline-grid;
-  place-items: center;
-  white-space: nowrap;
+.tabbar__dot {
+  position: absolute; inset-block-start: -2px; inset-inline-end: -5px;
+  inline-size: 10px; block-size: 10px; border-radius: 50%;
+  background: var(--brand-red); box-shadow: 0 0 0 2px var(--ink-block);
 }
-.tabbar__link[aria-current='page'] .tabbar__badge { border-color: var(--brand-red-tint); }
+.tabbar__link[aria-current='page'] .tabbar__dot { box-shadow: 0 0 0 2px var(--brand-red-tint); }
+@media (forced-colors: active) { .tabbar__dot { background: CanvasText; } }
 @media (forced-colors: active) { .tabbar__link[aria-current='page'] { outline: 2px solid CanvasText; } }
 </style>

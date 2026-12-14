@@ -70,7 +70,7 @@ async function tryIt() {
         type="checkbox"
         switch
         role="switch"
-        class="switch"
+        class="toggle-switch"
         :checked="enabled"
         :disabled="busy || !settings.data.value"
         aria-describedby="remind-note"
@@ -109,23 +109,4 @@ async function tryIt() {
 .try { margin-block-start: 4px; }
 .link-btn { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
-/* Công tắc: checkbox có thuộc tính switch (Safari vẽ sẵn) và role="switch" cho trình duyệt khác; vẽ chung một kiểu.
-   Bật = màu đỏ thương hiệu (trạng thái đang chọn), núm sang phải. Bấm cả nhãn bên trái cũng bật/tắt, nên vùng chạm là cả dòng. */
-.switch {
-  appearance: none; flex: none; position: relative;
-  inline-size: 52px; block-size: 32px; margin: 8px 0;
-  border-radius: 999px; background: var(--interactive-pressed);
-  cursor: pointer; transition: background-color var(--dur) var(--ease-out);
-}
-.switch::before {
-  content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px;
-  inline-size: 26px; block-size: 26px; border-radius: 50%; background: var(--paper);
-  box-shadow: 0 1px 3px rgb(24 24 27 / 0.25);
-  transition: translate var(--dur) var(--ease-out);
-}
-.switch:checked { background: var(--brand-red); }
-.switch:checked::before { translate: 20px 0; }
-.switch:focus-visible { outline: 3px solid var(--brand-red); outline-offset: 3px; }
-.switch:disabled { opacity: 0.5; cursor: default; }
-@media (forced-colors: active) { .switch { border: 1px solid CanvasText; } .switch::before { background: CanvasText; } }
 </style>

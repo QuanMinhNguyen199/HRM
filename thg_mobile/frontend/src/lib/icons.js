@@ -27,6 +27,7 @@ export {
   PhUserCircle as CircleUser,
   PhClipboardText as ClipboardCheck,
   PhClock as Clock,
+  PhDoorOpen as DoorOpen,
   PhSignIn as ClockIn,
   PhSignOut as ClockOut,
   PhCompass as Compass,
@@ -70,4 +71,6 @@ export {
   PhCoins as Coins,
   PhWifiSlash as WifiOff,
   PhX as X,
+  PhMagnifyingGlass as MagnifyingGlass, // tìm nhân viên
+  PhFileXls as FileXls, // xuất Excel chấm công
 } from '@phosphor-icons/vue'

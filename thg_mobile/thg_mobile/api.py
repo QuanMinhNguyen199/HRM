@@ -43,7 +43,14 @@ HALF_SESSION = {"Sáng": "am", "Chiều": "pm"}
 HALF_SESSION_VALUE = {v: k for k, v in HALF_SESSION.items()}
 HALF_OFF = {"am": "Nghỉ sáng (08:00–12:00)", "pm": "Nghỉ chiều (13:30–18:30)", None: "Nghỉ nửa ngày, chưa xác định buổi"}
 HALF_STATUSES = ("half_am", "half_pm", "half")
+# Buổi phải làm (phút trong ngày) khi nghỉ nửa ngày: nghỉ sáng thì làm 13:30–18:30, nghỉ chiều thì 08:00–12:00.
+# Chỉ dùng cho mốc nhắc và nhóm trên bảng công, không dùng để tính muộn, sớm (cách tính buổi còn lại chưa chốt).
+HALF_WORK = {"am": (13 * 60 + 30, 18 * 60 + 30), "pm": (8 * 60, 12 * 60)}
 MANAGER_ROLES = {"Leave Approver", "HR Manager"}
+# Ban Giám đốc duyệt bước cuối đơn nghỉ việc (vai trò tạo trong setup_fields.py). Kế toán kiểm phần bàn giao tài chính.
+# Cần người quản trị Frappe xác nhận: ai được gán THG Director, và vai trò kế toán của THG có đúng hai vai trò dưới không.
+DIRECTOR_ROLES = {"THG Director"}
+ACCOUNTS_ROLES = {"Accounts User", "Accounts Manager"}
 
 
 # ---------------------------------------------------------------- tiện ích
@@ -82,12 +89,85 @@ def _roles():
         out.append("manager")
     if roles & HR_ROLES:
         out.append("hr")
+    if roles & DIRECTOR_ROLES:
+        out.append("director")
+    if roles & ACCOUNTS_ROLES:
+        out.append("accounts")
     return out
 
 
 def _require(role):
     if role not in _roles():
         frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+
+
+# ---- Quyền theo tính năng (14/12/2026). Mỗi vai trò cho sẵn một bộ quyền; Ban Giám đốc bật/tắt riêng từng quyền
+# cho từng người ở Quản lý → Nhân viên, lưu trong Employee.thg_permission_overrides ({"news.publish": true, …}).
+# Quyền duyệt theo chuỗi (đơn của nhóm, các bước đơn nghỉ việc, bước cuối đề nghị tuyển dụng) vẫn đi theo vai trò.
+# Danh sách giống frontend/src/lib/permissions.js.
+PERMS = {
+    "attendance.company": ("Chấm công toàn công ty, sửa giờ chấm công", ("hr",)),
+    "news.publish": ("Đăng bản tin", ("hr",)),
+    "jobs.manage": ("Tạo, sửa, gỡ tin tuyển dụng", ("hr",)),
+    "requisitions.decide": ("Duyệt đề nghị tuyển dụng (bước Phòng Nhân sự)", ("hr",)),
+    "applicants.manage": ("Sàng lọc hồ sơ ứng tuyển, gửi email ứng viên", ("hr",)),
+    "employees.manage": ("Quản lý nhân viên, vai trò và quyền", ("director",)),
+}
+# Vai trò trên app ↔ role Frappe. Gắn vai trò thì thêm role đầu tiên; gỡ thì gỡ mọi role trong nhóm
+# (trừ System Manager, app không bao giờ đụng tới).
+APP_ROLE_FRAPPE = {
+    "manager": ("Leave Approver",),
+    "hr": ("HR User", "HR Manager"),
+    "director": ("THG Director",),
+    "accounts": ("Accounts User", "Accounts Manager"),
+}
+
+
+def _overrides(employee):
+    if not employee:
+        return {}
+    raw = frappe.db.get_value("Employee", employee, "thg_permission_overrides") if frappe.get_meta("Employee").has_field(
+        "thg_permission_overrides") else None
+    try:
+        data = frappe.parse_json(raw) if raw else {}
+    except Exception:
+        data = {}
+    return {k: bool(v) for k, v in (data or {}).items() if k in PERMS}
+
+
+def _perms_for(roles, overrides):
+    out = {k for k, (_label, by) in PERMS.items() if set(by) & set(roles)}
+    for k, allow in overrides.items():
+        (out.add if allow else out.discard)(k)
+    return out
+
+
+def _perms():
+    if getattr(frappe.local, "thg_perms", None) is None:
+        frappe.local.thg_perms = _perms_for(_roles(), _overrides(_employee(required=False)))
+    return frappe.local.thg_perms
+
+
+def _require_perm(key, message=None):
+    if key not in _perms():
+        frappe.throw(message or _("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+
+
+def _require_files_requests():
+    """Tạm thời Ban Giám đốc không gửi đơn, chỉ làm việc quản lý (người dùng chốt 14/12/2026)."""
+    if "director" in _roles():
+        frappe.throw(_("Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app."), frappe.PermissionError)
+
+
+def _untracked(employees=None):
+    """Nhân viên không bị chấm công: Ban Giám đốc (chốt 14/12/2026). Trả tập mã nhân viên."""
+    users = frappe.get_all("Has Role", filters={"role": ["in", list(DIRECTOR_ROLES)], "parenttype": "User"}, pluck="parent")
+    if not users:
+        return set()
+    filters = {"user_id": ["in", users]}
+    if employees is not None:
+        filters["name"] = ["in", list(employees) or [""]]
+    return set(frappe.get_all("Employee", filters=filters, pluck="name"))
 
 
 # ---------------------------------------------------------------- phiên
@@ -117,6 +197,9 @@ def get_employee():
         "reportsTo": manager,
         "shift": shift,
         "roles": _roles(),
+        "perms": sorted(_perms()),
+        # Ban Giám đốc không bị chấm công: app ẩn bảng công, nhắc chấm công và quỹ đi muộn.
+        "attendanceTracked": e.name not in _untracked([e.name]),
     }
 
 
@@ -456,8 +539,12 @@ def create_request(kind, fields):
 
     if kind not in KINDS:
         frappe.throw(_("Loại đơn không hợp lệ."))
+    _require_files_requests()
     f = frappe.parse_json(fields)
     me = _employee()
+    if kind != "leave" and me in _untracked([me]):
+        # Ban Giám đốc không chấm công (14/12/2026): đơn công tác, đổi ca, sửa giờ, OT đều ghi vào bảng công.
+        frappe.throw(_("Bạn không bị chấm công nên không cần gửi loại đơn này."))
     if kind == "leave":
         leave_type, tags = _leave_policy(me, f)
         prefix = " ".join(tags) + (" " if tags else "")
@@ -781,7 +868,7 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None):
     item = {"date": ds, "in": _hhmm(tin) if tin is not None else None, "out": _hhmm(tout) if tout is not None else None,
             "machine": {"in": _hhmm(raw["in"]) if raw["in"] is not None else None,
                         "out": _hhmm(raw["out"]) if raw["out"] is not None else None},
-            "adjusted": adjusted, "excused": excused, "half": None, "halfMark": False,
+            "adjusted": adjusted, "excused": excused, "half": None, "halfMark": False, "halfGap": None,
             "pendingLeave": {"kind": pending["kind"], "session": pending.get("session")} if pending else None,
             "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None}
     status = mark.status if mark else None
@@ -793,6 +880,9 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None):
     elif is_half:
         session = approved.get("session")
         item.update({"status": f"half_{session}" if session else "half", "half": {"session": session}, "excused": "half"})
+        # Ngày đã qua mà thiếu log của buổi phải làm: chỉ báo để gửi đơn sửa giờ, không tính muộn, sớm.
+        if ds < today:
+            item["halfGap"] = "none" if tin is None else "out" if tout is None else None
     elif excused == "duty":
         # Công tác đã duyệt: không tính vào muộn, về sớm.
         item["status"] = "present"
@@ -825,13 +915,19 @@ def _attendance_rows(me, start, end):
 
 @frappe.whitelist()
 def get_attendance():
-    return _attendance_rows(_employee(), add_days(nowdate(), -29), nowdate())
+    me = _employee()
+    if me in _untracked([me]):
+        return []
+    return _attendance_rows(me, add_days(nowdate(), -29), nowdate())
 
 
 @frappe.whitelist()
 def get_late_allowance():
     today = getdate(nowdate())
     month_start = today.replace(day=1)
+    me = _employee()
+    if me in _untracked([me]):
+        return {"month": str(month_start)[:7], "allowance": LATE_ALLOWANCE_MIN, "total": 0, "used": 0, "over": 0, "days": []}
     days = [{"date": r["date"], "minutes": r["shortMinutes"], "late": r["lateMinutes"], "early": r["earlyMinutes"]}
             for r in _attendance_rows(_employee(), str(month_start), str(today)) if r["shortMinutes"]]
     total = sum(x["minutes"] for x in days)
@@ -848,16 +944,17 @@ def _board_people(scope, department=""):
     roles = _roles()
     filters = {"status": "Active"}
     if scope == "company":
-        if "hr" not in roles:
-            frappe.throw(_("Chỉ Phòng Nhân sự xem được chấm công toàn công ty."), frappe.PermissionError)
+        _require_perm("attendance.company", _("Chỉ Phòng Nhân sự xem được chấm công toàn công ty."))
         if department:
             filters["department"] = department
     else:
         if "manager" not in roles:
             frappe.throw(_("Chỉ trưởng bộ phận xem được chấm công của bộ phận."), frappe.PermissionError)
         filters["reports_to"] = _employee()
-    return frappe.get_all("Employee", filters=filters, fields=["name", "employee_name", "designation", "department"],
-                          order_by="employee_name asc", limit_page_length=0)
+    people = frappe.get_all("Employee", filters=filters, fields=["name", "employee_name", "designation", "department"],
+                            order_by="employee_name asc", limit_page_length=0)
+    skip = _untracked([p.name for p in people])  # Ban Giám đốc không có trong bảng công
+    return [p for p in people if p.name not in skip]
 
 
 def _person(e):
@@ -884,11 +981,19 @@ def _board_row(person, date, rows):
     if d["status"] in ("leave", "wfh"):
         group = "off"
     elif d["status"] in HALF_STATUSES:
-        # Nghỉ nửa ngày đã duyệt: chỉ đưa vào "Chưa chấm công" khi cả ngày không có giờ vào và buổi phải làm
-        # đã bắt đầu (nghỉ sáng: 13:30, nghỉ chiều: 9:00). Chưa rõ buổi thì chỉ xét ngày đã qua.
+        # Nghỉ nửa ngày đã duyệt. Không giờ vào: "Chưa chấm công" khi ngày đã qua hoặc buổi phải làm đã bắt đầu
+        # (nghỉ sáng: 13:30, nghỉ chiều: 9:00). Có giờ vào, thiếu giờ ra: "Thiếu giờ" khi ngày đã qua hoặc buổi phải
+        # làm đã hết (nghỉ sáng: 18:30, nghỉ chiều: 12:00). Chưa rõ buổi thì chỉ xét ngày đã qua.
         session = (d.get("half") or {}).get("session")
-        started = now_min >= 13 * 60 + 30 if session == "am" else now_min >= LATE_AFTER_MIN if session == "pm" else False
-        group = "ok" if d["in"] else "absent" if not is_today or started else "ok"
+        work = HALF_WORK.get(session)
+        started = bool(work) and now_min >= (LATE_AFTER_MIN if session == "pm" else work[0])
+        ended = bool(work) and now_min >= work[1]
+        if not d["in"]:
+            group = "absent" if not is_today or started else "ok"
+        elif not d["out"]:
+            group = "short" if not is_today or ended else "ok"
+        else:
+            group = "ok"
     elif not d["in"]:
         group = "waiting" if is_today and now_min < LATE_AFTER_MIN else "absent" if d["status"] == "absent" else "ok"
     elif d["lateMinutes"]:
@@ -936,6 +1041,52 @@ def get_attendance_month(month=None, scope="team", department=""):
     return {"month": month, "allowance": LATE_ALLOWANCE_MIN, "rows": out}
 
 
+def _export_day(d, today):
+    """Ngày đưa vào file Excel: có giờ vào và đi muộn, về sớm, hoặc thiếu giờ ra ở ngày đã qua.
+    Không tính ngày không có giờ vào (người dùng chốt 14/12/2026). Giống exportDay trong mock.js."""
+    if not d.get("in") or d.get("status") in ("leave", "wfh"):
+        return False
+    if d.get("lateMinutes") or d.get("earlyMinutes"):
+        return True
+    return not d.get("out") and d["date"] < today
+
+
+@frappe.whitelist()
+def get_attendance_export(month=None, department=""):
+    """Dữ liệu cho file Excel đi muộn, về sớm, thiếu giờ ra của một tháng (Phòng Nhân sự).
+    Client dựng file .xlsx (frontend/src/lib/attendanceExport.js) để bản minh họa và Frappe ra cùng một file."""
+    _require_perm("attendance.company", _("Chỉ Phòng Nhân sự xuất được file chấm công."))
+    month = (month or nowdate())[:7]
+    people = _board_people("company", department)
+    first, last = _month_bounds(month)
+    rows = _rows_by_employee([p.name for p in people], str(first), str(last)) if first <= last else {}
+    today = nowdate()
+    summary, days_out = [], []
+    for p in people:
+        days = rows.get(p.name, [])
+        picked = [d for d in days if _export_day(d, today)]
+        if not picked:
+            continue
+        person = _person(p)
+        total = sum(r["shortMinutes"] for r in days)
+        summary.append({"employee": person,
+                        "lateDays": sum(1 for d in picked if d["lateMinutes"]),
+                        "lateMinutes": sum(d["lateMinutes"] for d in picked),
+                        "earlyDays": sum(1 for d in picked if d["earlyMinutes"]),
+                        "earlyMinutes": sum(d["earlyMinutes"] for d in picked),
+                        # Hôm nay chưa chấm ra là đang làm, không tính thiếu giờ ra.
+                        "incompleteDays": sum(1 for d in picked if not d.get("out") and d["date"] < today),
+                        "total": total, "left": max(0, LATE_ALLOWANCE_MIN - total),
+                        "over": max(0, total - LATE_ALLOWANCE_MIN)})
+        days_out += [{"employee": person, **{k: d.get(k) for k in (
+            "date", "in", "out", "status", "lateMinutes", "earlyMinutes", "shortMinutes", "half", "adjusted",
+            "pendingLeave", "halfMark")}} for d in picked]
+    summary.sort(key=lambda r: (-r["total"], r["employee"]["name"] or ""))
+    days_out.sort(key=lambda r: (r["date"], r["employee"]["name"] or ""))
+    return {"month": month, "until": str(last), "department": department or "", "allowance": LATE_ALLOWANCE_MIN,
+            "summary": summary, "days": days_out}
+
+
 HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -943,7 +1094,7 @@ HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 def adjust_attendance(employee, date, time_in, reason, time_out=""):
     """Phòng Nhân sự sửa giờ một ngày. Log máy (Employee Checkin) giữ nguyên; app tính công theo bản sửa mới nhất.
     Người được sửa nhận thông báo kèm lý do."""
-    _require("hr")
+    _require_perm("attendance.company")
     emp = frappe.db.get_value("Employee", employee, ["name", "employee_name", "designation", "department", "user_id"],
                               as_dict=True)
     if not emp:
@@ -1112,14 +1263,20 @@ def get_home():
         "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA)},
         "compOff": others[0] if others else None,
         "today": next((a for a in att if a["date"] == today), None),
+        "attendanceTracked": _employee() not in _untracked([_employee()]),
         "myOpen": [r for r in mine if r["status"] == "open"],
         "upcomingLeave": upcoming[0] if upcoming else None,
         "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles else 0,
-        "requisitionsPending": frappe.db.count("Job Requisition", {"status": "Pending"}) if "hr" in roles else 0,
+        # Đề nghị chờ người này duyệt: bước Phòng Nhân sự (quyền requisitions.decide) hoặc bước Ban Giám đốc.
+        "requisitionsPending": (frappe.db.count("Job Requisition", {"status": "Pending", "thg_director_pending": 0})
+                                if "requisitions.decide" in _perms() else 0)
+                               + (frappe.db.count("Job Requisition", {"status": "Pending", "thg_director_pending": 1})
+                                  if "director" in roles else 0),
         "applicantsNew": len(frappe.get_all("Job Applicant", filters={"thg_stage": ["in", ["new", "reviewed"]]},
-                                            or_filters=APP_OR_FILTERS, pluck="name")) if "hr" in roles else 0,
+                                            or_filters=APP_OR_FILTERS, pluck="name")) if "applicants.manage" in _perms() else 0,
         "applicantsToReview": sum(1 for a in list_applicants() if a["canReview"]) if "manager" in roles else 0,
         "feedbackPending": len(appraisal["tasks"]),
+        "resignationsPending": len(list_resignations()["todo"]) if roles != ["employee"] else 0,
         "latestIssue": issues[0] if issues else None,
         "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],
         "unread": unread,
@@ -1334,7 +1491,7 @@ def get_issue(name):
 
 @frappe.whitelist()
 def create_issue_from_pdf(file_url, title=""):
-    _require("hr")
+    _require_perm("news.publish")
     from thg_mobile.utils.pdf_job import parse_job_pdf
 
     file_doc = frappe.get_doc("File", {"file_url": file_url})
@@ -1379,7 +1536,7 @@ def create_issue_from_pdf(file_url, title=""):
 
 
 def _draft(name):
-    _require("hr")
+    _require_perm("news.publish")
     d = frappe.get_doc("THG Newsletter Issue", name)
     if d.published:
         frappe.throw(_("Bản tin này đã đăng."))
@@ -1445,7 +1602,7 @@ def _job_reviewer(reviewer, requisition):
 def _can_see_jobs(roles=None):
     """Tin tuyển dụng chỉ dành cho Phòng Nhân sự và trưởng bộ phận; nhân viên không xem (chốt ngày 11/12/2026)."""
     roles = roles or _roles()
-    return "hr" in roles or "manager" in roles
+    return "hr" in roles or "manager" in roles or "director" in roles or "jobs.manage" in _perms()
 
 
 @frappe.whitelist()
@@ -1463,14 +1620,16 @@ def get_job(name):
     if not _can_see_jobs(roles):
         frappe.throw(_("Bạn không có quyền xem tin tuyển dụng."), frappe.PermissionError)
     d = frappe.get_doc("THG Job Post", name)
-    if d.status != "Published" and "hr" not in roles:
+    if d.status != "Published" and "jobs.manage" not in _perms():
         frappe.throw(_("Tin tuyển dụng này đã được gỡ."), frappe.DoesNotExistError)
     return _job(d, full=True)
 
 
 @frappe.whitelist()
 def get_job_form_options():
-    _require("hr")
+    # Form tin tuyển dụng (quyền jobs.manage) và form đề nghị tuyển dụng của trưởng bộ phận cùng dùng.
+    if "jobs.manage" not in _perms() and "manager" not in _roles():
+        _require_perm("jobs.manage")
     strip = lambda n: n.rsplit(" - ", 1)[0]
     return {
         "departments": sorted({strip(n) for n in frappe.get_all("Department", filters={"is_group": 0}, pluck="name")}),
@@ -1521,7 +1680,7 @@ def _clean_job(data):
 
 @frappe.whitelist()
 def create_job(data):
-    _require("hr")
+    _require_perm("jobs.manage")
     raw, fields = _clean_job(data)
     req = raw.get("requisitionId")
     if req:
@@ -1535,7 +1694,7 @@ def create_job(data):
 
 @frappe.whitelist()
 def update_job(name, data):
-    _require("hr")
+    _require_perm("jobs.manage")
     _, fields = _clean_job(data)
     d = frappe.get_doc("THG Job Post", name)
     before = _job_reviewer(d.reviewer, d.job_requisition)
@@ -1565,7 +1724,7 @@ def _notify_new_reviewer(d, before):
 
 @frappe.whitelist()
 def unpublish_job(name):
-    _require("hr")
+    _require_perm("jobs.manage")
     frappe.get_doc("THG Job Post", name).db_set("status", "Unpublished")
 
 
@@ -1575,6 +1734,14 @@ def unpublish_job(name):
 REQ_STATUS = {"Pending": "open", "Open & Approved": "approved", "Rejected": "rejected", "Cancelled": "cancelled",
               "On Hold": "on_hold", "Filled": "filled"}
 REQ_DECISION = {"approved": "Open & Approved", "rejected": "Rejected", "on_hold": "On Hold"}
+# Bước Ban Giám đốc (14/12/2026): Phòng Nhân sự duyệt thì đề nghị vẫn ở Pending và bật thg_director_pending;
+# Ban Giám đốc duyệt mới sang Open & Approved (Phòng Nhân sự đăng tin từ đây), hoặc từ chối.
+
+
+def _req_status(d):
+    if d.status == "Pending" and cint(d.get("thg_director_pending")):
+        return "pending_director"
+    return REQ_STATUS.get(d.status, "open")
 
 
 def _req_note(name):
@@ -1594,11 +1761,20 @@ def _req_history(d):
     versions = frappe.get_all("Version", filters={"ref_doctype": "Job Requisition", "docname": d.name},
                               fields=["data", "owner", "creation"], order_by="creation asc")
     for v in versions:
-        for field, _old, new in (frappe.parse_json(v.data) or {}).get("changed", []):
-            if field == "status" and new in REQ_STATUS and new != "Pending":
+        changed = (frappe.parse_json(v.data) or {}).get("changed", [])
+        by_director = any(f == "thg_director_pending" and not cint(n) for f, _o, n in changed)
+        for field, _old, new in changed:
+            if field == "thg_director_pending" and cint(new):
                 note = next((frappe.utils.strip_html(c.content) for c in comments
                              if get_datetime(c.creation) >= get_datetime(v.creation)), None)
-                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": REQ_STATUS[new], "note": note})
+                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": "approved_hr", "note": note})
+            if field == "status" and new in REQ_STATUS and new != "Pending":
+                action = REQ_STATUS[new]
+                if by_director:
+                    action = {"approved": "approved_director", "rejected": "rejected_director"}.get(action, action)
+                note = next((frappe.utils.strip_html(c.content) for c in comments
+                             if get_datetime(c.creation) >= get_datetime(v.creation)), None)
+                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": action, "note": note})
     if len(out) == 1 and d.status != "Pending":
         out.append({"at": _iso(d.modified), "by": _user_name(d.modified_by), "action": REQ_STATUS.get(d.status, "open"),
                     "note": _req_note(d.name)})
@@ -1606,7 +1782,7 @@ def _req_history(d):
 
 
 def _requisition(d, me=None):
-    status = REQ_STATUS.get(d.status, "open")
+    status = _req_status(d)
     # Chỉ tính tin còn đăng: gỡ tin thì đề nghị quay về "đã duyệt, chưa đăng tin".
     job = frappe.db.get_value("THG Job Post", {"job_requisition": d.name, "status": "Published"},
                               ["name", "creation", "owner"], as_dict=True)
@@ -1622,13 +1798,20 @@ def _requisition(d, me=None):
         "reason": d.reason_for_requesting or "", "description": frappe.utils.strip_html(d.description or ""),
         "requestedBy": d.requested_by_name, "createdAt": _iso(d.creation), "status": status, "history": history,
         "jobId": job.name if job else None, "mine": d.requested_by == me,
+        "canDecide": _req_can_decide(status),
     }
+
+
+def _req_can_decide(status, roles=None):
+    if status in ("open", "on_hold"):
+        return "requisitions.decide" in _perms()
+    return status == "pending_director" and "director" in (roles or _roles())
 
 
 def _visible_requisitions(limit=100):
     """HR thấy mọi đề nghị; trưởng bộ phận thấy đề nghị mình gửi và của bộ phận mình."""
     roles = _roles()
-    if "hr" in roles:
+    if "requisitions.decide" in _perms() or "director" in roles:
         or_filters = None
     elif "manager" in roles:
         me = _employee()
@@ -1642,7 +1825,7 @@ def _visible_requisitions(limit=100):
 def list_requisitions():
     me = _employee(required=False)
     rows = [_requisition(frappe.get_doc("Job Requisition", n), me) for n in _visible_requisitions()]
-    unresolved = ("open", "on_hold")  # Tạm hoãn vẫn là việc chưa xong
+    unresolved = ("open", "on_hold", "pending_director")  # Tạm hoãn vẫn là việc chưa xong
     return {"open": [r for r in rows if r["status"] in unresolved],
             "processed": [r for r in rows if r["status"] not in unresolved]}
 
@@ -1677,17 +1860,38 @@ def create_requisition(fields):
 
 @frappe.whitelist()
 def decide_requisition(name, decision, note=""):
-    _require("hr")
     if decision not in REQ_DECISION:
         frappe.throw(_("Quyết định không hợp lệ."))
     if decision == "rejected" and not (note or "").strip():
         frappe.throw(_("Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì."))
     d = frappe.get_doc("Job Requisition", name)
-    allowed = ("Pending",) if decision == "on_hold" else ("Pending", "On Hold")
-    if d.status not in allowed:
+    status = _req_status(d)
+    if status not in ("open", "on_hold", "pending_director"):
         frappe.throw(_("Đề nghị này đã được xử lý trước đó."))
-    d.status = REQ_DECISION[decision]
+    if not _req_can_decide(status):
+        frappe.throw(_("Đề nghị này không chờ bạn duyệt."), frappe.PermissionError)
+    if status == "pending_director":
+        # Ban Giám đốc: duyệt (sang Open & Approved) hoặc từ chối, không tạm hoãn.
+        if decision == "on_hold":
+            frappe.throw(_("Ban Giám đốc duyệt hoặc từ chối đề nghị."))
+        d.status = REQ_DECISION[decision]
+        d.thg_director_pending = 0
+    elif decision == "approved":
+        d.status = "Pending"
+        d.thg_director_pending = 1
+    else:
+        if decision == "on_hold" and status != "open":
+            frappe.throw(_("Đề nghị này đã được xử lý trước đó."))
+        d.status = REQ_DECISION[decision]
     d.save()
+    if _req_status(d) == "pending_director":
+        users = [u for u in frappe.get_all("Has Role", filters={"role": ["in", list(DIRECTOR_ROLES)], "parenttype": "User"},
+                                           pluck="parent", distinct=True) if u != frappe.session.user]
+        if users:
+            from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+            enqueue_create_notification(users, {"type": "Alert", "document_type": "Job Requisition", "document_name": d.name,
+                                                "subject": f"Đề nghị tuyển {d.designation} chờ Ban Giám đốc duyệt"})
     if (note or "").strip():
         d.add_comment("Comment", note.strip())
     return _requisition(d)
@@ -1701,13 +1905,14 @@ def cancel_requisition(name):
     if d.status not in ("Pending", "On Hold"):
         frappe.throw(_("Chỉ hủy được đề nghị đang chờ duyệt hoặc tạm hoãn."))
     d.status = "Cancelled"
+    d.thg_director_pending = 0
     d.save()
 
 
 @frappe.whitelist()
 def mark_requisition_filled(name, unpublish=1):
     """Đã tuyển đủ người. Mặc định gỡ luôn tin tuyển dụng đang đăng theo đề nghị này."""
-    _require("hr")
+    _require_perm("requisitions.decide")
     d = frappe.get_doc("Job Requisition", name)
     if d.status != "Open & Approved":
         frappe.throw(_("Chỉ đề nghị đã duyệt mới đánh dấu đã tuyển đủ được."))
@@ -1771,7 +1976,7 @@ def _applicant_access(a, roles=None, me=None):
     """Trả (hr, reviewer_employee). Không có quyền xem thì ném lỗi như không tồn tại."""
     roles = roles or _roles()
     reviewer = _applicant_reviewer(a.thg_job_post)
-    if "hr" in roles:
+    if "applicants.manage" in _perms():
         return True, reviewer
     me = me or _employee(required=False)
     # Trưởng bộ phận thấy hồ sơ đang chờ mình và hồ sơ mình đã gửi ý kiến.
@@ -1826,7 +2031,7 @@ def _applicant(a, roles=None, me=None, full=False):
 @frappe.whitelist()
 def list_applicants(job=None):
     roles = _roles()
-    if "hr" in roles:
+    if "applicants.manage" in _perms():
         filters = {}
     elif "manager" in roles:
         me = _employee()
@@ -1882,7 +2087,7 @@ def applicant_cv(name):
 @frappe.whitelist()
 def create_applicant(fields):
     """Phòng Nhân sự thêm hồ sơ nhận qua email, người giới thiệu; website gửi hồ sơ vào cũng qua hàm này."""
-    _require("hr")
+    _require_perm("applicants.manage")
     f = frappe.parse_json(fields)
     name, email = (f.get("name") or "").strip(), (f.get("email") or "").strip().lower()
     job = f.get("jobId") or None
@@ -1972,7 +2177,7 @@ def _applicant_email(a, decision, interview=None):
 @frappe.whitelist()
 def preview_applicant_email(name, decision, interview=None):
     """Phòng Nhân sự xem trước email trước khi xác nhận. Chưa nhập lịch thì phần lịch để trống."""
-    _require("hr")
+    _require_perm("applicants.manage")
     a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
     if not a:
         frappe.throw(_("Không tìm thấy hồ sơ."), frappe.DoesNotExistError)
@@ -2057,6 +2262,447 @@ def decide_applicant(name, decision, note="", interview=None):
 
 
 # ---------------------------------------------------------------- thông báo
+# ---------------------------------------------------------------- nghỉ việc
+# Đơn xin nghỉ việc (chốt với người dùng ngày 14/12/2026): trưởng bộ phận → Phòng Nhân sự → Ban Giám đốc.
+# Thời hạn báo trước tính theo loại hợp đồng (Employee.thg_contract_type), theo Bộ luật Lao động 2019: Điều 35 khoản 1
+# (45 ngày, 30 ngày, 3 ngày làm việc) và Điều 27 (thử việc không cần báo trước). Báo trước thiếu vẫn gửi được, đơn có
+# cờ notice_short để người duyệt thấy. Số ngày làm việc chỉ trừ T7, CN, chưa trừ ngày lễ.
+RES_DOCTYPE = "THG Resignation Request"
+CONTRACT_NOTICE = {
+    "Không xác định thời hạn": ("indefinite", 45, "days"),
+    "Xác định thời hạn 12–36 tháng": ("fixed", 30, "days"),
+    "Dưới 12 tháng": ("short", 3, "workdays"),
+    "Thử việc": ("probation", 0, "days"),
+}
+NOTICE_UNIT = {"days": "ngày", "workdays": "ngày làm việc"}
+RES_REASONS = ["Lương thưởng", "Môi trường làm việc", "Định hướng cá nhân", "Lý do gia đình", "Sức khỏe", "Học tập", "Khác"]
+RES_STATUS = {"Chờ trưởng bộ phận": "pending_manager", "Chờ Phòng Nhân sự": "pending_hr", "Chờ Ban Giám đốc": "pending_director",
+              "Đã duyệt": "approved", "Từ chối": "rejected", "Đã rút": "withdrawn"}
+RES_STATUS_VALUE = {v: k for k, v in RES_STATUS.items()}
+RES_PENDING = ("pending_manager", "pending_hr", "pending_director")
+RES_STEP_ROLE = {"pending_manager": "manager", "pending_hr": "hr", "pending_director": "director"}
+RES_NEXT = {"pending_manager": "pending_hr", "pending_hr": "pending_director", "pending_director": "approved"}
+RES_STEP_ACTION = {"pending_manager": "Trưởng bộ phận duyệt", "pending_hr": "Phòng Nhân sự duyệt", "pending_director": "Ban Giám đốc duyệt"}
+RES_ACTION = {"Gửi đơn": "submitted", "Trưởng bộ phận duyệt": "approved_manager", "Phòng Nhân sự duyệt": "approved_hr",
+              "Ban Giám đốc duyệt": "approved_director", "Từ chối": "rejected", "Rút đơn": "withdrawn"}
+# Danh sách bàn giao mặc định (mục mẫu theo ví dụ của người dùng: laptop, thẻ từ, tạm ứng). Phòng Nhân sự sửa được trong Desk.
+CLEARANCE_DEFAULT = [("laptop", "Laptop và thiết bị", "hr"), ("card", "Thẻ từ, thẻ nhân viên", "hr"),
+                     ("advance", "Tạm ứng chưa hoàn", "accounts"), ("expense", "Công nợ, chi phí chưa quyết toán", "accounts")]
+CLEARANCE_OWNER = {"Phòng Nhân sự": "hr", "Kế toán": "accounts"}
+CLEARANCE_OWNER_VALUE = {v: k for k, v in CLEARANCE_OWNER.items()}
+CLEARANCE_STATUS = {"Chưa xong": "pending", "Đã xong": "done", "Không áp dụng": "na"}
+CLEARANCE_STATUS_VALUE = {v: k for k, v in CLEARANCE_STATUS.items()}
+
+
+def _notice(contract, submitted, last_day):
+    """Số ngày báo trước quy định và đã báo. contract: nhãn trên Employee.thg_contract_type (trống: không tính)."""
+    rule = CONTRACT_NOTICE.get(contract or "")
+    out = {"contract": contract or "", "required": None, "unit": "days", "given": None, "short": False}
+    if not last_day:
+        return out
+    start, end = getdate(submitted), getdate(last_day)
+    if rule:
+        out.update({"required": rule[1], "unit": rule[2]})
+    if out["unit"] == "workdays":
+        given, d = 0, start
+        while d < end:
+            d = add_days(d, 1)
+            given += 1 if d.weekday() < 5 else 0
+    else:
+        given = (end - start).days
+    out["given"] = max(0, given)
+    out["short"] = rule is not None and out["given"] < rule[1]
+    return out
+
+
+def _res_user_employee(user):
+    return frappe.db.get_value("Employee", {"user_id": user}, ["name", "employee_name"], as_dict=True)
+
+
+def _res_can_view(d, roles, me):
+    if d.employee == me or "hr" in roles or "director" in roles:
+        return True
+    if "manager" in roles and (d.approver_user == frappe.session.user
+                               or frappe.db.get_value("Employee", d.employee, "reports_to") == me):
+        return True
+    return "accounts" in roles and RES_STATUS.get(d.status) == "approved"
+
+
+def _res_can_decide(d, roles):
+    status = RES_STATUS.get(d.status)
+    if status == "pending_manager":
+        return d.approver_user == frappe.session.user
+    return status in RES_PENDING and RES_STEP_ROLE[status] in roles
+
+
+def _res_can_clear(row_owner, roles):
+    return "hr" in roles or (row_owner == "accounts" and "accounts" in roles)
+
+
+def _resignation(d, roles=None, me=None, full=True):
+    roles = roles if roles is not None else _roles()
+    me = me if me is not None else _employee(required=False)
+    status = RES_STATUS.get(d.status, "pending_manager")
+    emp = frappe.db.get_value("Employee", d.employee, ["designation", "department"], as_dict=True) or {}
+    notice = {"contract": d.contract_type or "", "required": d.notice_required if d.contract_type in CONTRACT_NOTICE else None,
+              "unit": "workdays" if d.notice_unit == NOTICE_UNIT["workdays"] else "days", "given": cint(d.notice_given),
+              "short": bool(d.notice_short)}
+    out = {
+        "id": d.name, "status": status, "createdAt": _iso(d.creation), "submittedOn": _d(d.submitted_on),
+        "lastDay": _d(d.last_working_day), "notice": notice, "reasonCategory": d.reason_category,
+        "employee": {"id": d.employee, "name": d.employee_name, "designation": emp.get("designation") or "",
+                     "department": (d.department or "").rsplit(" - ", 1)[0]},
+        "mine": d.employee == me, "canDecide": _res_can_decide(d, roles),
+        "canWithdraw": d.employee == me and status in RES_PENDING,
+        "approver": _user_name(d.approver_user) if d.approver_user else "",
+    }
+    clearance = [{"key": c.item_key or c.name, "label": c.item, "owner": CLEARANCE_OWNER.get(c.owner_role, "hr"),
+                  "status": CLEARANCE_STATUS.get(c.status, "pending"), "note": c.note or "",
+                  "by": _user_name(c.checked_by) if c.checked_by else "", "at": _iso(c.checked_on) if c.checked_on else None}
+                 for c in d.clearance]
+    out["clearanceLeft"] = sum(1 for c in clearance if c["status"] == "pending")
+    if not full:
+        return out
+    # File riêng tư mở qua resignation_file: trưởng bộ phận, Ban Giám đốc, Kế toán không có quyền đọc doctype trong Desk.
+    file_url = lambda kind: f"/api/method/thg_mobile.api.resignation_file?name={d.name}&kind={kind}"
+    letter = {"name": d.letter.rsplit("/", 1)[-1], "url": file_url("letter")} if d.letter else None
+    signature = {"url": file_url("signature")} if d.signature else None
+    out.update({
+        "reasonNote": d.reason_note or "", "handoverTo": d.handover_to or "", "handoverNotes": d.handover_notes or "",
+        "letter": letter, "signature": signature,
+        "history": [{"action": RES_ACTION.get(h.action, "submitted"), "by": _user_name(h.by_user), "at": _iso(h.at),
+                     "note": h.note or None} for h in d.history],
+        "clearance": [{**c, "canEdit": status == "approved" and _res_can_clear(c["owner"], roles)} for c in clearance],
+    })
+    return out
+
+
+def _res_notify(users, subject, d, body=""):
+    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+    users = [u for u in set(users) if u and u != frappe.session.user]
+    if users:
+        enqueue_create_notification(users, {"type": "Alert", "document_type": RES_DOCTYPE, "document_name": d.name,
+                                            "subject": subject, "email_content": body})
+
+
+def _role_users(roles):
+    return frappe.get_all("Has Role", filters={"role": ["in", list(roles)], "parenttype": "User"}, pluck="parent", distinct=True)
+
+
+def _res_notify_step(d):
+    status = RES_STATUS.get(d.status)
+    who = {"pending_manager": [d.approver_user], "pending_hr": _role_users(HR_ROLES),
+           "pending_director": _role_users(DIRECTOR_ROLES)}.get(status)
+    if who:
+        _res_notify(who, f"Đơn xin nghỉ việc của {d.employee_name} chờ bạn duyệt", d)
+
+
+@frappe.whitelist()
+def get_resignation_options():
+    me = _employee()
+    e = frappe.db.get_value("Employee", me, ["thg_contract_type", "reports_to"], as_dict=True)
+    approver = frappe.db.get_value("Employee", e.reports_to, "employee_name") if e.reports_to else ""
+    active = frappe.get_all(RES_DOCTYPE, filters={"employee": me, "status": ["in", [RES_STATUS_VALUE[s] for s in RES_PENDING + ("approved",)]]},
+                            pluck="name", order_by="creation desc", limit=1)
+    rule = CONTRACT_NOTICE.get(e.thg_contract_type or "")
+    return {
+        "contract": {"label": e.thg_contract_type or "", "required": rule[1] if rule else None, "unit": rule[2] if rule else "days"},
+        "reasons": RES_REASONS, "approvers": [a for a in (approver, "Phòng Nhân sự", "Ban Giám đốc") if a],
+        "active": active[0] if active else None, "today": nowdate(),
+    }
+
+
+@frappe.whitelist()
+def create_resignation(fields):
+    _require_files_requests()
+    f = frappe.parse_json(fields)
+    me = _employee()
+    if frappe.db.exists(RES_DOCTYPE, {"employee": me, "status": ["in", [RES_STATUS_VALUE[s] for s in RES_PENDING + ("approved",)]]}):
+        frappe.throw(_("Bạn đã có một đơn xin nghỉ việc đang xử lý hoặc đã duyệt."))
+    last_day = f.get("lastDay")
+    if not last_day or getdate(last_day) < getdate(nowdate()):
+        frappe.throw(_("Chọn ngày làm việc cuối từ hôm nay trở đi."))
+    if f.get("reasonCategory") not in RES_REASONS:
+        frappe.throw(_("Chọn lý do nghỉ việc."))
+    if f.get("reasonCategory") == "Khác" and not (f.get("reasonNote") or "").strip():
+        frappe.throw(_("Ghi rõ lý do khi chọn Khác."))
+    # Ký thẳng trên app (ảnh PNG chữ ký) hoặc tải ảnh/PDF đơn đã ký: cần một trong hai.
+    letter = _own_upload(f.get("letterUrl"))
+    signature = _own_upload(f.get("signatureUrl"))
+    if not letter and not signature:
+        frappe.throw(_("Ký tên trên app hoặc đính kèm ảnh, PDF đơn đã ký."))
+    e = frappe.db.get_value("Employee", me, ["thg_contract_type", "reports_to"], as_dict=True)
+    approver_user = frappe.db.get_value("Employee", e.reports_to, "user_id") if e.reports_to else None
+    notice = _notice(e.thg_contract_type, nowdate(), last_day)
+    doc = frappe.get_doc({
+        "doctype": RES_DOCTYPE, "employee": me, "approver_user": approver_user,
+        "status": RES_STATUS_VALUE["pending_manager" if approver_user else "pending_hr"],
+        "submitted_on": nowdate(), "last_working_day": last_day,
+        "contract_type": e.thg_contract_type or "", "notice_required": notice["required"] or 0,
+        "notice_unit": NOTICE_UNIT[notice["unit"]] if notice["required"] is not None else "",
+        "notice_given": notice["given"] or 0, "notice_short": 1 if notice["short"] else 0,
+        "reason_category": f["reasonCategory"], "reason_note": (f.get("reasonNote") or "").strip(),
+        "handover_to": (f.get("handoverTo") or "").strip(), "handover_notes": (f.get("handoverNotes") or "").strip(),
+        "letter": letter.file_url if letter else None, "signature": signature.file_url if signature else None,
+        "history": [{"action": "Gửi đơn", "by_user": frappe.session.user, "at": now_datetime()}],
+    }).insert(ignore_permissions=True)
+    for file_doc, field in ((letter, "letter"), (signature, "signature")):
+        if file_doc and not file_doc.attached_to_doctype:
+            file_doc.db_set({"attached_to_doctype": RES_DOCTYPE, "attached_to_name": doc.name, "attached_to_field": field})
+    _res_notify_step(doc)
+    return _resignation(doc, me=me)
+
+
+@frappe.whitelist()
+def list_resignations():
+    roles, me = _roles(), _employee(required=False)
+    names = frappe.get_all(RES_DOCTYPE, pluck="name", order_by="creation desc", limit=200)
+    rows = []
+    for n in names:
+        d = frappe.get_doc(RES_DOCTYPE, n)
+        if _res_can_view(d, roles, me):
+            rows.append(_resignation(d, roles, me, full=False))
+    mine = [r for r in rows if r["mine"]]
+    others = [r for r in rows if not r["mine"]]
+    return {
+        "mine": mine,
+        "todo": [r for r in others if r["canDecide"]],
+        "open": [r for r in others if r["status"] in RES_PENDING and not r["canDecide"]],
+        # Đã duyệt còn mục bàn giao chưa xong: Phòng Nhân sự, Kế toán cần theo dõi.
+        "clearing": [r for r in others if r["status"] == "approved" and r["clearanceLeft"]],
+        "done": [r for r in others if r["status"] not in RES_PENDING and not (r["status"] == "approved" and r["clearanceLeft"])],
+    }
+
+
+def _res_get(name):
+    d = frappe.get_doc(RES_DOCTYPE, name)
+    if not _res_can_view(d, _roles(), _employee(required=False)):
+        frappe.throw(_("Không tìm thấy đơn này, hoặc bạn không có quyền xem."), frappe.DoesNotExistError)
+    return d
+
+
+@frappe.whitelist()
+def get_resignation(name):
+    return _resignation(_res_get(name))
+
+
+@frappe.whitelist()
+def resignation_file(name, kind="letter"):
+    """Mở đơn có chữ ký hoặc ảnh chữ ký, kiểm quyền theo luồng của app (giống applicant_cv)."""
+    d = _res_get(name)
+    url = d.letter if kind == "letter" else d.signature if kind == "signature" else None
+    if not url:
+        frappe.throw(_("Đơn này không có file đó."), frappe.DoesNotExistError)
+    f = frappe.get_doc("File", {"file_url": url})
+    frappe.local.response.filename = f.file_name
+    frappe.local.response.filecontent = f.get_content()
+    frappe.local.response.type = "download"
+    frappe.local.response.display_content_as = "inline"
+
+
+@frappe.whitelist()
+def decide_resignation(name, decision, note=""):
+    d = _res_get(name)
+    roles = _roles()
+    if not _res_can_decide(d, roles):
+        frappe.throw(_("Đơn này không chờ bạn duyệt, hoặc đã được xử lý."))
+    note = (note or "").strip()
+    status = RES_STATUS[d.status]
+    if decision == "rejected":
+        if not note:
+            frappe.throw(_("Nhập lý do từ chối để người gửi biết."))
+        d.status = RES_STATUS_VALUE["rejected"]
+        d.append("history", {"action": "Từ chối", "by_user": frappe.session.user, "at": now_datetime(), "note": note})
+    elif decision == "approved":
+        d.append("history", {"action": RES_STEP_ACTION[status], "by_user": frappe.session.user, "at": now_datetime(), "note": note})
+        d.status = RES_STATUS_VALUE[RES_NEXT[status]]
+        if RES_NEXT[status] == "approved":
+            if not d.clearance:
+                for key, label, owner in CLEARANCE_DEFAULT:
+                    d.append("clearance", {"item_key": key, "item": label, "owner_role": CLEARANCE_OWNER_VALUE[owner], "status": "Chưa xong"})
+            # Ghi vào hồ sơ nhân viên. Không đổi trạng thái Employee: Phòng Nhân sự đổi sang Left khi tới ngày nghỉ.
+            frappe.db.set_value("Employee", d.employee, {
+                "resignation_letter_date": d.submitted_on, "relieving_date": d.last_working_day,
+                "reason_for_leaving": " · ".join(x for x in (d.reason_category, d.reason_note) if x),
+            })
+    else:
+        frappe.throw(_("Quyết định không hợp lệ."))
+    d.save(ignore_permissions=True)
+    user = frappe.db.get_value("Employee", d.employee, "user_id")
+    final = RES_STATUS[d.status]
+    if final == "rejected":
+        _res_notify([user], "Đơn xin nghỉ việc của bạn bị từ chối", d, note)
+    elif final == "approved":
+        _res_notify([user], "Đơn xin nghỉ việc của bạn đã được duyệt", d, note)
+        _res_notify(_role_users(ACCOUNTS_ROLES), f"Đơn nghỉ việc của {d.employee_name} đã duyệt, cần kiểm bàn giao tài chính", d)
+    else:
+        _res_notify_step(d)
+    return _resignation(d, roles)
+
+
+@frappe.whitelist()
+def withdraw_resignation(name):
+    d = _res_get(name)
+    if d.employee != _employee():
+        frappe.throw(_("Chỉ người gửi được rút đơn."))
+    if RES_STATUS.get(d.status) not in RES_PENDING:
+        frappe.throw(_("Đơn đã duyệt xong hoặc đã đóng, không rút được trên app. Liên hệ Phòng Nhân sự."))
+    d.status = RES_STATUS_VALUE["withdrawn"]
+    d.append("history", {"action": "Rút đơn", "by_user": frappe.session.user, "at": now_datetime()})
+    d.save(ignore_permissions=True)
+    return _resignation(d)
+
+
+@frappe.whitelist()
+def update_clearance(name, key, status, note=""):
+    d = _res_get(name)
+    roles = _roles()
+    if RES_STATUS.get(d.status) != "approved":
+        frappe.throw(_("Chỉ cập nhật bàn giao khi đơn đã duyệt."))
+    if status not in CLEARANCE_STATUS_VALUE:
+        frappe.throw(_("Trạng thái không hợp lệ."))
+    row = next((c for c in d.clearance if (c.item_key or c.name) == key), None)
+    if not row:
+        frappe.throw(_("Không tìm thấy mục bàn giao."))
+    if not _res_can_clear(CLEARANCE_OWNER.get(row.owner_role, "hr"), roles):
+        frappe.throw(_("Mục này do bộ phận khác kiểm tra."), frappe.PermissionError)
+    row.status = CLEARANCE_STATUS_VALUE[status]
+    row.note = (note or "").strip()
+    row.checked_by = frappe.session.user
+    row.checked_on = now_datetime()
+    d.save(ignore_permissions=True)
+    return _resignation(d, roles)
+
+
+# ---------------------------------------------------------------- quản lý nhân viên (Ban Giám đốc, 14/12/2026)
+# Quyền employees.manage (mặc định Ban Giám đốc): xem danh sách toàn công ty, gắn vai trò (role Frappe trên User),
+# đổi người quản lý trực tiếp và bộ phận, bật/tắt quyền theo tính năng. Không gỡ được quyền quản lý nhân viên
+# hay vai trò Ban Giám đốc của chính mình, để không tự khóa.
+def _strip_company(n):
+    return (n or "").rsplit(" - ", 1)[0]
+
+
+def _user_roles(users):
+    out = {}
+    if users:
+        for r in frappe.get_all("Has Role", filters={"parent": ["in", list(users)], "parenttype": "User"},
+                                fields=["parent", "role"]):
+            out.setdefault(r.parent, set()).add(r.role)
+    return out
+
+
+def _app_roles(frappe_roles):
+    return [k for k, names in APP_ROLE_FRAPPE.items() if set(names) & (frappe_roles or set())]
+
+
+@frappe.whitelist()
+def list_employees():
+    _require_perm("employees.manage")
+    rows = frappe.get_all("Employee", filters={"status": "Active"}, order_by="employee_name asc", limit_page_length=0,
+                          fields=["name", "employee_name", "designation", "department", "user_id"])
+    roles = _user_roles({r.user_id for r in rows if r.user_id})
+    with_reports = set(frappe.get_all("Employee", filters={"status": "Active", "reports_to": ["is", "set"]}, pluck="reports_to"))
+    return [{
+        "id": r.name, "name": r.employee_name, "designation": r.designation or "", "department": _strip_company(r.department),
+        "roles": _app_roles(roles.get(r.user_id)), "hasReports": r.name in with_reports, "hasUser": bool(r.user_id),
+    } for r in rows]
+
+
+@frappe.whitelist()
+def get_employee_admin(name):
+    _require_perm("employees.manage")
+    e = frappe.db.get_value("Employee", name, ["name", "employee_name", "designation", "department", "user_id", "reports_to",
+                                               "company_email", "status"], as_dict=True)
+    if not e:
+        frappe.throw(_("Không tìm thấy nhân viên này."), frappe.DoesNotExistError)
+    app_roles = _app_roles(_user_roles([e.user_id]).get(e.user_id) if e.user_id else set())
+    has_reports = bool(frappe.db.exists("Employee", {"reports_to": e.name, "status": "Active"}))
+    effective_roles = ["employee"] + (["manager"] if "manager" in app_roles or has_reports else []) + [r for r in app_roles if r != "manager"]
+    over = _overrides(e.name)
+    by_role = _perms_for(effective_roles, {})
+    return {
+        "id": e.name, "name": e.employee_name, "designation": e.designation or "", "email": e.company_email or e.user_id or "",
+        "department": e.department or "", "departmentLabel": _strip_company(e.department),
+        "reportsTo": e.reports_to or "", "reportsToName": frappe.db.get_value("Employee", e.reports_to, "employee_name") if e.reports_to else "",
+        "roles": app_roles, "hasReports": has_reports, "hasUser": bool(e.user_id), "self": e.name == _employee(required=False),
+        "tracked": not (set(app_roles) & {"director"}),
+        "perms": [{"key": k, "label": label, "byRole": k in by_role, "override": over.get(k), "effective": over.get(k, k in by_role)}
+                  for k, (label, _by) in PERMS.items()],
+        "options": {
+            "departments": [{"value": d, "label": _strip_company(d)} for d in frappe.get_all("Department", filters={"is_group": 0}, pluck="name", order_by="name")],
+            "managers": [{"id": m.name, "name": m.employee_name} for m in frappe.get_all(
+                "Employee", filters={"status": "Active", "name": ["!=", e.name]}, fields=["name", "employee_name"],
+                order_by="employee_name asc", limit_page_length=0)],
+        },
+    }
+
+
+def _reports_cycle(employee, manager):
+    seen = set()
+    while manager and manager not in seen:
+        if manager == employee:
+            return True
+        seen.add(manager)
+        manager = frappe.db.get_value("Employee", manager, "reports_to")
+    return False
+
+
+@frappe.whitelist()
+def update_employee_admin(name, changes):
+    _require_perm("employees.manage")
+    c = frappe.parse_json(changes) or {}
+    me = _employee(required=False)
+    e = frappe.get_doc("Employee", name)
+    is_self = e.name == me
+
+    if "roles" in c:
+        want = set(c["roles"] or []) & set(APP_ROLE_FRAPPE)
+        if not e.user_id:
+            frappe.throw(_("Nhân viên này chưa có tài khoản đăng nhập, chưa gắn vai trò được. Nhờ quản trị Frappe tạo User trước."))
+        have = set(_app_roles(_user_roles([e.user_id]).get(e.user_id)))
+        if is_self and "director" in have and "director" not in want:
+            frappe.throw(_("Không tự gỡ vai trò Ban Giám đốc của chính mình được."))
+        if want != have:
+            u = frappe.get_doc("User", e.user_id)
+            u.flags.ignore_permissions = True
+            add = [APP_ROLE_FRAPPE[k][0] for k in want - have]
+            remove = [r for k in have - want for r in APP_ROLE_FRAPPE[k]]
+            if add:
+                u.add_roles(*add)
+            if remove:
+                u.remove_roles(*remove)
+
+    if "reportsTo" in c or "department" in c:
+        reports_to = c.get("reportsTo", e.reports_to) or None
+        if reports_to and (reports_to == e.name or _reports_cycle(e.name, reports_to)):
+            frappe.throw(_("Người quản lý này đang báo cáo (trực tiếp hoặc gián tiếp) cho chính nhân viên này."))
+        department = c.get("department", e.department) or None
+        if department and not frappe.db.exists("Department", department):
+            frappe.throw(_("Không tìm thấy bộ phận này."))
+        if (reports_to or None) != (e.reports_to or None) or (department or None) != (e.department or None):
+            e.reports_to = reports_to
+            e.department = department
+            e.flags.ignore_permissions = True
+            e.save()
+
+    if "overrides" in c:
+        over = _overrides(e.name)
+        for k, v in (c["overrides"] or {}).items():
+            if k not in PERMS:
+                continue
+            if v is None:
+                over.pop(k, None)
+            else:
+                over[k] = bool(v)
+        if is_self and over.get("employees.manage") is False:
+            frappe.throw(_("Không tự tắt quyền quản lý nhân viên của chính mình được."))
+        frappe.db.set_value("Employee", e.name, "thg_permission_overrides", frappe.as_json(over) if over else None)
+
+    frappe.local.thg_perms = None
+    return get_employee_admin(e.name)
+
+
 @frappe.whitelist()
 def list_notifications():
     rows = frappe.get_all("Notification Log", filters={"for_user": frappe.session.user}, order_by="creation desc", limit=50,
@@ -2070,6 +2716,8 @@ def list_notifications():
             to = {"name": "issue", "params": {"id": n.document_name}}
         elif n.document_type == "THG Job Post":
             to = {"name": "job", "params": {"id": n.document_name}}
+        elif n.document_type == RES_DOCTYPE:
+            to = {"name": "resignation", "params": {"id": n.document_name}}
         elif n.document_type == "Job Requisition":
             to = {"name": "requisition", "params": {"id": n.document_name}}
         elif n.document_type == "Job Applicant":

@@ -139,6 +139,22 @@ Nhãn dùng trong file:
   - Chi tiết đơn: icon loại đơn tròn nền trắng như dòng đơn; bảng nội dung không còn khoảng trống dưới đáy (bỏ margin mặc định của `dl`).
 - **Trạng thái:** trạng thái chung của cả mục chỉ nói một lần ở tiêu đề. Ví dụ mục chờ duyệt không gắn chip lên từng dòng.
 - **[BC]** Không có nút duyệt hay từ chối nhanh. Người duyệt phải mở đơn.
+- **Quản lý dạng menu (phương án C, người dùng chọn 14/12/2026):**
+  - `/quan-ly` là danh sách hàng `.row` (icon, tên mục, dòng phụ, mũi tên): Duyệt đơn, Bộ phận, Đánh giá (trưởng bộ phận), Chấm công công ty (Phòng Nhân sự), Tuyển dụng (cả hai). Thứ tự cố định.
+  - Mục có việc chờ: chỉ chấm đỏ cạnh tên (`AlertText`), dòng phụ luôn là mô tả mục, không ghi số (người dùng chọn 14/12/2026, bớt bốn dòng chữ đậm cùng lúc). Số việc xem khi mở mục. Chấm trên menu và trên tab tính chung một hàm `lib/manageTodo.js` từ `get_home`, nên không lệch nhau.
+  - **Tab Quản lý (người dùng chọn 14/12/2026, thay cho số và "9+"):** chỉ một chấm đỏ `.tabbar__dot` ở góc icon, viền màu nền thanh tab, kèm chữ ẩn ", có việc chờ xử lý" cho trình đọc màn hình.
+  - Mục hiện theo quyền, không chỉ theo vai trò (`allowed()` trong `stores/session.js`): Chấm công công ty khi có quyền `attendance.company`, Tuyển dụng khi có một trong các quyền tuyển dụng hoặc là trưởng bộ phận / Ban Giám đốc, Nhân viên khi có `employees.manage`.
+  - Mỗi mục là một màn riêng có nút quay lại, không có thanh tab dưới: `/quan-ly/duyet-don`, `/bo-phan`, `/danh-gia`, `/cham-cong`, `/tuyen-dung` (`ManageSectionView.vue`). Bên trong giữ chip lọc như cũ; Tuyển dụng còn một hàng Đề nghị / Hồ sơ, tức hai tầng thay vì ba.
+  - Link cũ `/quan-ly?tab=…` tự chuyển sang màn của mục, giữ các tham số khác.
+- **Đơn xin nghỉ việc (14/12/2026):**
+  - Chọn ở Tạo đơn mới, nhóm riêng dưới năm loại đơn thường (luồng duyệt khác, tránh chọn nhầm cạnh Nghỉ phép).
+  - Form: ô nhãn–giá trị Loại hợp đồng / Báo trước ở đầu, rồi Ngày làm việc cuối. Chọn ngày xong thì hiện ngay dòng đủ báo trước (gợi ý xám) hoặc khối `notice--warn` có icon và chữ "Mới báo trước 17/30 ngày… Đủ báo trước nếu làm đến …". Không chặn gửi.
+  - Người duyệt hiện dạng danh sách đánh số 1–2–3 cuối form. Bấm Gửi đơn mở sheet xác nhận (nhắc lại ngày cuối, người duyệt đầu, cảnh báo báo trước nếu có); nút chính duy nhất ở action bar.
+  - Chi tiết: thẻ đầu (chip trạng thái, tên, chức danh), khối cảnh báo báo trước thiếu, Thông tin, Lý do, Việc cần bàn giao, Đơn có chữ ký, Bàn giao tài sản, tài chính (sau khi duyệt), Quá trình xử lý. Timeline hiện cả bước sắp tới: bước đang chờ viền màu chờ duyệt, bước sau viền hairline và chữ xám "Sau đó: …".
+  - Mục bàn giao: hàng `.item` có chip Chưa xong / Đã xong / Không áp dụng; người được sửa bấm vào hàng để mở sheet chọn trạng thái và ghi chú.
+  - Quản lý → Nghỉ việc: chip Chờ bạn duyệt / Đang duyệt / Đang bàn giao / Đã xong. Cờ báo trước thiếu và số mục bàn giao còn lại in đậm ở dòng meta, không chỉ bằng màu.
+  - "12–36 tháng" giữ trên một dòng bằng ký tự nối từ (U+2060) quanh gạch ngang.
+  - Chữ ký (14/12/2026): ô ký cao 168px nền trắng, viền đứt khi trống, viền liền khi đã ký, có đường kẻ chân và chữ mờ "Ký tên vào đây". Dưới ô: nút "Ký lại" (ghost, tắt khi chưa ký) và link chữ "Tải đơn đã ký trên giấy" để đổi sang ô tải file; ô tải file có link ngược "Ký trên màn hình". Màn chi tiết hiện ảnh chữ ký cắt sát nét, cao tối đa 120px, kèm "Tên · ký trên app ngày …".
 
 ### Form đơn nghỉ
 
@@ -186,7 +202,12 @@ Nhãn dùng trong file:
     - Khung thông tin: nghỉ nửa ngày đã duyệt; Attendance "Half Day" không có đơn.
     - Khung cảnh báo: đơn nghỉ đang chờ duyệt, ngày đó vẫn tính như ngày làm đủ.
   - "Ngày cần để ý" có thêm các ngày có đơn chờ duyệt hoặc ghi nửa ngày mà không có đơn, kèm một dòng giải thích.
-  - Danh sách chấm công bộ phận: dòng nghỉ nửa ngày ghi "Nghỉ sáng 08:00–12:00 · Vào … · Ra …", không ghi số phút; đơn chờ duyệt thêm "có đơn nghỉ … chờ duyệt".
+  - Danh sách chấm công bộ phận: dòng nghỉ nửa ngày ghi "Nghỉ sáng 08:00–12:00 · Vào … · Ra …", không ghi số phút; đơn chờ duyệt thêm "đơn nghỉ … chờ duyệt"; thiếu giờ ra thêm "thiếu giờ ra".
+- **Bớt chữ phụ (14/12/2026, người dùng yêu cầu):**
+  - Bỏ: dòng "Vào muộn n phút · về sớm n phút" ở chi tiết ngày (số phút vẫn ở "Ngày cần để ý"); câu giải thích giờ làm dưới "30 ngày gần nhất"; câu giải thích quỹ (chỉ còn "Đã dùng X / 2 giờ"); câu "Mỗi người có 2 giờ…" ở quỹ đi muộn của bảng công; câu quy định tích lũy phép ở Trang chủ; gợi ý ô bàn giao; dòng "Nửa ngày, tính 0,5 ngày phép…" của kỳ nghỉ.
+  - Khung ghi chú nghỉ nửa ngày còn một câu: "Nghỉ buổi chiều 13:30–18:30, đơn đã duyệt. Chưa tính đi muộn, về sớm."
+  - Tiêu đề mục ngắn lại: "Chấm công", "Đơn chờ duyệt", "Quỹ đi muộn tháng 12/2026", "Những người còn lại", tab "Cần nhận xét", "Đã nhận", "Chờ Nhân sự duyệt", "Đã xử lý".
+  - Trang chủ, mục Chấm công: icon mũi tên thay bằng link chữ "Bảng công" (`.section__link` sẵn có, vùng chạm 48px). Các mục khác của Trang chủ vẫn dùng nút mũi tên; cần chốt có đổi đồng loạt không.
 
 ### Cá nhân và Hồ sơ
 
@@ -229,6 +250,8 @@ Thứ tự trên màn:
 
 ### Đăng nhập
 
+- **Tài khoản thử (14/12/2026):** nhóm theo cấp: Cấp nhân viên (Nhân viên), Cấp quản lý (Trưởng bộ phận, Ban Giám đốc), Phòng chức năng (Nhân sự – Kế toán). Tên vai trò đứng đầu dòng, dòng phụ là tên người (chữ mực) rồi việc chính. Bỏ tài khoản Kế toán riêng vì ở THG kế toán và Phòng Nhân sự là một. Thẻ "đăng nhập lần trước" của tài khoản thử đã bỏ thì tự xóa.
+
 - **[BC]** Người dùng chốt ngày 11/12/2026: từ lần đăng nhập thứ hai chỉ hỏi mật khẩu. Máy lưu email và tên của lần đăng nhập thành công gần nhất (`localStorage` khóa `thg-last-user`, không lưu mật khẩu). Màn hiện thẻ tài khoản (chữ viết tắt, tên, email) với nút X "Đổi tài khoản"; con trỏ đặt sẵn ở ô mật khẩu. Bấm X thì xóa tài khoản đã nhớ, hiện lại ô email. Ô email vẫn nằm trong form (ẩn, `autocomplete="username"`) để trình quản lý mật khẩu điền đúng.
 - **[BC]** Người dùng chốt ngày 11/12/2026: chỉ đăng nhập bằng email và mật khẩu Frappe HR. App nội bộ nên không có SSO hay đăng nhập qua dịch vụ ngoài.
 - **[ĐX]** Bố cục theo ảnh `Inspire/38d24bb0…webp`: logo trên trái (cao 30px như Trang chủ), hình minh họa, tiêu đề và một câu ngắn, form, nút "Đăng nhập" bo tròn.
@@ -260,6 +283,7 @@ Người dùng yêu cầu sau khi thấy ô "Chưa chấm công" vỡ thành ba 
 - **Thanh tab**: nhãn không xuống dòng. Khi chữ to tới mức "Trang chủ" không vừa 1/5 thanh (container `tabbar` < 20rem; đo: 360px từ 112.5%, 412px từ 125%), thanh chỉ hiện icon, icon phóng theo cỡ chữ (1.5rem), nhãn ẩn thị giác nhưng vẫn là tên truy cập. Tab đang chọn vẫn có viên nền đỏ nhạt.
 - **Cụm ngắn không tách**: "Tháng 12/2026" (`fmtMonth`) và "18.000.000 đ/tháng" dùng khoảng trắng không ngắt; "hạn 15/12/2026" dùng lớp `.nowrap`. Khi không vừa, cả cụm xuống dòng.
 - **Tiêu đề lịch chấm công**: khi chữ to, tên tháng lên hàng riêng, hai nút chuyển tháng xuống hàng dưới (container `cal` < 12rem).
+- **Trình duyệt chưa có `text-wrap: pretty`** (Safari trước 26, Firefox): `@supports not (text-wrap: pretty)` dùng `balance` cho p, li, dt, dd, summary, `.item__line`, `.item__meta`, `.notice span`. Số và đơn vị đi liền bằng khoảng trắng không ngắt ("23 phút", "đủ công lúc 18:30", "Sáng 08:00–12:00"). (14/12/2026)
 - **Được phép**: tiêu đề cỡ lớn có từ dài ("AI/LLM Intelligence Watch", "MLOps Engineer") và nhãn kỹ năng dài hơn cả dòng vẫn xuống dòng ở 200%, vì riêng một từ đã gần bằng bề ngang màn hình. Không thu nhỏ chữ của người dùng để tránh việc này.
 
 ### Chấm công nhiều người, sửa giờ, nhắc chấm công (11/12/2026)
@@ -273,11 +297,28 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
   - Ba nhóm: Đi muộn, Chưa chấm công, Về sớm, thiếu giờ ra. Trạng thái chỉ ghi ở tiêu đề nhóm. Mỗi dòng ghi giờ, số phút và quỹ tháng còn lại. Người đủ giờ, đang làm hoặc nghỉ nằm trong một mục thu gọn.
   - Bên dưới là quỹ đi muộn của tháng: người dùng quỹ nhiều nhất lên đầu, hiện 5 người, có nút xem hết. Người vượt quỹ có chip "Hết quỹ" (vừa có chữ vừa có màu).
   - Không có ai cần để ý thì hiện câu bình thường, không dùng màu cảnh báo.
+- **Xuất Excel (`AttendanceBoard.vue`, chỉ màn Chấm công công ty, 14/12/2026)**:
+  - Một nút phụ `btn--secondary btn--block` có icon `FileXls`, cuối mục quỹ tháng: "Xuất Excel tháng 12/2026". Không dùng nút đỏ vì đây không phải thao tác chính của màn.
+  - Dòng meta dưới nút nói phạm vi (toàn công ty hoặc bộ phận đang lọc, "tính đến hôm nay" nếu là tháng hiện tại) và hai sheet có gì.
+  - Đang tạo: nút khóa, icon quay, chữ "Đang tạo file…". Xong: toast có tên file. Lỗi: hộp lỗi ngay dưới nút. Tháng không có ai đi muộn hay thiếu giờ thì không hiện nút.
+  - File (`lib/xlsx.js`, `lib/attendanceExport.js`, sửa ngày 14/12/2026 theo góp ý "hiện rõ giờ phút, bảng khó hiểu"):
+    - Đầu mỗi sheet: tiêu đề, phạm vi và hai câu giải thích quỹ (2 giờ/tháng, cộng chung đi muộn và về sớm; thiếu giờ ra chưa trừ quỹ). Dòng tiêu đề bảng cố định khi cuộn, có bộ lọc, cao hai dòng để nút lọc không che chữ.
+    - Thời lượng hiện "41 phút" hoặc "10 giờ 55 phút" bằng định dạng số của Excel, nên vẫn cộng, sắp xếp được (đã thử SUM trên Excel 16).
+    - Tổng hợp: STT, mã, họ tên, bộ phận, **Tình trạng** (Vượt quỹ chữ đỏ đậm, Trong quỹ, Chỉ thiếu giờ ra), số lần đi muộn, số lần về sớm, số ngày thiếu giờ ra, tổng thời gian muộn + sớm, quỹ còn lại, vượt quỹ. Bỏ cột chức danh và cột phút tách riêng.
+    - Chi tiết: xếp theo người (cùng thứ tự sheet Tổng hợp) rồi theo ngày; cột **Vấn đề** ghi "Đi muộn", "Về sớm", "Thiếu giờ ra" bằng chữ; hôm nay chưa chấm ra ghi "chưa chấm ra", không tính thiếu giờ ra.
+    - Cột số, ngày, giờ canh phải cả tiêu đề. Số 0 để trống. In ra A4 ngang, vừa một trang theo chiều ngang.
+  - iPhone chạy app đã cài: mở bảng chia sẻ (Lưu vào Tệp, gửi Zalo…), vì app cài trên iOS không tải file bằng link được. Nơi khác tải về như thường.
 - **Sửa giờ (`AdjustSheet.vue`, bottom sheet)**:
   - Phòng Nhân sự mở bằng cách bấm một dòng. Sheet có log máy, giờ vào (bắt buộc), giờ ra, lý do (bắt buộc, tối đa 280 ký tự).
   - Khung "Sau khi sửa" xem trước số phút muộn hoặc sớm và quỹ tháng trước và sau khi sửa.
   - Chỉ có một nút chính, "Lưu giờ đã sửa". Lỗi đưa focus về ô đầu tiên bị sai. Bản nháp được giữ theo người và ngày.
   - Dòng đã sửa có chip "Đã sửa". Log máy không bị đổi.
+  - **Ô giờ gõ tay (`TimeInput.vue`, `lib/clock.js`, 14/12/2026)**: thay `<input type="time">`, vì ô đó hiện AM/PM theo ngôn ngữ máy và bắt chọn buổi. Ô là `type="text" inputmode="decimal"`. Ô nhận `830`, `0830`, `8:30`, `8.30`, `8,30`, `8h30`, `17:30` và cả đuôi sáng/chiều, am/pm.
+    - Giờ từ 1 đến 6 được hiểu là buổi chiều.
+    - Giờ ra so với giờ vào: không sau giờ vào thì cộng 12 (vào 08:00, ra `5:30` → 17:30; ra `7` → 19:00). 12 là 12 giờ trưa.
+    - Khi rời ô, giá trị hiện lại dạng 24 giờ để Phòng Nhân sự thấy app đã hiểu thế nào. Phần "Sau khi sửa" cập nhật ngay khi gõ đủ (3–4 số hoặc có dấu phân cách).
+    - Gõ sai (`8:75`, chữ) thì báo lỗi khi rời ô, không báo trong lúc gõ.
+    - Hai form của nhân viên (Sửa giờ vào – ra, OT) vẫn dùng ô giờ có sẵn của máy. Chưa đổi.
 - **Nhắc chấm công (`ReminderSetting.vue`, Cá nhân → Thông báo)**:
   - Một công tắc (`input type=checkbox switch`, `role=switch`). Màu đỏ khi bật, vì đây là trạng thái đang chọn. Có xử lý forced-colors.
   - Quyền thông báo chỉ được xin khi người dùng bật công tắc.
@@ -290,6 +331,24 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
 
 - Chỉ có đổi màu và nền khi rê chuột hoặc nhấn (150ms), cùng chuyển động sẵn có của sheet và toast.
 - `prefers-reduced-motion` tắt các chuyển cảnh, gồm cả ô lịch.
+
+### Quản lý → Nhân viên (Ban Giám đốc, 14/12/2026)
+
+- **Danh sách** (`EmployeeAdminListView.vue`): ô tìm (icon kính lúp trong ô, nhãn hiện) và chọn bộ phận, xếp hai cột khi đủ rộng, một cột dưới 26em. Bộ lọc nằm trong URL (`q`, `bp`) nên quay lại vẫn giữ. Dòng meta "16 nhân viên đang làm việc" hoặc "3 trên 16 nhân viên khớp bộ lọc". Nhóm theo bộ phận, mỗi nhóm một `.group` hàng `.item`: avatar, tên, chức danh, dòng meta là vai trò. Ai cũng là Nhân viên nên người chỉ có vai trò đó không có dòng meta, người có vai trò khác nổi lên. Người chưa có User ghi "Chưa có tài khoản đăng nhập".
+- **Chi tiết** (`EmployeeAdminView.vue`): thẻ đầu (avatar, tên, chức danh, bộ phận · mã), rồi ba mục: Vai trò trên app (công tắc từng vai trò, dòng phụ là mô tả hoặc lý do khóa), Bộ phận và người quản lý (hai `select` trong `form-card`), Quyền theo tính năng (công tắc từng quyền, dòng phụ là nguồn: "Có theo vai trò …", "Bật riêng cho người này", "Tắt riêng cho người này"; không có theo vai trò thì để trống). Bật vai trò Ban Giám đốc hiện `notice--info` "không bị chấm công".
+- Công tắc dùng chung `.toggle-switch` (chuyển từ `ReminderSetting.vue` sang `base.css`; không đặt tên `.switch` vì `Segmented` ở Tin tức và Tuyển dụng đã dùng class đó để canh lề, trùng tên làm vỡ hai thanh chọn này). Cả dòng là vùng chạm vì nhãn gắn với công tắc.
+- Thanh hành động chỉ hiện khi có thay đổi: "Hoàn tác" (phụ) và "Lưu thay đổi" (chính). Lưu mở sheet liệt kê thay đổi bằng kết quả ("Thêm vai trò Phòng Nhân sự", "Bật quyền …", "Quản lý trực tiếp: A → B", tên giữ một dòng) rồi mới ghi. Rời màn khi chưa lưu thì hỏi "Bỏ thay đổi chưa lưu?".
+
+### Ban Giám đốc: chỉ quản lý (14/12/2026)
+
+- Thanh tab bốn mục (Trang chủ, Quản lý, Tin tức, Cá nhân), không có Đơn từ. Trang chủ bắt đầu bằng Việc cần làm, không có thẻ phép, khối Chấm công hay danh sách đơn của mình. Cá nhân không có mục Thông báo (nhắc chấm công).
+
+### Đề nghị tuyển dụng: bước Ban Giám đốc (14/12/2026)
+
+- Chip trạng thái thêm "Chờ Ban Giám đốc duyệt"; đề nghị đang ở bước Phòng Nhân sự ghi "Chờ Phòng Nhân sự duyệt" ở chi tiết, "Chờ Phòng Nhân sự" ở danh sách của người không duyệt bước đó.
+- Danh sách Tuyển dụng: đề nghị chờ chính người xem có mũi tên (và chấm nếu chưa xem); đề nghị ở bước khác có chip nói đang ở đâu.
+- Timeline thêm "Phòng Nhân sự duyệt", "Ban Giám đốc duyệt", "Ban Giám đốc từ chối"; tên người duyệt không ngắt dòng.
+- Ban Giám đốc chỉ có Từ chối và Duyệt, không có Tạm hoãn.
 
 ## 6. Việc cần chốt
 

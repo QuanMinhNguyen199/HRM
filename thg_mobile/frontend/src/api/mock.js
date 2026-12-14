@@ -6,11 +6,13 @@ import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
 import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes } from '@/lib/dates.js'
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
-import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus } from '@/lib/attendance.js'
+import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
 import { advanceBlockers } from '@/lib/leavePolicy.js'
+import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT } from '@/lib/resignation.js'
+import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 
-const KEY = 'thg-demo-v12' // v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v16' // v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -61,11 +63,11 @@ const allRequests = () => [...state.myRequests, ...state.approvals]
 export async function getSession() {
   await delay(120, 200)
   if (localStorage.getItem(SESSION_KEY) === 'out') return null
-  return clone(state.me)
+  return meOut()
 }
 // Tài khoản minh họa hiện trên màn đăng nhập.
 export const demoAccounts = () =>
-  ['staff', 'manager', 'hr'].map((key) => ({ key, email: state.personas[key].email, name: state.personas[key].name }))
+  ['staff', 'manager', 'director', 'hr'].filter((key) => state.personas[key]).map((key) => ({ key, email: state.personas[key].email, name: state.personas[key].name, designation: state.personas[key].designation }))
 export async function login(usr, pwd) {
   await delay(400, 700)
   if (!usr || !pwd) throw new Error('Nhập email và mật khẩu.')
@@ -73,18 +75,31 @@ export async function login(usr, pwd) {
   state.me = state.personas[key]
   save()
   localStorage.removeItem(SESSION_KEY)
-  return clone(state.me)
+  return meOut()
 }
 const can = (role) => state.me.roles.includes(role)
+// Quyền theo tính năng (14/12/2026): vai trò cho sẵn một bộ quyền, Ban Giám đốc bật/tắt riêng cho từng người.
+const dirOf = (id) => state.directory?.find((e) => e.id === id)
+const hasReportsOf = (id) => !!state.directory?.some((e) => e.reportsTo === id)
+const perm = (key) => permsFor(state.me.roles, dirOf(state.me.id)?.overrides).includes(key)
+function requirePerm(key, message = 'Bạn không có quyền thực hiện thao tác này.') {
+  if (!perm(key)) throw new Error(message)
+}
+// Ban Giám đốc không chấm công: không bảng công, không nhắc, không tính đi muộn.
+const tracked = (roles = state.me.roles) => !roles.includes('director')
+const meOut = () => clone({ ...state.me, perms: permsFor(state.me.roles, dirOf(state.me.id)?.overrides), attendanceTracked: tracked() })
 // Dữ liệu demo: mọi phiếu nhận xét đều giao cho trưởng bộ phận, nên tài khoản khác không thấy.
 const myTasks = () => (can('manager') ? state.appraisal.tasks : [])
 const myDone = () => (can('manager') ? state.appraisal.done : [])
 // Thông báo duyệt đơn và giao nhận xét chỉ gửi cho trưởng bộ phận.
 const MANAGER_KINDS = new Set(['approval', 'appraisal'])
 // Tin tuyển dụng chỉ dành cho Phòng Nhân sự và trưởng bộ phận (chốt ngày 11/12/2026).
-const canSeeJobs = () => can('hr') || can('manager')
+const canSeeJobs = () => can('hr') || can('manager') || can('director') || perm('jobs.manage')
 // Thông báo có `recipient` chỉ gửi cho đúng người đó (ví dụ trưởng bộ phận xem hồ sơ ứng tuyển).
-const myNotifications = () => state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs())))
+// Ban Giám đốc tạm thời không gửi đơn, không chấm công: không nhận kết quả đơn của mình hay nhắc chấm công.
+const OWN_KINDS = new Set(['result', 'reminder', 'attendance'])
+const myNotifications = () => state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs()))
+  && !(can('director') && OWN_KINDS.has(n.kind)))
 function requireRole(role, message = 'Bạn không có quyền thực hiện thao tác này.') {
   if (!can(role)) throw new Error(message)
 }
@@ -107,20 +122,23 @@ export async function getHome() {
     .filter((r) => r.kind === 'leave' && r.status !== 'rejected' && r.status !== 'cancelled' && (r.fields.from ?? r.fields.date) >= todayStr())
     .sort((a, b) => (a.fields.from ?? a.fields.date).localeCompare(b.fields.from ?? b.fields.date))[0]
   const todayRow = state.attendance.find((a) => a.date === todayStr())
-  const today = todayRow ? dayOut(withAdjustment(state.me.id, todayRow)) : null
+  const today = todayRow && tracked() ? dayOut(withAdjustment(state.me.id, todayRow)) : null
   const { days, ...late } = lateAllowance()
   return clone({
-    late,
+    attendanceTracked: tracked(),
+    late: tracked() ? late : null,
     annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: state.annualInfo.quota },
     compOff: { name: state.leaveTypes[1].name, remaining: balanceOf(state.leaveTypes[1]) },
     today,
-    myOpen: state.myRequests.filter((r) => r.status === 'open'),
+    myOpen: myRequestsList().filter((r) => r.status === 'open'),
     upcomingLeave: upcoming ?? null,
     approvalsPending: can('manager') ? state.approvals.filter((r) => r.status === 'open').length : 0,
-    requisitionsPending: can('hr') ? state.requisitions.filter((r) => r.status === 'open').length : 0, // Tạm hoãn không tính là việc cần làm
-    applicantsNew: can('hr') ? (state.applicants ?? []).filter((a) => ['new', 'reviewed'].includes(a.stage)).length : 0,
+    // Tạm hoãn không tính là việc cần làm. Ban Giám đốc đếm đề nghị đã qua Phòng Nhân sự.
+    requisitionsPending: state.requisitions.filter((r) => reqCanDecide(r) && r.status !== 'on_hold').length,
+    applicantsNew: perm('applicants.manage') ? (state.applicants ?? []).filter((a) => ['new', 'reviewed'].includes(a.stage)).length : 0,
     applicantsToReview: visibleApplicants().filter((a) => applicantOut(a).canReview).length,
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
+    resignationsPending: resList().filter((r) => resCanView(r) && r.employee.id !== state.me.id && resCanDecide(r)).length,
     latestIssue: issueSummary(allIssues()[0]),
     latestJobs: canSeeJobs() ? (await listJobsInternal()).slice(0, 2) : [],
     unread: myNotifications().filter((n) => !n.read).length,
@@ -142,9 +160,11 @@ export async function getFormOptions() {
     approver: state.me.reportsTo,
   })
 }
+// Bản minh họa dùng chung một bộ "đơn của tôi"; người không chấm công (Ban Giám đốc) không có đơn ghi vào bảng công.
+const myRequestsList = () => (tracked() ? state.myRequests : state.myRequests.filter((r) => r.kind === 'leave'))
 export async function listMyRequests() {
   await delay()
-  return clone([...state.myRequests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+  return clone([...myRequestsList()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
 }
 export async function getRequest(id) {
   await delay()
@@ -157,6 +177,7 @@ export async function getRequest(id) {
 export async function createRequest(kind, fields) {
   await delay(500, 800)
   if (!REQUEST_KINDS[kind]) throw new Error('Loại đơn không hợp lệ.')
+  if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app.')
   if (kind === 'leave') {
     const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
     const days = leaveDays(fields)
@@ -194,6 +215,11 @@ export async function createRequest(kind, fields) {
 // Bản minh họa: file chỉ giữ trong bộ nhớ của tab, tải lại trang thì mất bản xem.
 export async function uploadAttachment(file) {
   await delay(300, 600)
+  // Ảnh nhỏ (chữ ký vẽ trên app) lưu dạng data URL để còn sau khi tải lại trang; file lớn chỉ giữ trong phiên.
+  if (file.type.startsWith('image/') && file.size < 300 * 1024) {
+    const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file) })
+    return { name: file.name, url }
+  }
   const url = URL.createObjectURL(file)
   memory.attachments ??= new Set()
   memory.attachments.add(url)
@@ -242,7 +268,7 @@ export async function getTeam() {
 // ---------- Cá nhân ----------
 export async function getEmployee() {
   await delay()
-  return clone(state.me)
+  return meOut()
 }
 // Phiếu lương: chỉ các phiếu đã gửi email (bản minh họa: mọi phiếu đều đã gửi).
 export async function listPayslips() {
@@ -280,10 +306,12 @@ function lateAllowance() {
 }
 export async function getLateAllowance() {
   await delay()
+  if (!tracked()) return { month: todayStr().slice(0, 7), allowance: 0, total: 0, used: 0, over: 0, days: [] }
   return clone(lateAllowance())
 }
 export async function getAttendance() {
   await delay()
+  if (!tracked()) return []
   return clone(state.attendance.map((a) => dayOut(withAdjustment(state.me.id, a))))
 }
 
@@ -301,7 +329,7 @@ const logsOf = (id) => (id === state.me.id ? state.attendance : state.companyLog
 const personOf = (id) => state.roster?.find((p) => p.id === id)
 function boardPeople(scope, department) {
   if (scope === 'company') {
-    requireRole('hr', 'Chỉ Phòng Nhân sự xem được chấm công toàn công ty.')
+    requirePerm('attendance.company', 'Bạn chưa được cấp quyền xem chấm công toàn công ty.')
     return state.roster.filter((p) => !department || p.department === department)
   }
   requireRole('manager', 'Chỉ trưởng bộ phận xem được chấm công của bộ phận.')
@@ -313,16 +341,21 @@ function monthDays(id, month, until = todayStr()) {
 }
 // Một dòng của danh sách ngày: trạng thái theo quy tắc giờ công, kèm tổng phần thiếu của tháng để xem trước khi sửa.
 const hhmmToMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+// Buổi phải làm khi nghỉ nửa ngày đã bắt đầu (nghỉ sáng: 13:30, nghỉ chiều: 9:00) hoặc đã hết (18:30, 12:00). Giống api.py.
 const halfStarted = (session) => (session === 'am' ? nowMinutes() >= 13 * 60 + 30 : session === 'pm' ? nowMinutes() >= 9 * 60 : false)
+const halfEnded = (session) => { const w = halfWork(session); return !!w && nowMinutes() >= hhmmToMin(w.to) }
 function boardRow(p, date) {
   const raw = logsOf(p.id).find((a) => a.date === date) ?? { date, in: null, out: null }
   const d = dayOut(withAdjustment(p.id, raw), p.id)
   const isToday = date === todayStr()
   let group
   if (d.status === 'leave' || d.status === 'wfh') group = 'off'
-  // Nghỉ nửa ngày đã duyệt: không tính muộn, sớm. Chỉ đưa vào "Chưa chấm công" khi cả ngày không có giờ vào
-  // và buổi phải làm đã bắt đầu (nghỉ sáng: 13:30, nghỉ chiều: 9:00). Chưa rõ buổi thì chỉ xét ngày đã qua.
-  else if (isHalfStatus(d.status)) group = d.in ? 'ok' : !isToday || halfStarted(d.half?.session) ? 'absent' : 'ok'
+  // Nghỉ nửa ngày đã duyệt: không tính muộn, sớm. Không giờ vào: "Chưa chấm công" khi buổi phải làm đã bắt đầu.
+  // Thiếu giờ ra: "Thiếu giờ" khi buổi phải làm đã hết. Chưa rõ buổi thì chỉ xét ngày đã qua.
+  else if (isHalfStatus(d.status)) {
+    const sn = d.half?.session
+    group = !d.in ? (!isToday || halfStarted(sn) ? 'absent' : 'ok') : !d.out ? (!isToday || halfEnded(sn) ? 'short' : 'ok') : 'ok'
+  }
   else if (!d.in) group = isToday && nowMinutes() < 9 * 60 ? 'waiting' : 'absent'
   else if (d.lateMinutes) group = 'late'
   else if (d.earlyMinutes) group = 'short'
@@ -357,9 +390,44 @@ export async function getAttendanceMonth({ month = todayStr().slice(0, 7), scope
   })
   return clone({ month, allowance: LATE_ALLOWANCE_MIN, rows })
 }
+// Ngày đưa vào file Excel: có giờ vào và đi muộn, về sớm, hoặc thiếu giờ ra ở ngày đã qua. Không tính ngày không có giờ vào.
+// Giống _export_day trong api.py.
+function exportDay(d) {
+  if (!d.in || d.status === 'leave' || d.status === 'wfh') return false
+  if (d.lateMinutes || d.earlyMinutes) return true
+  return !d.out && d.date < todayStr()
+}
+export async function getAttendanceExport({ month = todayStr().slice(0, 7), department = '' } = {}) {
+  requirePerm('attendance.company', 'Chỉ Phòng Nhân sự xuất được file chấm công.')
+  await delay(300, 600)
+  const people = boardPeople('company', department)
+  const last = `${month}-31` < todayStr() ? new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10) : todayStr()
+  const summary = []
+  const days = []
+  for (const p of people) {
+    const all = monthDays(p.id, month)
+    const picked = all.filter(exportDay)
+    if (!picked.length) continue
+    const total = all.reduce((n, x) => n + x.shortMinutes, 0)
+    summary.push({
+      employee: p,
+      lateDays: picked.filter((d) => d.lateMinutes).length, lateMinutes: picked.reduce((n, d) => n + d.lateMinutes, 0),
+      earlyDays: picked.filter((d) => d.earlyMinutes).length, earlyMinutes: picked.reduce((n, d) => n + d.earlyMinutes, 0),
+      incompleteDays: picked.filter((d) => !d.out && d.date < todayStr()).length, // hôm nay chưa chấm ra là đang làm
+      total, left: Math.max(0, LATE_ALLOWANCE_MIN - total), over: Math.max(0, total - LATE_ALLOWANCE_MIN),
+    })
+    for (const d of picked) {
+      const { date, in: tin, out, status, lateMinutes, earlyMinutes, shortMinutes, half, adjusted, pendingLeave, halfMark } = d
+      days.push({ employee: p, date, in: tin, out, status, lateMinutes, earlyMinutes, shortMinutes, half, adjusted, pendingLeave, halfMark })
+    }
+  }
+  summary.sort((a, b) => b.total - a.total || a.employee.name.localeCompare(b.employee.name, 'vi'))
+  days.sort((a, b) => a.date.localeCompare(b.date) || a.employee.name.localeCompare(b.employee.name, 'vi'))
+  return clone({ month, until: last, department, allowance: LATE_ALLOWANCE_MIN, summary, days })
+}
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 export async function adjustAttendance({ employee, date, in: tin, out: tout, reason }) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được sửa giờ chấm công của người khác.')
+  requirePerm('attendance.company', 'Bạn chưa được cấp quyền sửa giờ chấm công của người khác.')
   await delay(400, 700)
   const p = personOf(employee)
   if (!p) throw new Error('Không tìm thấy nhân viên này.')
@@ -498,7 +566,7 @@ export async function getIssue(id) {
 }
 // Bước 1: tải PDF lên và tách bài. Kết quả là bản nháp chưa đăng, để Phòng Nhân sự xem trước.
 export async function uploadIssuePdf(file, { title, onStage } = {}) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được đăng bản tin.')
+  requirePerm('news.publish', 'Bạn chưa được cấp quyền đăng bản tin.')
   if (file.type && file.type !== 'application/pdf') throw new Error('Chỉ nhận file PDF.')
   if (file.size > 20 * 1024 * 1024) throw new Error('File lớn hơn 20 MB. Hãy nén PDF hoặc tách bớt trang.')
   onStage?.('uploading')
@@ -539,7 +607,7 @@ export async function uploadIssuePdf(file, { title, onStage } = {}) {
 }
 // Bước 2: Phòng Nhân sự xác nhận. Có thể sửa tên và bỏ các mục không phải bài (lời mở đầu, mục lục).
 export async function publishIssue(id, { title, exclude = [] } = {}) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được đăng bản tin.')
+  requirePerm('news.publish', 'Bạn chưa được cấp quyền đăng bản tin.')
   await delay(300, 600)
   const draft = memory.drafts.get(id)
   if (!draft) throw new Error('Bản nháp không còn. Tải file PDF lên lại.')
@@ -561,7 +629,7 @@ export async function publishIssue(id, { title, exclude = [] } = {}) {
   return clone(issueSummary(issue))
 }
 export async function discardIssue(id) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được đăng bản tin.')
+  requirePerm('news.publish', 'Bạn chưa được cấp quyền đăng bản tin.')
   await delay(100, 200)
   memory.drafts.delete(id)
 }
@@ -646,7 +714,7 @@ function cleanJob(data) {
   }
 }
 export async function createJob(data) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được đăng tin tuyển dụng.')
+  requirePerm('jobs.manage', 'Bạn chưa được cấp quyền đăng tin tuyển dụng.')
   await delay(400, 700)
   const id = `tin-${Date.now().toString(36)}`
   const job = { id, ...cleanJob(data), postedOn: todayStr(), postedAt: nowIso(), status: 'published', uploadedBy: state.me.name, requisitionId: data.requisitionId ?? null }
@@ -663,7 +731,7 @@ export async function createJob(data) {
   return clone(job)
 }
 export async function updateJob(id, data) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được sửa tin tuyển dụng.')
+  requirePerm('jobs.manage', 'Bạn chưa được cấp quyền sửa tin tuyển dụng.')
   await delay()
   const patch = cleanJob(data)
   const before = jobReviewer(jobsSync().find((j) => j.id === id))
@@ -674,7 +742,7 @@ export async function updateJob(id, data) {
   save()
 }
 export async function unpublishJob(id) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được gỡ tin tuyển dụng.')
+  requirePerm('jobs.manage', 'Bạn chưa được cấp quyền gỡ tin tuyển dụng.')
   await delay()
   state.removedJobs = [...(state.removedJobs ?? []), id]
   state.uploads = state.uploads.filter((j) => j.id !== id)
@@ -683,10 +751,138 @@ export async function unpublishJob(id) {
   save()
 }
 
+// ---------- Đơn xin nghỉ việc ----------
+// Trưởng bộ phận → Phòng Nhân sự → Ban Giám đốc (chốt 14/12/2026). Giống api.py (list_resignations, decide_resignation…).
+const RES_NEXT = { pending_manager: 'pending_hr', pending_hr: 'pending_director', pending_director: 'approved' }
+const RES_STEP_ACTION = { pending_manager: 'approved_manager', pending_hr: 'approved_hr', pending_director: 'approved_director' }
+const resCanDecide = (r) =>
+  (r.status === 'pending_manager' && r.approverName === state.me.name) ||
+  (r.status === 'pending_hr' && can('hr')) ||
+  (r.status === 'pending_director' && can('director'))
+const resCanClear = (owner) => can('hr') || (owner === 'accounts' && can('accounts'))
+function resCanView(r) {
+  if (r.employee.id === state.me.id || can('hr') || can('director')) return true
+  if (can('manager') && r.approverName === state.me.name) return true
+  return can('accounts') && r.status === 'approved'
+}
+function resOut(r) {
+  const notice = noticeOf(r.contractType, r.submittedOn, r.lastDay)
+  const clearance = (r.clearance ?? []).map((c) => ({ ...c, canEdit: r.status === 'approved' && resCanClear(c.owner) }))
+  return {
+    ...r, notice, clearance, approver: r.approverName,
+    mine: r.employee.id === state.me.id, canDecide: resCanDecide(r),
+    canWithdraw: r.employee.id === state.me.id && RES_PENDING.includes(r.status),
+    clearanceLeft: clearance.filter((c) => c.status === 'pending').length,
+  }
+}
+const resList = () => (state.resignations ??= [])
+const resActive = (id) => resList().find((r) => r.employee.id === id && [...RES_PENDING, 'approved'].includes(r.status))
+export async function getResignationOptions() {
+  await delay()
+  const contract = state.me.contractType ?? ''
+  const rule = noticeOf(contract, todayStr(), todayStr())
+  return clone({
+    contract: { label: contract, required: rule.required, unit: rule.unit },
+    reasons: RES_REASONS, approvers: [state.me.reportsTo, 'Phòng Nhân sự', 'Ban Giám đốc'].filter(Boolean),
+    active: resActive(state.me.id)?.id ?? null, today: todayStr(),
+  })
+}
+export async function createResignation(fields) {
+  await delay(500, 800)
+  if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app.')
+  if (resActive(state.me.id)) throw new Error('Bạn đã có một đơn xin nghỉ việc đang xử lý hoặc đã duyệt.')
+  if (!fields.lastDay || fields.lastDay < todayStr()) throw new Error('Chọn ngày làm việc cuối từ hôm nay trở đi.')
+  if (!RES_REASONS.includes(fields.reasonCategory)) throw new Error('Chọn lý do nghỉ việc.')
+  if (fields.reasonCategory === 'Khác' && !fields.reasonNote?.trim()) throw new Error('Ghi rõ lý do khi chọn Khác.')
+  if (!fields.letterUrl && !fields.signatureUrl) throw new Error('Ký tên trên app hoặc đính kèm ảnh, PDF đơn đã ký.')
+  const createdAt = nowIso()
+  const approverName = state.me.reportsTo || ''
+  const r = {
+    id: `DEMO-NV-${String(resList().length + 1).padStart(4, '0')}`,
+    status: approverName ? 'pending_manager' : 'pending_hr',
+    createdAt, submittedOn: todayStr(), lastDay: fields.lastDay,
+    employee: { id: state.me.id, name: state.me.name, designation: state.me.designation, department: state.me.department },
+    approverName, contractType: state.me.contractType ?? '',
+    reasonCategory: fields.reasonCategory, reasonNote: fields.reasonNote?.trim() ?? '',
+    handoverTo: fields.handoverTo?.trim() ?? '', handoverNotes: fields.handoverNotes?.trim() ?? '',
+    letter: fields.letterUrl ? { name: fields.letterName ?? 'don-xin-nghi-viec', url: fields.letterUrl } : null,
+    signature: fields.signatureUrl ? { url: fields.signatureUrl } : null,
+    history: [{ at: createdAt, by: state.me.name, action: 'submitted' }], clearance: [],
+  }
+  resList().unshift(r)
+  save()
+  return clone(resOut(r))
+}
+export async function listResignations() {
+  await delay()
+  const rows = resList().filter(resCanView).map(resOut)
+  const others = rows.filter((r) => !r.mine)
+  return clone({
+    mine: rows.filter((r) => r.mine),
+    todo: others.filter((r) => r.canDecide),
+    open: others.filter((r) => RES_PENDING.includes(r.status) && !r.canDecide),
+    clearing: others.filter((r) => r.status === 'approved' && r.clearanceLeft),
+    done: others.filter((r) => !RES_PENDING.includes(r.status) && !(r.status === 'approved' && r.clearanceLeft)),
+  })
+}
+function resFind(id) {
+  const r = resList().find((x) => x.id === id)
+  if (!r || !resCanView(r)) throw new Error('Không tìm thấy đơn này, hoặc bạn không có quyền xem.')
+  return r
+}
+export async function getResignation(id) {
+  await delay()
+  return clone(resOut(resFind(id)))
+}
+export async function decideResignation(id, decision, note = '') {
+  await delay(400, 700)
+  const r = resFind(id)
+  if (!resCanDecide(r)) throw new Error('Đơn này không chờ bạn duyệt, hoặc đã được xử lý.')
+  const at = nowIso()
+  if (decision === 'rejected') {
+    if (!note.trim()) throw new Error('Nhập lý do từ chối để người gửi biết.')
+    r.status = 'rejected'
+    r.history.push({ at, by: state.me.name, action: 'rejected', note: note.trim() })
+  } else if (decision === 'approved') {
+    r.history.push({ at, by: state.me.name, action: RES_STEP_ACTION[r.status], note: note.trim() || undefined })
+    r.status = RES_NEXT[r.status]
+    if (r.status === 'approved' && !r.clearance?.length) r.clearance = CLEARANCE_DEFAULT.map((c) => ({ ...c, status: 'pending', note: '' }))
+  } else throw new Error('Quyết định không hợp lệ.')
+  save()
+  return clone(resOut(r))
+}
+export async function withdrawResignation(id) {
+  await delay()
+  const r = resFind(id)
+  if (r.employee.id !== state.me.id) throw new Error('Chỉ người gửi được rút đơn.')
+  if (!RES_PENDING.includes(r.status)) throw new Error('Đơn đã duyệt xong hoặc đã đóng, không rút được trên app. Liên hệ Phòng Nhân sự.')
+  r.status = 'withdrawn'
+  r.history.push({ at: nowIso(), by: state.me.name, action: 'withdrawn' })
+  save()
+  return clone(resOut(r))
+}
+export async function updateClearance(id, key, status, note = '') {
+  await delay(300, 500)
+  const r = resFind(id)
+  if (r.status !== 'approved') throw new Error('Chỉ cập nhật bàn giao khi đơn đã duyệt.')
+  const c = r.clearance.find((x) => x.key === key)
+  if (!c) throw new Error('Không tìm thấy mục bàn giao.')
+  if (!resCanClear(c.owner)) throw new Error('Mục này do bộ phận khác kiểm tra.')
+  if (!['pending', 'done', 'na'].includes(status)) throw new Error('Trạng thái không hợp lệ.')
+  Object.assign(c, { status, note: note.trim(), by: state.me.name, at: nowIso() })
+  save()
+  return clone(resOut(r))
+}
+
 // ---------- Đề nghị tuyển dụng ----------
 // Trưởng bộ phận gửi, Phòng Nhân sự duyệt hoặc từ chối, rồi tạo tin tuyển dụng từ đề nghị đã duyệt.
+// Bước Ban Giám đốc (14/12/2026): Phòng Nhân sự duyệt thì đề nghị sang pending_director; Ban Giám đốc duyệt
+// mới thành approved (Phòng Nhân sự đăng tin từ đây), hoặc từ chối.
+const REQ_UNRESOLVED = ['open', 'on_hold', 'pending_director']
+const reqCanDecide = (r) => (['open', 'on_hold'].includes(r.status) && perm('requisitions.decide')) || (r.status === 'pending_director' && can('director'))
+const reqOut = (r) => ({ ...r, canDecide: reqCanDecide(r) })
 function visibleRequisitions() {
-  if (can('hr')) return state.requisitions
+  if (perm('requisitions.decide') || can('director')) return state.requisitions
   if (can('manager')) return state.requisitions.filter((r) => r.requestedBy === state.me.name || r.department === state.me.department)
   return []
 }
@@ -694,14 +890,14 @@ export async function listRequisitions() {
   await delay()
   const list = [...visibleRequisitions()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   // Tạm hoãn vẫn là việc chưa xong nên nằm cùng nhóm chờ duyệt.
-  const unresolved = (r) => r.status === 'open' || r.status === 'on_hold'
-  return clone({ open: list.filter(unresolved), processed: list.filter((r) => !unresolved(r)) })
+  const unresolved = (r) => REQ_UNRESOLVED.includes(r.status)
+  return clone({ open: list.filter(unresolved).map(reqOut), processed: list.filter((r) => !unresolved(r)).map(reqOut) })
 }
 export async function getRequisition(id) {
   await delay()
   const r = visibleRequisitions().find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đề nghị này, hoặc bạn không có quyền xem.')
-  return clone(r)
+  return clone(reqOut(r))
 }
 export async function createRequisition(fields) {
   requireRole('manager', 'Chỉ trưởng bộ phận được gửi đề nghị tuyển dụng.')
@@ -724,34 +920,48 @@ export async function createRequisition(fields) {
   }
   state.requisitions.unshift(r)
   save()
-  return clone(r)
+  return clone(reqOut(r))
 }
 export async function decideRequisition(id, decision, note = '') {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được duyệt đề nghị tuyển dụng.')
   await delay(400, 700)
   const r = state.requisitions.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đề nghị.')
   if (!['approved', 'rejected', 'on_hold'].includes(decision)) throw new Error('Quyết định không hợp lệ.')
-  const allowed = decision === 'on_hold' ? r.status === 'open' : ['open', 'on_hold'].includes(r.status)
-  if (!allowed) throw new Error('Đề nghị này đã được xử lý trước đó.')
+  if (!REQ_UNRESOLVED.includes(r.status)) throw new Error('Đề nghị này đã được xử lý trước đó.')
+  if (!reqCanDecide(r)) throw new Error('Đề nghị này không chờ bạn duyệt.')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì.')
-  r.status = decision
-  r.history.push({ at: nowIso(), by: state.me.name, action: decision, note: note.trim() || undefined })
+  let action = decision
+  if (r.status === 'pending_director') {
+    if (decision === 'on_hold') throw new Error('Ban Giám đốc duyệt hoặc từ chối đề nghị.')
+    r.status = decision
+    action = decision === 'approved' ? 'approved_director' : 'rejected_director'
+  } else if (decision === 'approved') {
+    r.status = 'pending_director'
+    action = 'approved_hr'
+    state.notifications.unshift({
+      id: `n-jr-${r.id}-${Date.now().toString(36)}`, kind: 'job', title: 'Đề nghị tuyển dụng chờ Ban Giám đốc duyệt',
+      body: `${r.designation} · ${r.department}`, at: nowIso(), read: false, recipient: state.personas.director?.name, to: { name: 'requisition', params: { id: r.id } },
+    })
+  } else {
+    if (decision === 'on_hold' && r.status !== 'open') throw new Error('Đề nghị này đã được xử lý trước đó.')
+    r.status = decision
+  }
+  r.history.push({ at: nowIso(), by: state.me.name, action, note: note.trim() || undefined })
   save()
-  return clone(r)
+  return clone(reqOut(r))
 }
 export async function cancelRequisition(id) {
   await delay()
   const r = state.requisitions.find((x) => x.id === id)
   if (!r || r.requestedBy !== state.me.name) throw new Error('Chỉ người gửi được hủy đề nghị.')
-  if (!['open', 'on_hold'].includes(r.status)) throw new Error('Chỉ hủy được đề nghị đang chờ duyệt hoặc tạm hoãn.')
+  if (!REQ_UNRESOLVED.includes(r.status)) throw new Error('Chỉ hủy được đề nghị đang chờ duyệt hoặc tạm hoãn.')
   r.status = 'cancelled'
   r.history.push({ at: nowIso(), by: state.me.name, action: 'cancelled' })
   save()
 }
 // Đã tuyển đủ người (Filled trong Frappe HR). Mặc định gỡ luôn tin tuyển dụng đang đăng.
 export async function markRequisitionFilled(id, { unpublish = true } = {}) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được cập nhật đề nghị tuyển dụng.')
+  requirePerm('requisitions.decide', 'Bạn chưa được cấp quyền cập nhật đề nghị tuyển dụng.')
   await delay(300, 600)
   const r = state.requisitions.find((x) => x.id === id)
   if (!r || r.status !== 'approved') throw new Error('Chỉ đề nghị đã duyệt mới đánh dấu đã tuyển đủ được.')
@@ -776,14 +986,14 @@ export async function markRequisitionFilled(id, { unpublish = true } = {}) {
 // (người dùng chốt ngày 11/12/2026). Bản minh họa không gửi email thật, chỉ ghi vào lịch sử hồ sơ.
 const reviewerOf = (a) => jobReviewer(jobsSync().find((j) => j.id === a.jobId)) ?? state.requisitions.find((r) => r.id === a.requisitionId)?.requestedBy ?? null
 function visibleApplicants() {
-  if (can('hr')) return state.applicants ?? []
+  if (perm('applicants.manage')) return state.applicants ?? []
   // Trưởng bộ phận thấy hồ sơ đang chờ mình và hồ sơ mình đã cho ý kiến.
   if (can('manager')) return (state.applicants ?? []).filter((a) => reviewerOf(a) === state.me.name && (a.stage === 'shortlisted' || a.opinion))
   return []
 }
 // Trưởng bộ phận không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên.
 function applicantOut(a, full = false) {
-  const hr = can('hr')
+  const hr = perm('applicants.manage')
   const reviewer = reviewerOf(a)
   const out = {
     id: a.id, name: a.name, jobId: a.jobId, jobTitle: a.jobTitle, stage: a.stage, source: a.source, appliedAt: a.appliedAt,
@@ -807,7 +1017,7 @@ export async function getApplicant(id) {
   return clone(applicantOut(a, true))
 }
 export async function createApplicant(fields) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự được thêm hồ sơ ứng tuyển.')
+  requirePerm('applicants.manage', 'Bạn chưa được cấp quyền thêm hồ sơ ứng tuyển.')
   await delay(400, 700)
   const name = fields.name?.trim()
   const email = fields.email?.trim().toLowerCase()
@@ -851,7 +1061,7 @@ function applicantEmail(a, decision, interview) {
   return { to: a.email, subject: renderTemplate(tpl.subject, ctx), body: renderTemplate(tpl.body, ctx) }
 }
 export async function previewApplicantEmail(id, decision, interview = null) {
-  requireRole('hr', 'Chỉ Phòng Nhân sự xem được email gửi ứng viên.')
+  requirePerm('applicants.manage', 'Bạn chưa được cấp quyền xem email gửi ứng viên.')
   await delay(120, 220)
   const a = (state.applicants ?? []).find((x) => x.id === id)
   if (!a) throw new Error('Không tìm thấy hồ sơ.')
@@ -898,6 +1108,94 @@ export async function decideApplicant(id, decision, note = '', interview = null)
   }
   save()
   return clone(applicantOut(a, true))
+}
+
+// ---------- Quản lý nhân viên (Ban Giám đốc, 14/12/2026) ----------
+// Gắn vai trò, đổi người quản lý trực tiếp, đổi bộ phận, bật/tắt riêng từng quyền. Giống api.py (update_employee_admin).
+const ROLE_KEYS = APP_ROLES.map((r) => r.key)
+const byName = (a, b) => a.name.localeCompare(b.name, 'vi')
+function effectiveRoles(e) {
+  const roles = new Set(['employee', ...e.roles])
+  if (hasReportsOf(e.id)) roles.add('manager')
+  return ['employee', ...ROLE_KEYS.filter((k) => roles.has(k))]
+}
+const empRow = (e) => ({ id: e.id, name: e.name, designation: e.designation, department: e.department, roles: e.roles, hasReports: hasReportsOf(e.id), hasUser: e.hasUser })
+function adminOut(e) {
+  const byRole = permsFor(effectiveRoles(e), {})
+  const persona = Object.values(state.personas).find((p) => p.id === e.id)
+  return {
+    ...empRow(e),
+    email: persona?.email ?? (e.hasUser ? `${e.id.toLowerCase()}@example.com` : ''),
+    departmentLabel: e.department, reportsTo: e.reportsTo, reportsToName: dirOf(e.reportsTo)?.name ?? '',
+    self: e.id === state.me.id, tracked: tracked(e.roles),
+    perms: PERMS.map((p) => {
+      const override = e.overrides[p.key] ?? null
+      return { key: p.key, label: p.label, byRole: byRole.includes(p.key), override, effective: override ?? byRole.includes(p.key) }
+    }),
+    options: {
+      departments: [...new Set([...state.departments, ...state.directory.map((d) => d.department)])].sort((a, b) => a.localeCompare(b, 'vi')).map((d) => ({ value: d, label: d })),
+      managers: state.directory.filter((d) => d.id !== e.id).sort(byName).map((d) => ({ id: d.id, name: d.name })),
+    },
+  }
+}
+export async function listEmployees() {
+  requirePerm('employees.manage', 'Bạn chưa được cấp quyền quản lý nhân viên.')
+  await delay()
+  return clone([...state.directory].sort(byName).map(empRow))
+}
+export async function getEmployeeAdmin(id) {
+  requirePerm('employees.manage', 'Bạn chưa được cấp quyền quản lý nhân viên.')
+  await delay()
+  const e = dirOf(id)
+  if (!e) throw new Error('Không tìm thấy nhân viên này.')
+  return clone(adminOut(e))
+}
+export async function updateEmployeeAdmin(id, changes = {}) {
+  requirePerm('employees.manage', 'Bạn chưa được cấp quyền quản lý nhân viên.')
+  await delay(400, 700)
+  const e = dirOf(id)
+  if (!e) throw new Error('Không tìm thấy nhân viên này.')
+  const self = e.id === state.me.id
+  const next = structuredClone(e)
+  if (changes.roles) {
+    if (!e.hasUser) throw new Error('Nhân viên này chưa có tài khoản đăng nhập, chưa gắn vai trò được. Nhờ quản trị Frappe tạo User trước.')
+    next.roles = ROLE_KEYS.filter((k) => changes.roles.includes(k))
+    if (self && e.roles.includes('director') && !next.roles.includes('director')) throw new Error('Không tự gỡ vai trò Ban Giám đốc của chính mình được.')
+  }
+  if ('reportsTo' in changes) {
+    let m = changes.reportsTo || ''
+    const seen = new Set()
+    while (m && !seen.has(m)) {
+      if (m === e.id) throw new Error('Người quản lý này đang báo cáo (trực tiếp hoặc gián tiếp) cho chính nhân viên này.')
+      seen.add(m)
+      m = dirOf(m)?.reportsTo
+    }
+    next.reportsTo = changes.reportsTo || ''
+  }
+  if ('department' in changes && changes.department) next.department = changes.department
+  for (const [k, v] of Object.entries(changes.overrides ?? {})) {
+    if (!PERMS.some((p) => p.key === k)) continue
+    if (v == null) delete next.overrides[k]
+    else next.overrides[k] = !!v
+  }
+  if (self && next.overrides['employees.manage'] === false) throw new Error('Không tự tắt quyền quản lý nhân viên của chính mình được.')
+  Object.assign(e, next)
+  // Đồng bộ tài khoản minh họa: vai trò, bộ phận và người quản lý của người đó (và của phiên đang mở).
+  const sync = (p) => {
+    if (p?.id !== e.id) return
+    p.roles = effectiveRoles(e)
+    p.department = e.department
+    p.reportsTo = dirOf(e.reportsTo)?.name ?? ''
+  }
+  Object.values(state.personas).forEach(sync)
+  sync(state.me)
+  // Người quản lý cũ hoặc mới cũng có thể đổi vai trò trưởng bộ phận (tự có khi có người báo cáo).
+  for (const p of [...Object.values(state.personas), state.me]) {
+    const d = dirOf(p.id)
+    if (d && d.id !== e.id) p.roles = effectiveRoles(d)
+  }
+  save()
+  return clone(adminOut(e))
 }
 
 // ---------- Thông báo ----------

@@ -6,7 +6,7 @@ import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ReminderSetting from '@/components/ReminderSetting.vue'
 import { api } from '@/api/index.js'
-import { session, toast } from '@/stores/session.js'
+import { session, toast, attendanceTracked } from '@/stores/session.js'
 import { initials } from '@/lib/format.js'
 
 const router = useRouter()
@@ -74,7 +74,8 @@ async function resetDemo() {
       </div>
     </section>
 
-    <section class="section" aria-labelledby="noti-h">
+    <!-- Nhắc chấm công không áp dụng cho người không chấm công (Ban Giám đốc). -->
+    <section v-if="attendanceTracked()" class="section" aria-labelledby="noti-h">
       <h2 id="noti-h" class="section__title">Thông báo</h2>
       <ReminderSetting :standalone="standalone" @install="installSheet.open()" />
     </section>

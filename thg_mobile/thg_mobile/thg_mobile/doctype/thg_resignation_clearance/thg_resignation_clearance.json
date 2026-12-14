@@ -1,0 +1,69 @@
+{
+ "doctype": "DocType",
+ "name": "THG Resignation Clearance",
+ "module": "THG Mobile",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Một mục bàn giao tài sản hoặc tài chính của đơn nghỉ việc.",
+ "field_order": [
+  "item_key",
+  "item",
+  "owner_role",
+  "status",
+  "note",
+  "checked_by",
+  "checked_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_key",
+   "fieldtype": "Data",
+   "label": "Mã mục",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Data",
+   "label": "Mục",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "owner_role",
+   "fieldtype": "Select",
+   "label": "Bên kiểm tra",
+   "options": "Phòng Nhân sự\nKế toán",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Chưa xong\nĐã xong\nKhông áp dụng",
+   "default": "Chưa xong",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Data",
+   "label": "Ghi chú",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "checked_by",
+   "fieldtype": "Link",
+   "label": "Người cập nhật",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "checked_on",
+   "fieldtype": "Datetime",
+   "label": "Lúc cập nhật",
+   "read_only": 1
+  }
+ ],
+ "permissions": []
+}

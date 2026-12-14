@@ -102,7 +102,7 @@ const when = computed(() => {
       </section>
 
       <footer v-if="issue.sources?.length" class="sources">
-        <h2 class="sources__title">Nguồn theo dõi trong tuần</h2>
+        <h2 class="sources__title">Nguồn trong tuần</h2>
         <p class="meta">{{ issue.sources.join(' · ') }}</p>
       </footer>
     </template>

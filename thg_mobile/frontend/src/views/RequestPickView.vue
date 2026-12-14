@@ -1,14 +1,20 @@
 <script setup>
 import { nextTick, ref, watch } from 'vue'
+import { DoorOpen } from '@/lib/icons.js'
 import { useRoute, useRouter } from 'vue-router'
 import AppBar from '@/components/AppBar.vue'
 import { KIND_LIST, REQUEST_KINDS } from '@/lib/requests.js'
+import { attendanceTracked } from '@/stores/session.js'
 
 const route = useRoute()
+// Người không chấm công (Ban Giám đốc, 14/12/2026) chỉ còn đơn nghỉ phép; các đơn sửa công, đổi ca, OT, WFH
+// đều ghi vào bảng công nên không áp dụng.
+const ATTENDANCE_KINDS = ['wfh', 'shift', 'checkin', 'ot']
+const kinds = !attendanceTracked() ? KIND_LIST.filter((k) => !ATTENDANCE_KINDS.includes(k.key)) : KIND_LIST
 const router = useRouter()
 
 // Giữ lựa chọn trong URL: quay lại từ form thì loại đơn vừa chọn vẫn được tích.
-const kind = ref(REQUEST_KINDS[route.query.loai] ? route.query.loai : '')
+const kind = ref(REQUEST_KINDS[route.query.loai] || route.query.loai === 'resignation' ? route.query.loai : '')
 const showError = ref(false)
 watch(kind, (k) => {
   showError.value = false
@@ -22,6 +28,7 @@ async function next() {
     document.querySelector('.radio-dot')?.focus()
     return
   }
+  if (kind.value === 'resignation') return router.push({ name: 'resignation-new' })
   router.push(kind.value === 'leave' ? { name: 'leave-new' } : { name: 'request-new', params: { kind: kind.value } })
 }
 </script>
@@ -33,7 +40,7 @@ async function next() {
       <fieldset :aria-describedby="showError ? 'pick-error' : undefined">
         <legend class="section__title">Chọn loại đơn</legend>
         <div class="group">
-          <label v-for="k in KIND_LIST" :key="k.key" class="row row--has-icon pick">
+          <label v-for="k in kinds" :key="k.key" class="row row--has-icon pick">
             <span class="row__icon" aria-hidden="true">
               <component :is="k.icon" :size="20" />
             </span>
@@ -42,6 +49,17 @@ async function next() {
               <span class="row__sub">{{ k.desc }}</span>
             </span>
             <input v-model="kind" type="radio" name="kind" :value="k.key" class="radio-dot" />
+          </label>
+        </div>
+        <!-- Nghỉ việc tách nhóm riêng: luồng duyệt khác (ba bước, tới Ban Giám đốc) và không chọn nhầm cạnh Nghỉ phép. -->
+        <div class="group pick-group">
+          <label class="row row--has-icon pick">
+            <span class="row__icon" aria-hidden="true"><DoorOpen :size="20" /></span>
+            <span class="row__body">
+              <span class="row__title">Đơn xin nghỉ việc</span>
+              <span class="row__sub">Trưởng bộ phận, Nhân sự, Ban Giám đốc duyệt</span>
+            </span>
+            <input v-model="kind" type="radio" name="kind" value="resignation" class="radio-dot" />
           </label>
         </div>
       </fieldset>
@@ -57,6 +75,7 @@ async function next() {
 <style scoped>
 legend.section__title { margin-block: 8px 8px; }
 .pick { cursor: pointer; }
+.pick-group { margin-block-start: 16px; }
 @media (hover: hover) { .pick:hover { background: var(--interactive-soft); } }
 .pick:active { background: var(--interactive-hover); }
 .pick:has(:checked) .row__title { font-weight: 600; }

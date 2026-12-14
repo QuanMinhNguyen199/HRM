@@ -19,7 +19,7 @@ import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 
 const route = useRoute()
 const asApprover = route.name === 'approval-detail'
-const backTo = asApprover ? { name: 'manage' } : { name: 'requests' }
+const backTo = asApprover ? { name: 'manage-approvals' } : { name: 'requests' }
 const { data: r, error, loading, run } = useAsync(() => api.getRequest(route.params.id))
 // Người duyệt đã mở đơn này: bỏ dấu "chưa xem" ở màn Quản lý.
 if (asApprover) markSeen('approval', route.params.id)
@@ -36,7 +36,7 @@ const details = computed(() => {
       const base = f.mode === 'hours'
         ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
         : f.halfDay
-          ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.from)], ['Buổi nghỉ', f.halfDaySession ? `${HALF_SESSIONS[f.halfDaySession].label}, ${halfFrame(f.halfDaySession)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+          ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.from)], ['Buổi nghỉ', f.halfDaySession ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())} ${halfFrame(f.halfDaySession)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
           : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
       // Thông tin theo chính sách nghỉ phép của THG (lib/leavePolicy.js).
       const policy = []

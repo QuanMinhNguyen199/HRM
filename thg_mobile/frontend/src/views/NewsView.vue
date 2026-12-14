@@ -6,14 +6,14 @@ import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import Segmented from '@/components/Segmented.vue'
 import { api } from '@/api/index.js'
-import { hasRole } from '@/stores/session.js'
+import { hasRole, can } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtRange, fmtDate, relativeTime } from '@/lib/dates.js'
 
 const route = useRoute()
 const router = useRouter()
 // Tin tuyển dụng chỉ dành cho Phòng Nhân sự và trưởng bộ phận; nhân viên chỉ thấy bản tin.
-const canSeeJobs = hasRole('hr') || hasRole('manager')
+const canSeeJobs = hasRole('hr') || hasRole('manager') || hasRole('director') || can('jobs.manage')
 const tab = computed({
   get: () => (canSeeJobs && route.query.tab === 'jobs' ? 'jobs' : 'issues'),
   set: (v) => router.replace({ query: v === 'jobs' ? { tab: 'jobs' } : {} }),
@@ -21,7 +21,8 @@ const tab = computed({
 const issues = useAsync(() => api.listIssues())
 const jobs = useAsync(() => (canSeeJobs ? api.listJobs() : []))
 // Chỉ Phòng Nhân sự đăng bản tin và tin tuyển dụng; nhân viên khác chỉ xem.
-const isHr = computed(() => hasRole('hr'))
+const isHr = computed(() => can('news.publish')) // nút đăng bản tin
+const canPostJobs = computed(() => can('jobs.manage'))
 // Một dòng meta: tuần (hoặc ngày phát hành), khoảng ngày và số bài.
 const issueMeta = (i) => {
   const head = i.week ? `Tuần ${i.week}/${i.year} · ${i.range ? fmtRange(i.range.from, i.range.to) : ''}` : `Ngày ${fmtDate(i.publishedOn)}`
@@ -70,7 +71,7 @@ const tabs = computed(() => [
     </template>
 
     <template v-else>
-      <RouterLink v-if="isHr" :to="{ name: 'job-new' }" class="btn btn--primary btn--block cta">
+      <RouterLink v-if="canPostJobs" :to="{ name: 'job-new' }" class="btn btn--primary btn--block cta">
         <Plus :size="20" aria-hidden="true" /> Tạo tin tuyển dụng
       </RouterLink>
       <States v-if="jobs.loading.value && !jobs.data.value" kind="loading" />
@@ -79,7 +80,7 @@ const tabs = computed(() => [
         v-else-if="!jobs.data.value?.length"
         :icon="BriefcaseBusiness"
         title="Hiện chưa có vị trí nào đang tuyển"
-        :text="isHr ? 'Tạo tin mới, hoặc mở một đề nghị tuyển dụng đã duyệt trong tab Quản lý.' : 'Tin tuyển dụng nội bộ sẽ hiện ở đây khi Phòng Nhân sự đăng.'"
+        :text="canPostJobs ? 'Tạo tin mới, hoặc mở một đề nghị tuyển dụng đã duyệt trong tab Quản lý.' : 'Tin tuyển dụng nội bộ sẽ hiện ở đây khi Phòng Nhân sự đăng.'"
       />
       <div v-else class="group">
         <RouterLink v-for="j in jobs.data.value" :key="j.id" :to="{ name: 'job', params: { id: j.id } }" class="item">
