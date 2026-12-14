@@ -221,6 +221,9 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
       - Khi có đơn mới, các tài khoản có role HR User hoặc HR Manager nhận thông báo. Người chỉ được bật riêng quyền này (không có role HR) chưa nhận thông báo, vẫn thấy đơn trong Duyệt đơn.
       - Đơn tạo trước ngày này còn ghi trưởng bộ phận ở `approver` cũng chuyển sang Phòng Nhân sự duyệt.
       - Doctype THG Checkin Correction: `approver` không còn bắt buộc, thêm quyền HR User (đọc, sửa, duyệt), bỏ quyền của Leave Approver. Cần `bench migrate`.
+      - **Duyệt là chốt giờ luôn** (người dùng chốt 14/12/2026, vì máy lỗi thì Phòng Nhân sự vẫn phải đặt lại giờ bằng tay): bấm "Duyệt, chốt giờ" mở sheet sửa giờ, giờ điền sẵn theo đơn (ô nhân viên để trống thì lấy giờ đang tính), kèm log máy và quỹ tháng sau khi sửa. Phòng Nhân sự sửa nếu cần rồi bấm "Duyệt đơn và lưu giờ": đơn được duyệt và một THG Attendance Adjustment được tạo trong cùng request (trường mới `checkin_correction` ghi mã đơn). Ghi chú duyệt là "Giờ đã chốt: vào …, ra …". Người gửi nhận một thông báo "Đơn sửa giờ vào – ra … đã được duyệt" kèm giờ. Từ chối vẫn như cũ, bắt buộc lý do.
+      - Bảng công toàn công ty ghi "đơn sửa giờ chờ duyệt" ở ngày có đơn đang chờ. Bấm vào người đó thì sheet mở thẳng chế độ duyệt đơn, không sửa tay riêng, để đơn không bị bỏ lại.
+      - Đơn duyệt trong Desk (không qua app) cũng tạo bản sửa giờ theo giờ trong đơn, ô trống giữ giờ máy; không còn thêm Employee Checkin.
     - **Danh sách:** Phòng Nhân sự xem toàn công ty. Trưởng bộ phận xem người báo cáo trực tiếp cho mình (Reports To).
     - **Còn chờ xác nhận:**
       - **IT:** máy chấm công đẩy log về Frappe nhanh tới đâu. Nếu chậm hơn vài phút, người đã chấm vẫn bị nhắc, nên chỉ bật công tắc chung khi IT xác nhận.
@@ -231,7 +234,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
       - **Phòng Nhân sự:** có được sửa giờ của tháng đã chốt lương không. App đang cho sửa mọi ngày đã qua.
       - **Phòng Nhân sự:** người trong Phòng Nhân sự có được tự sửa giờ của chính mình không. App đang cho phép.
       - **Phòng Nhân sự:** Attendance do Frappe HR tự đánh dấu có cần đọc theo bản sửa không. Hiện bản sửa chỉ áp dụng trên app.
-    - **Lỗi đã có từ trước, chưa sửa:** đơn sửa giờ đã duyệt (THG Checkin Correction) chỉ *thêm* Employee Checkin. Giờ vào được tính là lần chấm sớm nhất, nên đơn sửa giờ vào thành muộn hơn log máy không có tác dụng. Hướng sửa đề xuất: khi duyệt đơn thì tạo một THG Attendance Adjustment, không thêm checkin.
+    - **Đã sửa ngày 14/12/2026:** đơn sửa giờ đã duyệt trước đây chỉ *thêm* Employee Checkin, nên sửa giờ vào muộn hơn log máy không có tác dụng. Nay duyệt đơn tạo THG Attendance Adjustment. Employee Checkin đã tạo từ các đơn duyệt trước ngày này vẫn còn (device_id bắt đầu bằng "THG Mobile ·"); Phòng Nhân sự quyết định có xóa không.
 15. Đơn xin nghỉ việc. **Đã chốt ngày 14/12/2026:**
     - **Nơi lưu:** doctype riêng `THG Resignation Request` (mã `NV-năm-số`), kèm bảng con bàn giao và lịch sử duyệt.
     - **Luồng duyệt:** trưởng bộ phận (người quản lý trực tiếp, Reports To) → Phòng Nhân sự → Ban Giám đốc. Bước nào cũng duyệt hoặc từ chối được; từ chối bắt buộc ghi lý do. Nhân viên không có người quản lý trực tiếp thì đơn tới thẳng Phòng Nhân sự.

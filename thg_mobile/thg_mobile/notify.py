@@ -13,6 +13,8 @@ def on_request_update(doc, method=None):
     _check_split_pair(doc)
     if not doc.has_value_changed("status") or doc.status not in ("Approved", "Rejected"):
         return
+    if doc.flags.thg_adjusted:
+        return  # đơn sửa giờ duyệt trên app: thông báo kèm giờ đã chốt gửi từ api._apply_adjustment
     user = frappe.db.get_value("Employee", doc.employee, "user_id")
     if not user:
         return

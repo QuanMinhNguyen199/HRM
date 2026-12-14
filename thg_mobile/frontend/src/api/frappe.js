@@ -89,13 +89,16 @@ export const updateClearance = (id, key, status, note) => call('update_clearance
 export const listEmployees = () => call('list_employees')
 export const getEmployeeAdmin = (id) => call('get_employee_admin', { name: id })
 export const updateEmployeeAdmin = (id, changes) => call('update_employee_admin', { name: id, changes })
-export const decideRequest = (id, decision, note) => call('decide_request', { name: id, decision, note })
+// times: chỉ khi duyệt đơn sửa giờ vào – ra, giờ Phòng Nhân sự đã chốt { in, out, reason }.
+export const decideRequest = (id, decision, note, times = null) =>
+  call('decide_request', { name: id, decision, note, ...(times ? { times: JSON.stringify(times) } : {}) })
 export const getTeam = () => call('get_team')
 
 export const getEmployee = () => call('get_employee')
 export const getAttendance = () => call('get_attendance')
 export const getLateAllowance = () => call('get_late_allowance')
 // Chấm công bộ phận (trưởng bộ phận) và toàn công ty (Phòng Nhân sự). Phòng Nhân sự sửa giờ bằng bản ghi điều chỉnh.
+export const getAttendanceRow = (employee, date) => call('get_attendance_row', { employee, date })
 export const getAttendanceDay = ({ date, scope = 'team', department = '' } = {}) => call('get_attendance_day', { date, scope, department })
 export const getAttendanceMonth = ({ month, scope = 'team', department = '' } = {}) => call('get_attendance_month', { month, scope, department })
 export const getAttendanceExport = ({ month, department = '' } = {}) => call('get_attendance_export', { month, department })

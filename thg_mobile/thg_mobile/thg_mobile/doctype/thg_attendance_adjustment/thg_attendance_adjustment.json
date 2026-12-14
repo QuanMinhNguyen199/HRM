@@ -21,6 +21,7 @@
   "time_in",
   "time_out",
   "reason",
+  "checkin_correction",
   "section_machine",
   "original_in",
   "original_out",
@@ -82,6 +83,14 @@
    "fieldtype": "Small Text",
    "label": "Lý do",
    "reqd": 1
+  },
+  {
+   "fieldname": "checkin_correction",
+   "fieldtype": "Link",
+   "label": "Theo đơn sửa giờ",
+   "options": "THG Checkin Correction",
+   "read_only": 1,
+   "description": "Đơn sửa giờ vào – ra được duyệt cùng bản sửa này. Trống khi Phòng Nhân sự tự sửa."
   },
   {
    "fieldname": "section_machine",

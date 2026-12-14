@@ -77,6 +77,7 @@ function line(r) {
     parts.push(r.in ? `Vào ${r.in}` : 'chưa có giờ vào')
     if (r.out) parts.push(`Ra ${r.out}`)
     else if (r.in && r.group === 'short') parts.push('thiếu giờ ra')
+    if (r.pendingFix) parts.push('đơn sửa giờ chờ duyệt')
     return parts.join(' · ')
   }
   if (!r.in) parts.push(isToday.value ? 'Chưa có giờ vào' : 'Không có giờ vào')
@@ -88,6 +89,7 @@ function line(r) {
     if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công ${r.requiredOut}` : `đủ công lúc ${r.requiredOut}`) : 'thiếu giờ ra')
   }
   // Đơn đang chờ không miễn giờ, chỉ ghi chú để người xem biết.
+  if (r.pendingFix) parts.push('đơn sửa giờ chờ duyệt')
   if (r.pendingLeave) parts.push(r.pendingLeave.kind === 'full' ? 'đơn nghỉ chờ duyệt' : `đơn ${halfOff(r.pendingLeave.session).toLowerCase()} chờ duyệt`)
   if (r.halfMark) parts.push('bảng công ghi nửa ngày, chưa có đơn')
   return parts.join(' · ')

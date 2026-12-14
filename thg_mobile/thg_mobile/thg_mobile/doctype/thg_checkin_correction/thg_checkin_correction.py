@@ -16,18 +16,20 @@ class THGCheckinCorrection(Document):
     def on_submit(self):
         if self.status not in ("Approved", "Rejected"):
             frappe.throw(_("Chỉ gửi duyệt khi đơn đã được Duyệt hoặc Từ chối."))
-        if self.status == "Approved":
-            self.create_checkins()
+        if self.status == "Approved" and not self.flags.thg_adjusted:
+            self.adjust_from_request()
 
-    def create_checkins(self):
-        """Tạo Employee Checkin bổ sung để Frappe HR tính lại công theo ca."""
-        for log_type, t in (("IN", self.time_in), ("OUT", self.time_out)):
-            if not t:
-                continue
-            frappe.get_doc({
-                "doctype": "Employee Checkin",
-                "employee": self.employee,
-                "log_type": log_type,
-                "time": f"{self.date} {t}",
-                "device_id": f"THG Mobile · {self.name}",
-            }).insert(ignore_permissions=True)
+    def adjust_from_request(self):
+        """Đơn được duyệt trong Desk (không qua app): lưu bản sửa giờ theo giờ trong đơn, ô để trống giữ giờ máy.
+        Trước đây tạo thêm Employee Checkin; cách đó không sửa được giờ vào muộn hơn log máy, vì giờ vào là lần chấm
+        sớm nhất. Duyệt trên app thì Phòng Nhân sự chốt giờ trước khi duyệt (api.decide_request)."""
+        from thg_mobile.api import _apply_adjustment, _attendance_rows, _hhmm, _mins
+
+        hhmm = lambda t: _hhmm(_mins(t)) if t else None  # noqa: E731
+        machine = (_attendance_rows(self.employee, str(self.date), str(self.date)) or [{}])[0].get("machine") or {}
+        tin = hhmm(self.time_in) or machine.get("in")
+        tout = hhmm(self.time_out) or machine.get("out")
+        if not tin:
+            frappe.throw(_("Đơn không có giờ vào và máy chấm công cũng không có. Duyệt đơn trên app để nhập giờ vào."))
+        _apply_adjustment(self.employee, str(self.date), tin, tout or "", f"Theo đơn {self.name}: {self.reason}",
+                          correction=self.name, notify=False)

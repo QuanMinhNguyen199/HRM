@@ -12,7 +12,7 @@ import { advanceBlockers } from '@/lib/leavePolicy.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 
-const KEY = 'thg-demo-v18' // v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v19' // v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -309,14 +309,25 @@ export async function listApprovals() {
   const sorted = [...approvalRows()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   return clone({ pending: sorted.filter((r) => r.status === 'open'), processed: sorted.filter((r) => r.status !== 'open') })
 }
-export async function decideRequest(id, decision, note = '') {
+export async function decideRequest(id, decision, note = '', times = null) {
   await delay(400, 700)
   const r = state.approvals.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đơn.')
   if (!decidesKind(r.kind)) throw new Error(r.kind === 'checkin' ? 'Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt.' : 'Bạn không có quyền thực hiện thao tác này.')
-  if (r.kind === 'checkin') r.approver = state.me.name
   if (r.status !== 'open') throw new Error('Đơn này đã được xử lý trước đó.')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để người gửi biết cần sửa gì.')
+  // Đơn sửa giờ: duyệt là chốt giờ luôn (người dùng chốt 14/12/2026). Kiểm tra giờ trước, lỗi thì đơn vẫn chờ.
+  let fix = null
+  if (r.kind === 'checkin' && decision === 'approved') {
+    if (!times?.in) throw new Error('Nhập giờ vào – ra đã chốt để duyệt đơn sửa giờ.')
+    fix = { employee: r.employeeId, date: r.fields.date, in: times.in, out: times.out || null, reason: times.reason?.trim() || `Theo đơn ${r.id}: ${r.fields.reason}`, request: r.id }
+    if (!personOf(fix.employee)) throw new Error('Không tìm thấy nhân viên này.')
+    if (fix.date > todayStr()) throw new Error('Chỉ sửa được giờ của hôm nay hoặc ngày đã qua.')
+    if (!HHMM.test(fix.in) || (fix.out && !HHMM.test(fix.out))) throw new Error('Giờ vào – ra không hợp lệ.')
+    if (fix.out && fix.out <= fix.in) throw new Error('Giờ ra phải sau giờ vào.')
+    // Người gửi xem lại giờ đã chốt trong chi tiết đơn.
+    note = note.trim() || `Giờ đã chốt: vào ${fix.in}${fix.out ? `, ra ${fix.out}` : ''}`
+  }
   // Kỳ nghỉ đã tách: duyệt hoặc từ chối cả hai đơn cùng lúc.
   const pair = r.fields.pairId && state.approvals.find((x) => x.id === r.fields.pairId && x.status === 'open')
   for (const x of [r, pair].filter(Boolean)) {
@@ -324,6 +335,8 @@ export async function decideRequest(id, decision, note = '') {
     x.history.push({ at: nowIso(), by: state.me.name, action: decision, note: note.trim() || undefined })
     state.notifications = state.notifications.filter((n) => !(n.to?.params?.id === x.id && n.kind === 'approval'))
   }
+  if (r.kind === 'checkin') r.approver = state.me.name
+  if (fix) applyAdjustment(fix)
   save()
   return clone(r)
 }
@@ -391,8 +404,10 @@ function withAdjustment(emp, a) {
   const adj = latestAdjustment(emp, a.date)
   const machine = { in: a.in ?? null, out: a.out ?? null }
   if (!adj) return { ...a, machine, adjusted: null }
-  return { ...a, in: adj.in, out: adj.out, machine, adjusted: { reason: adj.reason, by: adj.by, at: adj.at } }
+  return { ...a, in: adj.in, out: adj.out, machine, adjusted: { reason: adj.reason, by: adj.by, at: adj.at, request: adj.request ?? null } }
 }
+// Đơn sửa giờ vào – ra đang chờ của một người trong một ngày (ghi chú trên bảng công).
+const pendingFixOf = (emp, date) => state.approvals.find((r) => r.kind === 'checkin' && r.status === 'open' && r.employeeId === emp && r.fields.date === date)?.id ?? null
 // Giờ của người đang đăng nhập lấy từ `attendance`; người khác lấy từ log minh họa của công ty.
 const logsOf = (id) => (id === state.me.id ? state.attendance : state.companyLogs?.[id] ?? [])
 const personOf = (id) => state.roster?.find((p) => p.id === id)
@@ -432,7 +447,15 @@ function boardRow(p, date) {
   else if (!d.out) group = !isToday || (d.requiredOut && nowMinutes() >= hhmmToMin(d.requiredOut)) ? 'short' : 'ok'
   else group = 'ok'
   const monthShort = monthDays(p.id, date.slice(0, 7)).reduce((n, x) => n + x.shortMinutes, 0)
-  return { employee: p, ...d, group, monthShort }
+  return { employee: p, ...d, group, monthShort, pendingFix: pendingFixOf(p.id, date) }
+}
+// Một người, một ngày trên bảng công: dùng khi duyệt đơn sửa giờ.
+export async function getAttendanceRow(employee, date) {
+  requirePerm('attendance.company', 'Bạn chưa được cấp quyền xem chấm công toàn công ty.')
+  await delay(150, 300)
+  const p = personOf(employee)
+  if (!p) throw new Error('Không tìm thấy nhân viên này.')
+  return clone(boardRow(p, date))
 }
 export async function getAttendanceDay({ date = todayStr(), scope = 'team', department = '' } = {}) {
   await delay()
@@ -498,6 +521,10 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 export async function adjustAttendance({ employee, date, in: tin, out: tout, reason }) {
   requirePerm('attendance.company', 'Bạn chưa được cấp quyền sửa giờ chấm công của người khác.')
   await delay(400, 700)
+  return applyAdjustment({ employee, date, in: tin, out: tout, reason })
+}
+// Giống api._apply_adjustment. request: mã đơn sửa giờ được duyệt cùng lúc (thông báo là "đơn đã được duyệt").
+function applyAdjustment({ employee, date, in: tin, out: tout, reason, request = null }) {
   const p = personOf(employee)
   if (!p) throw new Error('Không tìm thấy nhân viên này.')
   if (!date || date > todayStr()) throw new Error('Chỉ sửa được giờ của hôm nay hoặc ngày đã qua.')
@@ -506,11 +533,11 @@ export async function adjustAttendance({ employee, date, in: tin, out: tout, rea
   if (tout && tout <= tin) throw new Error('Giờ ra phải sau giờ vào.')
   if (!reason?.trim()) throw new Error('Nhập lý do sửa để người này và người kiểm tra sau biết vì sao.')
   state.adjustments = state.adjustments ?? []
-  state.adjustments.push({ id: `ADJ-${Date.now().toString(36)}`, employee, date, in: tin, out: tout || null, reason: reason.trim(), by: state.me.name, at: nowIso() })
+  state.adjustments.push({ id: `ADJ-${Date.now().toString(36)}`, employee, date, in: tin, out: tout || null, reason: reason.trim(), by: state.me.name, at: nowIso(), request })
   const [y, m, d] = date.split('-')
   state.notifications.unshift({
     id: `n-adj-${Date.now().toString(36)}`, kind: 'attendance', recipient: p.name, read: false, at: nowIso(),
-    title: 'Phòng Nhân sự đã sửa giờ chấm công của bạn',
+    title: request ? `Đơn sửa giờ vào – ra ${request} đã được duyệt` : 'Phòng Nhân sự đã sửa giờ chấm công của bạn',
     body: `Ngày ${d}/${m}/${y}: vào ${tin}${tout ? `, ra ${tout}` : ''}. Lý do: ${reason.trim()}`,
     to: { name: 'attendance', query: { ngay: date } },
   })

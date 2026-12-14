@@ -152,7 +152,7 @@ export function buildDemo() {
     mk('ot', huy, 'open', { date: W(-1), fromTime: '18:30', toTime: '22:00', minutes: minutesBetween('18:30', '22:00'), reason: 'Xử lý sự cố cụm Kubernetes' }, { hours: 5 }),
     mk('wfh', lan, 'open', { reasonType: 'On Duty', from: W(2), to: W(3), reason: 'Khảo sát dữ liệu tại văn phòng khách hàng' }, { hours: 26 }),
     // Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt, không qua trưởng bộ phận (14/12/2026).
-    mk('checkin', bao, 'open', { date: W(-2), timeIn: '08:20', timeOut: '', reason: 'Máy chấm công lỗi khi ra về' }, { days: 1, hours: 4 }, { approver: 'Phòng Nhân sự' }),
+    mk('checkin', bao, 'open', { date: W(-2), timeIn: '', timeOut: '17:55', reason: 'Máy chấm công lỗi khi ra về, khoảng 17:55' }, { days: 1, hours: 4 }, { approver: 'Phòng Nhân sự' }),
     mk('checkin', ha, 'open', { date: W(-1), timeIn: '', timeOut: '17:35', reason: 'Quên chấm công ra' }, { hours: 9 }, { approver: 'Phòng Nhân sự' }),
     mk('checkin', huy, 'approved', { date: W(-5), timeIn: '08:05', timeOut: '', reason: 'Quên chấm công vào' }, { days: 4 }, { approver: personas.hr.name }),
     mk('leave', huy, 'approved', leaveFields('Nghỉ có giấy chứng nhận bệnh viện', W(-4), W(-4), 'Sốt, đã đi khám', { notice: 'after', certificate: { name: 'giay-chung-nhan-minh-hoa.jpg', url: null } }), { days: 4 }),
@@ -298,6 +298,18 @@ export function buildDemo() {
     const m = team.find((x) => x.id === h.who)
     approvals.push(mk('leave', m, h.status, leaveFields(m.probation ? 'Nghỉ không lương' : 'Nghỉ có phép', h.date, h.date, h.session === 'am' ? 'Đi khám răng' : 'Việc gia đình',
       { halfDay: true, halfDaySession: h.session, totalDays: 0.5, deductDays: 0.5 }), { days: 5 }))
+  }
+  // Log máy khớp với các đơn sửa giờ vào – ra minh họa: ngày có đơn thì máy thiếu đúng lần chấm được xin sửa.
+  const adjustments = []
+  for (const r of approvals.filter((x) => x.kind === 'checkin')) {
+    const logs = companyLogs[r.employeeId]
+    const row = logs?.find((x) => x.date === r.fields.date)
+    if (!row) continue
+    Object.assign(row, { status: undefined, in: r.fields.timeIn ? null : row.in ?? '08:12', out: r.fields.timeOut ? null : row.out ?? '17:50' })
+    if (r.status === 'approved') {
+      adjustments.push({ id: `ADJ-${r.id}`, employee: r.employeeId, date: r.fields.date, in: r.fields.timeIn || row.in, out: r.fields.timeOut || row.out,
+        reason: `Theo đơn ${r.id}: ${r.fields.reason}`, by: personas.hr.name, at: r.history.at(-1).at, request: r.id })
+    }
   }
 
   // allocated = số ngày phép năm đã tích lũy tới nay (theo tháng làm việc chính thức, tối đa 12).
@@ -555,7 +567,7 @@ export function buildDemo() {
   return {
     directory,
     me, personas, team, leaveTypes, annualInfo, payslips, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
-    roster, companyLogs, adjustments: [], reminder: { enabled: false },
+    roster, companyLogs, adjustments, reminder: { enabled: false },
     uploads: [], issues: [], requisitions, applicants, resignations, departments, designations, locations,
   }
 }

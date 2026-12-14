@@ -829,7 +829,10 @@ def list_approvals():
 
 
 @frappe.whitelist()
-def decide_request(name, decision, note=""):
+def decide_request(name, decision, note="", times=None):
+    """times (chỉ đơn sửa giờ vào – ra, khi duyệt): {"in": "08:00", "out": "17:30", "reason": "..."}, giờ Phòng Nhân sự
+    chốt sau khi đối chiếu (người dùng chốt 14/12/2026: duyệt xong là sửa giờ luôn, không phải sang Chấm công sửa tay).
+    Duyệt đơn và lưu bản sửa giờ trong cùng một request: lỗi ở bước nào thì không bước nào được lưu."""
     if decision not in ("approved", "rejected"):
         frappe.throw(_("Quyết định không hợp lệ."))
     if decision == "rejected" and not (note or "").strip():
@@ -843,8 +846,19 @@ def decide_request(name, decision, note=""):
         _require("manager")
     if _status(KINDS[kind], doc) != "open":
         frappe.throw(_("Đơn này đã được xử lý trước đó."))
+    fix = None
     if _hr_decides(kind):
         doc.approver = frappe.session.user
+        if decision == "approved":
+            fix = frappe.parse_json(times) if times else None
+            if not fix or not fix.get("in"):
+                frappe.throw(_("Nhập giờ vào – ra đã chốt để duyệt đơn sửa giờ."))
+            fix["reason"] = (fix.get("reason") or "").strip() or f"Theo đơn {doc.name}: {doc.reason}"
+            # Người gửi xem lại giờ đã chốt trong chi tiết đơn.
+            note = (note or "").strip() or f"Giờ đã chốt: vào {fix['in']}" + (f", ra {fix['out']}" if fix.get("out") else "")
+            # Giờ được lưu bằng THG Attendance Adjustment ở dưới, không thêm Employee Checkin, và người gửi nhận một
+            # thông báo kèm giờ đã chốt thay cho thông báo "đã được duyệt" chung.
+            doc.flags.thg_adjusted = True
     if kind == "wfh":
         if decision == "approved":
             doc.submit()
@@ -878,6 +892,8 @@ def decide_request(name, decision, note=""):
             frappe.flags.thg_pair_cascade = False
         if pair:
             _notify_hr_pair([doc, pair], "đã được duyệt" if decision == "approved" else "bị từ chối")
+    if fix:
+        _apply_adjustment(doc.employee, str(doc.date), fix["in"], fix.get("out") or "", fix["reason"], correction=doc.name)
     return _serialize(kind, doc)
 
 
@@ -977,9 +993,12 @@ def _holidays(employees, start, end):
 
 def _latest_adjustments(employees, start, end):
     """{(employee, ngày): bản sửa giờ mới nhất} của Phòng Nhân sự."""
+    fields = ["employee", "date", "time_in", "time_out", "reason", "adjusted_by", "creation"]
+    if frappe.get_meta("THG Attendance Adjustment").has_field("checkin_correction"):
+        fields.append("checkin_correction")
     rows = frappe.get_all("THG Attendance Adjustment",
                           filters={"employee": ["in", employees], "date": ["between", [start, end]]},
-                          fields=["employee", "date", "time_in", "time_out", "reason", "adjusted_by", "creation"],
+                          fields=fields,
                           order_by="creation asc", limit_page_length=0)
     return {(r.employee, str(r.date)): r for r in rows}
 
@@ -1033,6 +1052,11 @@ def _rows_by_employee(employees, start, end):
         mark_range(ar.employee, ar.from_date, ar.to_date, "wfh" if ar.reason == "Work From Home" else "duty")
     holidays = _holidays(employees, start, end)
     adjustments = _latest_adjustments(employees, start, end)
+    # Đơn sửa giờ vào – ra đang chờ: ghi chú trên bảng công để Phòng Nhân sự duyệt đơn thay vì sửa tay lần nữa.
+    pending_fix = {(c.employee, str(c.date)): c.name for c in frappe.get_all(
+        "THG Checkin Correction", filters={"employee": ["in", employees], "status": "Open", "docstatus": 0,
+                                           "date": ["between", [start, end]]},
+        fields=["name", "employee", "date"], order_by="creation asc", limit_page_length=0)}
 
     days = {}
     for log in logs:
@@ -1055,8 +1079,10 @@ def _rows_by_employee(employees, start, end):
         while d >= getdate(start):
             ds = str(d)
             if d.weekday() < 5 and ds not in off_days:
-                rows.append(_day_item(ds, days.get((emp, ds)), marks.get((emp, ds)), excused.get((emp, ds)),
-                                      adjustments.get((emp, ds)), today, leaves.get((emp, ds))))
+                item = _day_item(ds, days.get((emp, ds)), marks.get((emp, ds)), excused.get((emp, ds)),
+                                 adjustments.get((emp, ds)), today, leaves.get((emp, ds)))
+                item["pendingFix"] = pending_fix.get((emp, ds))
+                rows.append(item)
             d = getdate(add_days(d, -1))
     return out
 
@@ -1076,7 +1102,8 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None):
     adjusted = None
     if adj:
         tin, tout = _mins(adj.time_in), _mins(adj.time_out)
-        adjusted = {"reason": adj.reason, "by": _user_name(adj.adjusted_by), "at": _iso(adj.creation)}
+        adjusted = {"reason": adj.reason, "by": _user_name(adj.adjusted_by), "at": _iso(adj.creation),
+                    "request": adj.get("checkin_correction") or None}
     item = {"date": ds, "in": _hhmm(tin) if tin is not None else None, "out": _hhmm(tout) if tout is not None else None,
             "machine": {"in": _hhmm(raw["in"]) if raw["in"] is not None else None,
                         "out": _hhmm(raw["out"]) if raw["out"] is not None else None},
@@ -1185,7 +1212,7 @@ def _board_row(person, date, rows):
     month_short = sum(r["shortMinutes"] for r in rows if r["date"][:7] == date[:7])
     if d is None:  # ngày nghỉ theo lịch công ty
         return {"employee": person, "date": date, "in": None, "out": None, "machine": {"in": None, "out": None},
-                "adjusted": None, "status": "holiday", "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0,
+                "adjusted": None, "pendingFix": None, "status": "holiday", "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0,
                 "requiredOut": None, "group": "off", "monthShort": month_short}
     is_today = date == nowdate()
     now = now_datetime()
@@ -1292,7 +1319,7 @@ def get_attendance_export(month=None, department=""):
                         "over": max(0, total - LATE_ALLOWANCE_MIN)})
         days_out += [{"employee": person, **{k: d.get(k) for k in (
             "date", "in", "out", "status", "lateMinutes", "earlyMinutes", "shortMinutes", "half", "adjusted",
-            "pendingLeave", "halfMark")}} for d in picked]
+            "pendingLeave", "pendingFix", "halfMark")}} for d in picked]
     summary.sort(key=lambda r: (-r["total"], r["employee"]["name"] or ""))
     days_out.sort(key=lambda r: (r["date"], r["employee"]["name"] or ""))
     return {"month": month, "until": str(last), "department": department or "", "allowance": LATE_ALLOWANCE_MIN,
@@ -1307,6 +1334,25 @@ def adjust_attendance(employee, date, time_in, reason, time_out=""):
     """Phòng Nhân sự sửa giờ một ngày. Log máy (Employee Checkin) giữ nguyên; app tính công theo bản sửa mới nhất.
     Người được sửa nhận thông báo kèm lý do."""
     _require_perm("attendance.company")
+    return _apply_adjustment(employee, date, time_in, time_out, reason)
+
+
+@frappe.whitelist()
+def get_attendance_row(employee, date):
+    """Một người, một ngày trên bảng công (giờ đang tính, log máy, quỹ tháng). Dùng khi duyệt đơn sửa giờ."""
+    _require_perm("attendance.company")
+    emp = frappe.db.get_value("Employee", employee, ["name", "employee_name", "designation", "department"], as_dict=True)
+    if not emp:
+        frappe.throw(_("Không tìm thấy nhân viên này."))
+    date = str(getdate(date))
+    first, last = _month_bounds(date[:7])
+    return _board_row(_person(emp), date, _rows_by_employee([emp.name], str(first), str(last))
+                      .get(emp.name, []))
+
+
+def _apply_adjustment(employee, date, time_in, time_out, reason, correction=None, notify=True):
+    """Lưu một bản sửa giờ (THG Attendance Adjustment) và báo người được sửa.
+    correction: mã đơn sửa giờ vào – ra được duyệt cùng lúc, thông báo khi đó là "đơn đã được duyệt"."""
     emp = frappe.db.get_value("Employee", employee, ["name", "employee_name", "designation", "department", "user_id"],
                               as_dict=True)
     if not emp:
@@ -1328,18 +1374,21 @@ def adjust_attendance(employee, date, time_in, reason, time_out=""):
         "time_in": f"{time_in}:00", "time_out": f"{time_out}:00" if time_out else None, "reason": reason.strip(),
         "original_in": f"{machine['in']}:00" if machine.get("in") else None,
         "original_out": f"{machine['out']}:00" if machine.get("out") else None,
+        **({"checkin_correction": correction} if correction and frappe.get_meta("THG Attendance Adjustment")
+           .has_field("checkin_correction") else {}),
     }).insert()
-    if emp.user_id:
+    if emp.user_id and notify:
         from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 
         d = getdate(date)
+        title = f"Đơn sửa giờ vào – ra {correction} đã được duyệt" if correction else "Phòng Nhân sự đã sửa giờ chấm công của bạn"
         body = f"Ngày {d:%d/%m/%Y}: vào {time_in}{f', ra {time_out}' if time_out else ''}. Lý do: {reason.strip()}"
         enqueue_create_notification(emp.user_id, {
             "type": "Alert", "document_type": doc.doctype, "document_name": doc.name,
-            "subject": "Phòng Nhân sự đã sửa giờ chấm công của bạn", "email_content": body,
+            "subject": title, "email_content": body,
             "from_user": frappe.session.user,
         })
-        frappe.enqueue("thg_mobile.push.send", user=emp.user_id, title="Phòng Nhân sự đã sửa giờ chấm công của bạn",
+        frappe.enqueue("thg_mobile.push.send", user=emp.user_id, title=title,
                        body=body, url=f"/thg/ca-nhan/cham-cong?ngay={date}", tag=f"thg-adj-{date}",
                        enqueue_after_commit=True)
     first, last = _month_bounds(date[:7])

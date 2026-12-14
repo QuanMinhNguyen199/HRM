@@ -2,7 +2,10 @@
 // Phòng Nhân sự sửa giờ chấm công của một người trong một ngày.
 // Log máy giữ nguyên; server lưu một bản ghi điều chỉnh (giờ mới, lý do, người sửa) và báo cho người được sửa.
 // Trước khi lưu, sheet cho xem số phút muộn/sớm và quỹ tháng sau khi sửa, theo cùng quy tắc giờ công (lib/attendance.js).
+// Ngày có đơn sửa giờ vào – ra đang chờ: sheet chuyển sang "duyệt đơn và chốt giờ". Giờ điền sẵn theo đơn, Phòng Nhân sự
+// đối chiếu log máy, sửa nếu cần rồi lưu một lần: đơn được duyệt và giờ được sửa cùng lúc (người dùng chốt 14/12/2026).
 import { computed, nextTick, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { CircleAlert, LoaderCircle, Info } from '@/lib/icons.js'
 import BottomSheet from '@/components/BottomSheet.vue'
 import TimeInput from '@/components/TimeInput.vue'
@@ -12,9 +15,13 @@ import { workDay, LATE_ALLOWANCE_MIN, isHalfStatus, halfOff } from '@/lib/attend
 import { fmtDateLong, fmtMonth, relativeTime } from '@/lib/dates.js'
 import { fmtDuration, initials } from '@/lib/format.js'
 
-const emit = defineEmits(['saved'])
+const emit = defineEmits(['saved', 'approved'])
+const route = useRoute()
 const sheet = ref(null)
 const row = ref(null)
+// Đơn sửa giờ đang duyệt cùng lần sửa này (null: Phòng Nhân sự tự sửa).
+const req = ref(null)
+const reqFailed = ref(false)
 const form = reactive({ in: '', out: '', reason: '' })
 const errors = reactive({ in: '', out: '', reason: '' })
 // Chữ gõ trong ô giờ không đọc được (TimeInput báo khi rời ô).
@@ -31,19 +38,41 @@ const failure = ref('')
 const drafts = new Map()
 const keyOf = (r) => `${r.employee.id}|${r.date}`
 
-function open(r) {
+function show(r, request, initial) {
   if (row.value) drafts.set(keyOf(row.value), { ...form })
   row.value = r
-  Object.assign(form, drafts.get(keyOf(r)) ?? { in: r.in ?? '', out: r.out ?? '', reason: '' })
+  req.value = request
+  Object.assign(form, drafts.get(keyOf(r)) ?? initial)
   Object.assign(errors, { in: '', out: '', reason: '' })
   Object.assign(bad, { in: false, out: false })
   failure.value = ''
   sheet.value.open()
 }
+// Mở từ bảng công. Ngày có đơn sửa giờ đang chờ thì duyệt đơn đó luôn, không sửa tay riêng.
+async function open(r) {
+  reqFailed.value = false
+  if (r.pendingFix) {
+    try {
+      const x = await api.getRequest(r.pendingFix)
+      if (x.status === 'open' && x.canDecide) return openForRequest(r, x)
+    } catch {
+      reqFailed.value = true
+    }
+  }
+  show(r, null, { in: r.in ?? '', out: r.out ?? '', reason: '' })
+}
+// Mở từ đơn: giờ trong đơn điền sẵn, ô nhân viên để trống thì giữ giờ đang tính.
+function openForRequest(r, x) {
+  reqFailed.value = false
+  show(r, x, { in: x.fields.timeIn || r.in || '', out: x.fields.timeOut || r.out || '', reason: `Theo đơn ${x.id}: ${x.fields.reason}` })
+}
 function onClose() {
   if (row.value) drafts.set(keyOf(row.value), { ...form })
 }
-defineExpose({ open })
+defineExpose({ open, openForRequest })
+const reqAsked = computed(() => req.value && `Vào ${req.value.fields.timeIn || 'giữ nguyên'} · Ra ${req.value.fields.timeOut || 'giữ nguyên'}`)
+// Đang ở chính màn chi tiết của đơn này thì không cần link mở đơn.
+const reqLink = computed(() => req.value && !(route.name === 'approval-detail' && route.params.id === req.value.id))
 
 const machine = computed(() => {
   const m = row.value?.machine
@@ -74,7 +103,8 @@ async function save() {
   if (bad.out) errors.out = BAD_TIME
   else if (form.out && form.in && form.out <= form.in) errors.out = 'Giờ ra phải sau giờ vào.'
   if (!form.reason.trim()) errors.reason = 'Nhập lý do sửa. Người này sẽ thấy lý do trong thông báo.'
-  if (!errors.in && !errors.out && !errors.reason && !changed.value) errors.in = 'Giờ chưa thay đổi so với hiện tại.'
+  // Duyệt đơn thì giờ có thể trùng giờ đang tính (vd. máy đã có giờ đúng): vẫn duyệt được.
+  if (!req.value && !errors.in && !errors.out && !errors.reason && !changed.value) errors.in = 'Giờ chưa thay đổi so với hiện tại.'
   const first = ['in', 'out', 'reason'].find((k) => errors[k])
   if (first) {
     await nextTick()
@@ -84,6 +114,17 @@ async function save() {
   busy.value = true
   try {
     const r = row.value
+    if (req.value) {
+      const done = await api.decideRequest(req.value.id, 'approved', '', { in: form.in, out: form.out || null, reason: form.reason.trim() })
+      drafts.delete(keyOf(r))
+      row.value = null
+      req.value = null
+      sheet.value.close()
+      toast(`Đã duyệt đơn và chốt giờ cho ${r.employee.name}.`, 'success')
+      emit('approved', done)
+      emit('saved')
+      return
+    }
     const updated = await api.adjustAttendance({ employee: r.employee.id, date: r.date, in: form.in, out: form.out || null, reason: form.reason.trim() })
     drafts.delete(keyOf(r))
     row.value = null
@@ -99,7 +140,7 @@ async function save() {
 </script>
 
 <template>
-  <BottomSheet ref="sheet" title="Sửa giờ chấm công" @close="onClose">
+  <BottomSheet ref="sheet" :title="req ? 'Duyệt đơn và chốt giờ' : 'Sửa giờ chấm công'" @close="onClose">
     <form v-if="row" id="adj-form" class="adj" novalidate @submit.prevent="save">
       <div class="who">
         <span class="avatar" aria-hidden="true">{{ initials(row.employee.name) }}</span>
@@ -109,6 +150,16 @@ async function save() {
         </span>
       </div>
 
+      <div v-if="req" class="asked">
+        <p class="machine__label">Nhân viên đề nghị · đơn {{ req.id }}</p>
+        <p class="asked__time num">{{ reqAsked }}</p>
+        <p class="asked__reason">{{ req.fields.reason }}</p>
+        <RouterLink v-if="reqLink" :to="{ name: 'approval-detail', params: { id: req.id } }" class="asked__link">Xem đơn, hoặc từ chối</RouterLink>
+      </div>
+      <p v-else-if="reqFailed" class="notice notice--info">
+        <Info :size="18" aria-hidden="true" />
+        <span>Ngày này có đơn sửa giờ {{ row.pendingFix }} đang chờ nhưng chưa tải được. Sửa tay ở đây thì đơn vẫn chờ duyệt.</span>
+      </p>
       <p class="machine num"><span class="machine__label">Log máy chấm công</span>{{ machine }}</p>
       <p v-if="row.adjusted" class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
@@ -139,7 +190,7 @@ async function save() {
                   :aria-invalid="!!errors.reason" :aria-describedby="errors.reason ? 'adj-reason-err' : 'adj-reason-hint'"
                   placeholder="Ví dụ: Máy chấm công tầng 3 lỗi sáng nay, đã đối chiếu camera" />
         <p v-if="errors.reason" id="adj-reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.reason }}</p>
-        <p v-else id="adj-reason-hint" class="field__hint">Người được sửa sẽ thấy lý do này. Log máy vẫn được giữ lại.</p>
+        <p v-else id="adj-reason-hint" class="field__hint">{{ req ? 'Người gửi đơn sẽ thấy giờ đã chốt và lý do này.' : 'Người được sửa sẽ thấy lý do này.' }} Log máy vẫn được giữ lại.</p>
       </div>
 
       <div class="after" aria-live="polite">
@@ -168,7 +219,7 @@ async function save() {
     <template #footer>
       <button type="submit" form="adj-form" class="btn btn--primary btn--block" :disabled="busy">
         <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-        {{ busy ? 'Đang lưu…' : 'Lưu giờ đã sửa' }}
+        {{ busy ? 'Đang lưu…' : req ? 'Duyệt đơn và lưu giờ' : 'Lưu giờ đã sửa' }}
       </button>
     </template>
   </BottomSheet>
@@ -182,6 +233,10 @@ async function save() {
 .who__sub { color: var(--text-2); font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); }
 .machine { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); font-weight: 500; }
 .machine__label { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); font-weight: 500; }
+.asked { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hairline-strong); }
+.asked__time { font-weight: 600; }
+.asked__reason { color: var(--text-2); font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); overflow-wrap: break-word; }
+.asked__link { justify-self: start; display: inline-flex; align-items: center; min-block-size: var(--target-size); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .after { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hairline-strong); }
 .after__label { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); font-weight: 500; }
 .after__text { font-weight: 600; }

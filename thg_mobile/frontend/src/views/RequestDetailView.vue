@@ -7,6 +7,7 @@ import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import AdjustSheet from '@/components/AdjustSheet.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
@@ -74,7 +75,7 @@ const details = computed(() => {
     case 'wfh':
       return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
     case 'checkin':
-      return [['Ngày', fmtDate(f.date)], ['Giờ vào đúng', f.timeIn || 'Không sửa'], ['Giờ ra đúng', f.timeOut || 'Không sửa']]
+      return [['Ngày', fmtDate(f.date)], ['Giờ vào đúng', f.timeIn || 'Giữ nguyên'], ['Giờ ra đúng', f.timeOut || 'Giữ nguyên']]
     case 'ot':
       return [['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Tổng', fmtDuration(f.minutes)]]
     default:
@@ -122,7 +123,26 @@ const decision = ref('approved')
 const note = ref('')
 const noteError = ref('')
 const deciding = ref(false)
+// Đơn sửa giờ vào – ra: Duyệt mở sheet chốt giờ (giờ theo đơn, log máy, quỹ tháng sau khi sửa). Lưu là đơn được duyệt
+// và giờ được sửa cùng lúc, Phòng Nhân sự không phải sang Chấm công sửa tay lần nữa (người dùng chốt 14/12/2026).
+const adjSheet = ref(null)
+const opening = ref(false)
+async function openFix() {
+  opening.value = true
+  try {
+    const row = await api.getAttendanceRow(r.value.employeeId, r.value.fields.date)
+    adjSheet.value.openForRequest(row, r.value)
+  } catch (e) {
+    toast(e.message, 'error')
+  } finally {
+    opening.value = false
+  }
+}
+function onFixed(updated) {
+  r.value = { ...updated, mine: false, canDecide: false }
+}
 function openDecide(d) {
+  if (d === 'approved' && r.value?.kind === 'checkin') return openFix()
   decision.value = d
   noteError.value = ''
   decideSheet.value.open()
@@ -235,12 +255,16 @@ async function confirmDecide() {
   <div v-if="r?.canDecide" class="action-bar" v-bar-height="'--action-space'">
     <div class="btn-row">
       <button type="button" class="btn btn--secondary" @click="openDecide('rejected')"><X :size="18" aria-hidden="true" /> Từ chối</button>
-      <button type="button" class="btn btn--primary" @click="openDecide('approved')"><Check :size="18" aria-hidden="true" /> Duyệt</button>
+      <button type="button" class="btn btn--primary" :disabled="opening" :aria-busy="opening || undefined" @click="openDecide('approved')">
+        <LoaderCircle v-if="opening" :size="18" class="spin" aria-hidden="true" /><Check v-else :size="18" aria-hidden="true" /> {{ r.kind === 'checkin' ? 'Duyệt, chốt giờ' : 'Duyệt' }}
+      </button>
     </div>
   </div>
   <div v-else-if="r?.mine && r.status === 'open'" class="action-bar" v-bar-height="'--action-space'">
     <button type="button" class="btn btn--secondary btn--block" @click="cancelSheet.open()">Hủy đơn</button>
   </div>
+
+  <AdjustSheet v-if="r?.kind === 'checkin' && asApprover" ref="adjSheet" @approved="onFixed" />
 
   <BottomSheet ref="cancelSheet" :title="together ? 'Hủy kỳ nghỉ này?' : 'Hủy đơn này?'">
     <p v-if="together" class="lead">Cả 2 đơn của kỳ nghỉ, phần phép năm và phần nghỉ không lương, sẽ chuyển sang “Đã hủy”. Phòng Nhân sự nhận thông báo. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
