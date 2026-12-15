@@ -320,6 +320,9 @@ html, * { scrollbar-width: none; }
 
 .section { margin-block-start: 28px; }
 .section:first-child { margin-block-start: 8px; }
+/* Thanh chuyển kỳ / năm / ngày: nút trước – tiêu đề ở giữa – nút sau (Cơm trưa, Lịch nghỉ lễ). */
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; min-inline-size: 0; }
 .section__head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-block-end: 8px; padding-inline: 4px;

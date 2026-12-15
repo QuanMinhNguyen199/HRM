@@ -13,6 +13,16 @@ function W(n) {
   return d
 }
 
+// Ngày lễ minh họa: chỉ các ngày lễ dương lịch cố định trong Bộ luật Lao động. Tết Nguyên đán, Giỗ Tổ Hùng Vương (âm lịch)
+// và ngày nghỉ liền kề Quốc khánh do Nhà nước công bố từng năm nên không tự điền; trên Frappe thật lấy từ Holiday List.
+export const DEMO_HOLIDAY_NAMES = {
+  '2026-01-01': 'Tết Dương lịch', '2026-04-30': 'Ngày Chiến thắng', '2026-05-01': 'Ngày Quốc tế Lao động', '2026-09-02': 'Quốc khánh',
+  '2027-01-01': 'Tết Dương lịch', '2027-04-30': 'Ngày Chiến thắng', '2027-05-01': 'Ngày Quốc tế Lao động', '2027-09-02': 'Quốc khánh',
+}
+export const DEMO_HOLIDAYS = Object.keys(DEMO_HOLIDAY_NAMES)
+// Ngày làm việc của dữ liệu minh họa: bỏ cuối tuần và ngày lễ (như bảng công trên server).
+const offDay = (d) => isWeekend(d) || DEMO_HOLIDAYS.includes(d)
+
 export function buildDemo() {
   const me = {
     id: 'GEO-DEMO-01',
@@ -182,7 +192,7 @@ export function buildDemo() {
   const attendance = []
   for (let i = 0; i < 30; i++) {
     const date = D(-i)
-    if (isWeekend(date)) continue
+    if (offDay(date)) continue
     let row
     if (i === 0) row = { date, in: '08:24', out: null }
     else if (date === myRequests[2].fields.from) row = { date, status: 'wfh', in: '08:31', out: '18:05' }
@@ -271,7 +281,7 @@ export function buildDemo() {
     const rows = []
     const seed = Number(p.id.slice(-2))
     for (let d = monthStart; d <= todayStr(); d = addDays(d, 1)) {
-      if (isWeekend(d)) continue
+      if (offDay(d)) continue
       const k = Number(d.slice(8)) + seed
       const isToday = d === todayStr()
       const start = 8 * 60 + 5 + ((k * 7) % 30)

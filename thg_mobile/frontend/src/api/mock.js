@@ -1,6 +1,6 @@
 // Adapter dữ liệu minh họa. Cùng giao diện hàm với frappe.js.
 // Trạng thái lưu trong localStorage để thao tác (gửi đơn, duyệt, nhận xét) còn sau khi tải lại trang.
-import { buildDemo } from '@/data/demo.js'
+import { buildDemo, DEMO_HOLIDAY_NAMES, DEMO_HOLIDAYS } from '@/data/demo.js'
 import w49 from '@/data/newsletter-w49.js'
 import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
@@ -13,6 +13,7 @@ import { isInterviewSlot } from '@/lib/slots.js'
 import { FEATURES } from '@/lib/features.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT, EXIT_OPEN } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
+import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 
 const KEY = 'thg-demo-v28' // v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
@@ -145,7 +146,7 @@ export async function getHome() {
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
     resignationsPending: resList().filter((r) => resCanView(r) && r.employee.id !== state.me.id && resCanDecide(r)).length,
     // Việc sau khi duyệt (15/12/2026): mục bàn giao người này phải kiểm, đề nghị tuyển dụng chờ đăng tin.
-    lunchToday: lunchDays(state.me.id, todayStr(), todayStr())[0] ?? null,
+    lunchToday: lunchToday(),
     workdaysPending: (wdAutoPublish(), wdList()).filter((w) => w.employee.id === state.me.id && w.status === 'pending').length,
     workdaysDisputed: wdCanPublish() ? wdList().filter((w) => w.status === 'disputed').length : 0,
     clearanceMine: resList().filter(resCanView).map(resOut).reduce((n, r) => n + r.myClearanceLeft, 0),
@@ -175,13 +176,6 @@ export async function getFormOptions() {
 }
 const isFemale = () => ['female', 'nữ'].includes((state.me.gender ?? '').toLowerCase())
 // Ngày lễ minh họa (Holiday List trên Frappe HR). Chỉ ghi ngày cố định, không đoán lịch nghỉ Tết của THG.
-// Ngày lễ minh họa: chỉ các ngày lễ dương lịch cố định trong Bộ luật Lao động. Tết Nguyên đán, Giỗ Tổ Hùng Vương (âm lịch)
-// và ngày nghỉ liền kề Quốc khánh do Nhà nước công bố từng năm nên không tự điền; trên Frappe thật lấy từ Holiday List.
-const DEMO_HOLIDAY_NAMES = {
-  '2026-01-01': 'Tết Dương lịch', '2026-04-30': 'Ngày Chiến thắng', '2026-05-01': 'Ngày Quốc tế Lao động', '2026-09-02': 'Quốc khánh',
-  '2027-01-01': 'Tết Dương lịch', '2027-04-30': 'Ngày Chiến thắng', '2027-05-01': 'Ngày Quốc tế Lao động', '2027-09-02': 'Quốc khánh',
-}
-const DEMO_HOLIDAYS = Object.keys(DEMO_HOLIDAY_NAMES)
 const offDay = (d) => isWeekend(d) || DEMO_HOLIDAYS.includes(d)
 // Bản minh họa dùng chung một bộ "đơn của tôi"; người không chấm công (Ban Giám đốc) không có đơn ghi vào bảng công.
 const myRequestsList = () => (tracked() ? state.myRequests : state.myRequests.filter((r) => r.kind === 'leave'))
@@ -452,8 +446,7 @@ export async function getAttendance() {
   const hol = DEMO_HOLIDAYS.filter((d) => d >= start && d <= todayStr() && pd(d).dayOfWeek <= 5)
     .map((d) => ({ date: d, status: 'holiday', holiday: DEMO_HOLIDAY_NAMES[d] ?? 'Ngày lễ', in: null, out: null, machine: { in: null, out: null },
       adjusted: null, pendingFix: null, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }))
-  // Server bỏ ngày lễ khỏi bảng công (_rows_by_employee), nên log minh họa rơi vào ngày lễ cũng bỏ.
-  const rows = state.attendance.filter((a) => !DEMO_HOLIDAYS.includes(a.date)).map((a) => dayOut(withAdjustment(state.me.id, a)))
+  const rows = state.attendance.map((a) => dayOut(withAdjustment(state.me.id, a)))
   return clone([...rows, ...hol].sort((a, b) => (a.date < b.date ? 1 : -1)))
 }
 
@@ -462,6 +455,7 @@ export async function getAttendance() {
 // đã duyệt, ngày làm từ xa hoặc công tác đã duyệt; đổi tới 10:20 cùng ngày. Bản minh họa tính tiền từ 25/10/2026 (đủ hai kỳ)
 // (trên server là "thg_lunch_start" trong site_config).
 const LUNCH = { meal: 50000, company: 35000, employee: 15000, cutoff: '10:20', start: '2026-10-25' }
+const LUNCH_PRICE = { meal: LUNCH.meal, company: LUNCH.company, employee: LUNCH.employee }
 const lunchChoice = () => (state.lunch ??= {})
 const lunchLocked = (d) => d < todayStr() || (d === todayStr() && nowMinutes() >= 10 * 60 + 20)
 function lunchReason(id, d) {
@@ -483,21 +477,22 @@ function lunchDays(id, start, end) {
   }
   return out
 }
-const lunchCount = (id, start, end) => lunchDays(id, start, end).filter((r) => r.eat && r.locked).length
-function currentPeriod() {
-  const t = todayStr()
-  return wdPeriod(Number(t.slice(8, 10)) > 24 ? pd(t).add({ months: 1 }).toString().slice(0, 7) : t.slice(0, 7))
+// Như _lunch_today trong api.py: hôm nay (T2–T6) kèm giờ chốt.
+function lunchToday() {
+  const r = lunchDays(state.me.id, todayStr(), todayStr())[0]
+  return r ? { ...r, cutoff: LUNCH.cutoff } : null
 }
-const nextMonth = (m) => pd(`${m}-01`).add({ months: 1 }).toString().slice(0, 7)
+const lunchCount = (id, start, end) => lunchDays(id, start, end).filter((r) => r.eat && r.locked).length
+const currentPeriod = () => wdPeriod(currentPayMonth())
 function lunchOut(month) {
   const current = currentPeriod()[1].slice(0, 7)
   month ||= current
-  if (month > nextMonth(current)) throw new Error('Chỉ đăng ký được tới kỳ lương kế tiếp.')
+  if (month > shiftMonth(current, 1)) throw new Error('Chỉ đăng ký được tới kỳ lương kế tiếp.')
   const [from, to] = wdPeriod(month)
   const days = lunchDays(state.me.id, from, to)
   return {
-    month, current, last: nextMonth(current), from, to, days, today: todayStr(), cutoff: LUNCH.cutoff, billing: true, start: LUNCH.start,
-    price: { meal: LUNCH.meal, company: LUNCH.company, employee: LUNCH.employee },
+    month, current, last: shiftMonth(current, 1), from, to, days, today: todayStr(), cutoff: LUNCH.cutoff, billing: true, start: LUNCH.start,
+    price: LUNCH_PRICE,
     done: days.filter((r) => r.eat && r.locked).length, planned: days.filter((r) => r.eat && !r.locked).length,
   }
 }
@@ -508,7 +503,8 @@ export async function getLunch(month) {
 export async function setLunchDays(dates, eat, month) {
   await delay(150, 300)
   if (!dates?.length) throw new Error('Chọn ngày.')
-  const rows = Object.fromEntries(lunchDays(state.me.id, [...dates].sort()[0], [...dates].sort().at(-1)).map((r) => [r.date, r]))
+  const sorted = [...dates].sort()
+  const rows = Object.fromEntries(lunchDays(state.me.id, sorted[0], sorted.at(-1)).map((r) => [r.date, r]))
   const changed = []
   const skipped = []
   for (const d of dates) {
@@ -544,7 +540,7 @@ export async function getLunchPeriod(month) {
     const count = lunchCount(p.id, from, to)
     return { id: p.id, name: p.name, department: p.department ?? '', count, amount: count * LUNCH.employee }
   }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'))
-  return clone({ month: to.slice(0, 7), from, to, closed: to < todayStr(), billing: true, rows, total: rows.reduce((n, r) => n + r.count, 0), price: { meal: LUNCH.meal, company: LUNCH.company, employee: LUNCH.employee } })
+  return clone({ month: to.slice(0, 7), from, to, closed: to < todayStr(), billing: true, rows, total: rows.reduce((n, r) => n + r.count, 0), price: LUNCH_PRICE })
 }
 
 // ---------- Xác nhận ngày công ----------
@@ -649,7 +645,7 @@ export async function listWorkdayPeriods() {
   }
   const t = todayStr()
   const latestClosed = Number(t.slice(8, 10)) > 24 ? t.slice(0, 7) : pd(t).subtract({ months: 1 }).toString().slice(0, 7)
-  const running = Number(t.slice(8, 10)) > 24 ? pd(t).add({ months: 1 }).toString().slice(0, 7) : t.slice(0, 7)
+  const running = currentPayMonth(t)
   return clone({ periods: Object.values(map).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12), latestClosed, nextPublish: `${running}-25` })
 }
 export async function getWorkdayPeriod(month) {
@@ -676,11 +672,12 @@ function wdPublish(month, employee, publishedOn) {
   const people = (state.roster ?? []).filter((p) => (employee ? p.id === employee : !have.has(p.id)))
   for (const p of people) {
     const s = wdSummary(p.id, from, to)
+    const lunches = lunchCount(p.id, from, to)
     const values = {
       from, to, status: 'pending', note: '', respondedOn: null, publishedOn,
       standard: s.standard, worked: s.worked, leave: s.paid + s.unpaid + s.absent, paidLeave: s.paid, unpaidLeave: s.unpaid,
       absent: s.absent, advance: s.advance, details: s.details,
-      lunchCount: lunchCount(p.id, from, to), lunchAmount: lunchCount(p.id, from, to) * LUNCH.employee,
+      lunchCount: lunches, lunchAmount: lunches * LUNCH.employee,
     }
     const old = wdList().find((w) => w.employee.id === p.id && w.to === to)
     if (old) Object.assign(old, values)

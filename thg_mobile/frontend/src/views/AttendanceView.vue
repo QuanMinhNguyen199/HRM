@@ -14,11 +14,12 @@ import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import HolidayItem from '@/components/HolidayItem.vue'
 
 const route = useRoute()
-// Nghỉ lễ sắp tới (15/12/2026): hai kỳ gần nhất, xét cả năm sau để cuối năm vẫn thấy Tết Dương lịch.
+// Nghỉ lễ sắp tới (15/12/2026): hai kỳ gần nhất. Năm nay còn chưa đủ hai kỳ (cuối năm) thì lấy thêm năm sau.
 const holidays = useAsync(async () => {
-  const y = Number(todayStr().slice(0, 4))
-  const [a, b] = await Promise.all([api.getHolidays(y), api.getHolidays(y + 1)])
-  return { today: a.today, next: [...a.periods, ...b.periods].filter((p) => p.to >= a.today).slice(0, 2) }
+  const a = await api.getHolidays()
+  let next = a.periods.filter((p) => p.to >= a.today)
+  if (next.length < 2) next = next.concat((await api.getHolidays(a.year + 1)).periods)
+  return { today: a.today, next: next.slice(0, 2) }
 })
 const { data, error, loading, run } = useAsync(() => api.getAttendance())
 // Quỹ 2 giờ mỗi tháng cho phần thiếu do vào sau 9:00 hoặc về trước khi đủ 8 tiếng (lib/attendance.js).

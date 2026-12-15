@@ -1,5 +1,5 @@
 <script setup>
-// Cơm trưa (15/12/2026): mặc định có ăn mọi ngày làm việc; chạm ngày để đổi, được tới 10:20 cùng ngày.
+// Cơm trưa (15/12/2026): mặc định có ăn mọi ngày làm việc; chạm ngày để đổi, được tới giờ chốt cùng ngày.
 // Mỗi suất 50.000 đ, công ty hỗ trợ 35.000 đ, bạn trả 15.000 đ, trừ vào lương cuối kỳ.
 // Xem theo kỳ lương (25 tháng trước – 24 tháng này, gọi theo tháng kết thúc) để số trên lịch khớp số tiền bị trừ
 // (người dùng chốt 15/12/2026). Ngày lễ, nghỉ cả ngày, làm từ xa, công tác tự tính là không ăn.
@@ -7,12 +7,13 @@ import { computed, ref, watch } from 'vue'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
-import { session, toast } from '@/stores/session.js'
+import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn.js'
-import { fmtDateShort, fmtMonth, pd } from '@/lib/dates.js'
+import { useCutoffRefresh } from '@/composables/useCutoffRefresh.js'
+import { fmtDateShort, fmtMonth, fmtRange, pd } from '@/lib/dates.js'
 import { fmtMoney } from '@/lib/format.js'
-import { LUNCH_MARK, LUNCH_REASON, lunchMark } from '@/lib/lunch.js'
+import { shiftMonth } from '@/lib/workdays.js'
+import { LUNCH_MARK, lunchMark, reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { ChevronLeft, ChevronRight, Clock } from '@/lib/icons.js'
 
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6']
@@ -21,11 +22,10 @@ const HISTORY = 12 // số kỳ cũ xem lại được khi chưa có ngày bắt
 const month = ref(null)
 const { data: l, error, loading, run } = useAsync(() => api.getLunch(month.value))
 const busy = ref(new Set())
-// Mở lại app sau khi để nền, hoặc tới giờ chốt khi màn còn mở: tải lại để ô hôm nay khóa đúng lúc.
-const { arm } = useRefreshOnReturn(() => run())
+// Hôm nay còn mở: tới giờ chốt (kể cả khi app quay lại sau giờ chốt) thì tải lại để ô hôm nay khóa.
+const { arm } = useCutoffRefresh(() => run())
 watch(l, (x) => arm(x?.days.some((d) => d.date === x.today && !d.locked) ? x.cutoff : null))
 
-const shiftMonth = (m, n) => pd(`${m}-01`).add({ months: n }).toString().slice(0, 7)
 const canPrev = computed(() => {
   const x = l.value
   if (!x) return false
@@ -38,9 +38,6 @@ function goMonth(n) {
   run()
 }
 
-const dm = (s) => `${Number(s.slice(8, 10))}/${Number(s.slice(5, 7))}`
-const range = computed(() => l.value && `${dm(l.value.from)} – ${dm(l.value.to)}`)
-
 // Ô lịch: ngày đầu kỳ và ngày 1 ghi kèm tháng để biết lịch đã sang tháng mới.
 const cells = computed(() => {
   const days = l.value?.days ?? []
@@ -48,10 +45,13 @@ const cells = computed(() => {
   const lead = pd(days[0].date).dayOfWeek - 1
   return [
     ...Array.from({ length: lead }, (_, k) => ({ key: `pad-${k}` })),
-    ...days.map((d, i) => ({
-      ...d, key: d.date, open: !d.locked && !d.reason, mark: lunchMark(d), today: d.date === l.value.today,
-      label: i === 0 || d.date.endsWith('-01') ? dm(d.date) : String(Number(d.date.slice(8, 10))),
-    })),
+    ...days.map((d, i) => {
+      const p = pd(d.date)
+      return {
+        ...d, key: d.date, open: !d.locked && !d.reason, mark: lunchMark(d), today: d.date === l.value.today,
+        label: i === 0 || p.day === 1 ? `${p.day}/${p.month}` : String(p.day),
+      }
+    }),
   ]
 })
 // Chú giải chỉ gồm các dấu có trong kỳ đang xem.
@@ -59,56 +59,41 @@ const legend = computed(() => {
   const seen = new Set(cells.value.filter((c) => c.date).map((c) => c.mark))
   return Object.entries(LUNCH_MARK).filter(([k]) => seen.has(k))
 })
-const hasAuto = computed(() => legend.value.some(([k]) => ['holiday', 'leave', 'wfh', 'duty'].includes(k)))
+const hasAuto = computed(() => legend.value.some(([, m]) => m.auto))
 const srText = (c) => {
   const when = `${fmtDateShort(c.date)}${c.today ? ', hôm nay' : ''}`
   if (c.open) return `${when}: ăn trưa`
-  if (c.reason) return `${when}: ${LUNCH_REASON[c.reason] ?? 'không áp dụng'}`
+  if (c.reason) return `${when}: ${reasonLabel(c.reason)}`
   return `${when}: ${c.eat ? 'có ăn' : 'không ăn'}, đã chốt`
 }
-
-// Tổng cả kỳ: ngày đã chốt có ăn + ngày sắp tới đang để có ăn. Đây là số sẽ trừ lương ngày 25 nếu không đổi gì.
-// Không ăn: ngày bỏ tích và ngày tự tính không ăn (lễ, nghỉ, từ xa, công tác); ngày trước khi áp dụng không tính.
 // Ô đã khóa: chạm vào thì nói vì sao không đổi được (ô là nút aria-disabled, nên trình đọc màn hình vẫn tới được).
-const EXPLAIN = {
-  holiday: 'Ngày lễ, không có cơm.',
-  leave: 'Ngày nghỉ cả ngày đã duyệt, không tính suất.',
-  wfh: 'Ngày làm từ xa đã duyệt, không tính suất.',
-  duty: 'Ngày công tác đã duyệt, không tính suất.',
-  before: 'Ngày này chưa áp dụng đăng ký cơm trưa.',
-}
 function explain(c) {
-  let msg = EXPLAIN[c.reason]
-  if (msg && !c.locked && (c.reason === 'wfh' || c.reason === 'duty')) msg += ` Muốn ăn thì cần hủy đơn ${c.reason === 'wfh' ? 'làm từ xa' : 'công tác'} trước.`
+  const m = LUNCH_MARK[c.reason]
+  let msg = m?.explain
+  if (msg && m.cancel && !c.locked) msg += ` Muốn ăn thì cần hủy đơn ${m.cancel} trước.`
   if (!msg) msg = c.today ? `Đã qua giờ chốt ${l.value.cutoff}, không đổi được nữa.` : 'Ngày đã qua, không đổi được nữa.'
   toast(msg, 'info', { key: 'lunch' })
 }
 
+// Tổng cả kỳ: ngày đã chốt có ăn + ngày sắp tới đang để có ăn. Đây là số sẽ trừ lương ngày 25 nếu không đổi gì.
+// Không ăn: ngày bỏ tích và ngày tự tính không ăn (lễ, nghỉ, từ xa, công tác); ngày trước khi áp dụng không tính.
 const total = computed(() => (l.value ? l.value.done + l.value.planned : 0))
 const skipped = computed(() => (l.value?.days ?? []).filter((d) => !d.eat && d.reason !== 'before').length)
 const openDays = computed(() => cells.value.filter((c) => c.open))
 const allOn = computed(() => openDays.value.length > 0 && openDays.value.every((c) => c.eat))
 const bulkBusy = ref(false)
 
-const OFFLINE = 'Không có mạng, chưa lưu. Thử lại khi có mạng.'
-// Lưu ngay khi chạm. Trả về các ngày đã đổi, hoặc null nếu không lưu được (mất mạng, lỗi).
+// Lưu ngay khi chạm. Trả về các ngày đã đổi, hoặc null nếu không lưu được (lỗi đã báo bằng toast).
 async function save(dates, eat) {
   const list = dates.filter((x) => !busy.value.has(x))
   if (!list.length) return null
-  if (!session.online) { toast(OFFLINE, 'error', { key: 'lunch' }); return null }
   list.forEach((x) => busy.value.add(x))
-  try {
-    const { changed, skipped: skip, ...rest } = await api.setLunchDays(list, eat, l.value.month)
-    l.value = rest
-    if (skip.length && !changed.length) toast(`Đã quá ${rest.cutoff}, ngày này không đổi được nữa.`, 'error', { key: 'lunch' })
-    return changed
-  } catch (e) {
-    toast(session.online ? e.message : OFFLINE, 'error', { key: 'lunch' })
-    run()
-    return null
-  } finally {
-    list.forEach((x) => busy.value.delete(x))
-  }
+  const res = await saveLunchDays(list, eat, l.value.month)
+  list.forEach((x) => busy.value.delete(x))
+  if (!res) return null
+  const { changed, skipped: _, ...rest } = res
+  l.value = rest
+  return changed
 }
 // Ô là checkbox: lưu xong (hoặc lỗi) thì đặt lại theo dữ liệu, vì dữ liệu không đổi thì Vue không vẽ lại ô.
 async function toggle(c, el) {
@@ -140,13 +125,13 @@ async function undo(dates, eat) {
     <template v-else-if="l">
       <!-- Kỳ lương đang xem: chuyển kỳ, tiền trừ lương cả kỳ và số ngày. -->
       <section class="sum" aria-labelledby="sum-title" :aria-busy="loading">
-        <div class="sum__head">
+        <div class="sum__head stepper">
           <button type="button" class="icon-btn icon-btn--plain" :disabled="!canPrev || loading" aria-label="Kỳ trước" @click="goMonth(-1)">
             <ChevronLeft :size="20" aria-hidden="true" />
           </button>
           <div class="sum__title">
-            <h2 id="sum-title" class="sum__month num" aria-live="polite">{{ fmtMonth(`${l.month}-01`) }}</h2>
-            <p class="meta num">{{ range }}</p>
+            <h2 id="sum-title" class="stepper__title num" aria-live="polite">{{ fmtMonth(`${l.month}-01`) }}</h2>
+            <p class="meta num">{{ fmtRange(l.from, l.to) }}</p>
           </div>
           <button type="button" class="icon-btn icon-btn--plain" :disabled="!canNext || loading" aria-label="Kỳ sau" @click="goMonth(1)">
             <ChevronRight :size="20" aria-hidden="true" />
@@ -210,9 +195,8 @@ async function undo(dates, eat) {
 
 <style scoped>
 .sum { background: var(--surface); border-radius: var(--r-lg); padding: 8px 20px 20px; display: grid; gap: 16px; }
-.sum__head { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-inline: -12px; }
+.sum__head { margin-inline: -12px; }
 .sum__title { text-align: center; min-inline-size: 0; }
-.sum__month { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); }
 .sum .notice { margin: 0; }
 
 /* Số chính của màn: tiền trừ lương cả kỳ, kèm phép tính để người đọc tự đối chiếu số suất. */
@@ -232,11 +216,9 @@ async function undo(dates, eat) {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title bulk' 'hint bulk';
   align-items: center; column-gap: 12px; padding-inline: 4px; margin-block-end: 12px;
 }
-.cal__title { grid-area: title; }
-.cal__hint { grid-area: hint; white-space: nowrap; }
+.cal__title { grid-area: title; font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); }
+.cal__hint { grid-area: hint; display: flex; align-items: center; gap: 4px; margin: 2px 0 0; white-space: nowrap; }
 .cal__bulk { grid-area: bulk; }
-.cal__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); }
-.cal__hint { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; }
 
 .cal { container: cal / inline-size; }
 .cal__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }

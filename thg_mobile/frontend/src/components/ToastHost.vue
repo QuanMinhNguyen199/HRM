@@ -23,9 +23,9 @@ function close(t, e) {
   dismissToast(t.id)
   if (hadFocus && returnTo?.isConnected) returnTo.focus()
 }
-async function act(t, e) {
+function act(t, e) {
   close(t, e)
-  await t.action.run()
+  t.action.run()
 }
 </script>
 

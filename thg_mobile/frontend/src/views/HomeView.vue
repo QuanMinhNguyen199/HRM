@@ -4,14 +4,14 @@ import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, M
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
-import { session, hasRole, attendanceTracked, filesRequests, toast } from '@/stores/session.js'
+import { session, hasRole, attendanceTracked, filesRequests } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn.js'
+import { useCutoffRefresh } from '@/composables/useCutoffRefresh.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
 import { REQUEST_KINDS, STATUS, requestParts, upcomingLeaveParts } from '@/lib/requests.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
-import { LUNCH_REASON } from '@/lib/lunch.js'
+import { reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { FEATURES } from '@/lib/features.js'
 
 import logoLight from '@/assets/thg-logo.png'
@@ -54,44 +54,34 @@ const bar = computed(() => {
 })
 
 
-
-// Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước 10:20 bật/tắt được;
-// qua 10:20 hiện "Đã chốt lúc 10:20", công tắc khóa. Ngày nghỉ, làm từ xa, công tác, lễ: ghi lý do, không có công tắc.
-// Cuối tuần không có khối này. Cả kỳ ở màn Cơm trưa.
-const LUNCH_CUTOFF = '10:20'
-const lunch = ref(null)
+// Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước giờ chốt bật/tắt được;
+// qua giờ chốt hiện "Đã chốt lúc …", công tắc khóa. Ngày nghỉ, làm từ xa, công tác, lễ: ghi lý do, không có công tắc.
+// Cuối tuần không có khối này. Cả kỳ ở màn Cơm trưa. Giờ chốt lấy từ server (lunchToday.cutoff).
+const lunch = computed(() => data.value?.lunchToday ?? null)
+const setLunch = (patch) => { data.value = { ...data.value, lunchToday: { ...lunch.value, ...patch } } }
 const lunchBusy = ref(false)
-watch(() => data.value?.lunchToday, (v) => { lunch.value = v ?? null }, { immediate: true })
-// Mở lại app sau khi để nền, hoặc tới 10:20 khi màn còn mở: tải lại để công tắc khóa đúng giờ.
-const { arm } = useRefreshOnReturn(() => run())
-watch(lunch, (l) => arm(l && !l.locked && !l.reason ? LUNCH_CUTOFF : null), { immediate: true })
+// Tới giờ chốt (kể cả khi mở lại app sau giờ chốt): khóa công tắc tại chỗ, không cần tải lại cả Trang chủ.
+const { arm } = useCutoffRefresh(() => setLunch({ locked: true }))
+watch(lunch, (l) => arm(l && !l.locked && !l.reason ? l.cutoff : null), { immediate: true })
 const lunchTitle = computed(() => {
   const l = lunch.value
   if (!l) return ''
-  if (l.reason) return `Hôm nay: ${LUNCH_REASON[l.reason] ?? 'không áp dụng'}`
-  return `Hôm nay ${l.eat ? 'có ăn' : 'không ăn'}`
+  return l.reason ? `Hôm nay: ${reasonLabel(l.reason)}` : `Hôm nay ${l.eat ? 'có ăn' : 'không ăn'}`
 })
 const lunchHint = computed(() => {
   const l = lunch.value
   if (!l) return ''
   if (l.reason) return 'Không tính suất ăn'
-  return l.locked ? `Đã chốt lúc ${LUNCH_CUTOFF}` : `Đổi trước ${LUNCH_CUTOFF} hôm nay`
+  return l.locked ? `Đã chốt lúc ${l.cutoff}` : `Đổi trước ${l.cutoff} hôm nay`
 })
 async function toggleLunch(e) {
   const el = e.target
-  const eat = el.checked
-  if (!session.online) { el.checked = !eat; toast('Không có mạng, chưa lưu. Thử lại khi có mạng.', 'error', { key: 'lunch' }); return }
   lunchBusy.value = true
-  try {
-    const res = await api.setLunchDays([lunch.value.date], eat)
-    if (res.changed.includes(lunch.value.date)) lunch.value = { ...lunch.value, eat }
-    else { lunch.value = { ...lunch.value, locked: true }; toast(`Đã qua giờ chốt ${LUNCH_CUTOFF}, không đổi được nữa.`, 'error', { key: 'lunch' }); run() }
-  } catch (err) {
-    toast(session.online ? err.message : 'Không có mạng, chưa lưu. Thử lại khi có mạng.', 'error', { key: 'lunch' })
-  } finally {
-    el.checked = !!lunch.value?.eat
-    lunchBusy.value = false
-  }
+  const res = await saveLunchDays([lunch.value.date], el.checked)
+  const today = res?.days.find((d) => d.date === lunch.value.date)
+  if (today) setLunch(today)
+  lunchBusy.value = false
+  el.checked = !!lunch.value?.eat // dữ liệu không đổi (lỗi, đã chốt) thì Vue không vẽ lại công tắc
 }
 </script>
 

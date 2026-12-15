@@ -5,15 +5,16 @@ import { Flag } from '@/lib/icons.js'
 import { fmtDateShort, fmtRange, pd } from '@/lib/dates.js'
 
 const props = defineProps({ period: { type: Object, required: true }, today: { type: String, required: true } })
-const p = computed(() => props.period)
-const past = computed(() => p.value.to < props.today)
-const when = computed(() => (p.value.from === p.value.to
-  ? `${fmtDateShort(p.value.from)}/${p.value.from.slice(0, 4)}`
-  : fmtRange(p.value.from, p.value.to)) + ` · ${p.value.days} ngày`)
+const past = computed(() => props.period.to < props.today)
+const when = computed(() => {
+  const { from, to, days } = props.period
+  return `${from === to ? `${fmtDateShort(from)}/${from.slice(0, 4)}` : fmtRange(from, to)} · ${days} ngày`
+})
 const left = computed(() => {
+  const { from } = props.period
   if (past.value) return ''
-  if (p.value.from <= props.today) return 'Đang nghỉ'
-  const n = pd(props.today).until(pd(p.value.from)).days
+  if (from <= props.today) return 'Đang nghỉ'
+  const n = pd(props.today).until(pd(from)).days
   return n === 1 ? 'Ngày mai' : `Còn ${n} ngày`
 })
 </script>
@@ -21,7 +22,7 @@ const left = computed(() => {
 <template>
   <div class="item holiday" :class="{ 'is-past': past }">
     <span class="row__icon" aria-hidden="true"><Flag :size="20" /></span>
-    <span class="item__title">{{ p.name }}</span>
+    <span class="item__title">{{ period.name }}</span>
     <span v-if="left" class="item__end holiday__left num">{{ left }}</span>
     <span class="item__line num">{{ when }}</span>
   </div>

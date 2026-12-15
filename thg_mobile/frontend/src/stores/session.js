@@ -34,8 +34,9 @@ const TOAST_MAX = 2
 const TOAST_MS = 4000
 const TOAST_ACTION_MS = 10000
 const toastTimers = new Map()
+const clearTimer = (id) => { clearTimeout(toastTimers.get(id)); toastTimers.delete(id) }
 const arm = (t) => {
-  clearTimeout(toastTimers.get(t.id))
+  clearTimer(t.id)
   toastTimers.set(t.id, setTimeout(() => dismissToast(t.id), t.duration))
 }
 export function toast(message, tone = 'info', { key, action, duration } = {}) {
@@ -44,16 +45,15 @@ export function toast(message, tone = 'info', { key, action, duration } = {}) {
   const id = old?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
   const item = { id, key, message, tone, action: action ?? null, duration: duration ?? (action ? TOAST_ACTION_MS : TOAST_MS) }
   const next = old ? toasts.value.map((t) => (t.id === id ? item : t)) : [...toasts.value, item]
-  next.slice(0, -TOAST_MAX).forEach((t) => { clearTimeout(toastTimers.get(t.id)); toastTimers.delete(t.id) })
+  next.slice(0, -TOAST_MAX).forEach((t) => clearTimer(t.id))
   toasts.value = next.slice(-TOAST_MAX)
   arm(item)
 }
 export function dismissToast(id) {
-  clearTimeout(toastTimers.get(id))
-  toastTimers.delete(id)
+  clearTimer(id)
   toasts.value = toasts.value.filter((t) => t.id !== id)
 }
-export function pauseToast(id) { clearTimeout(toastTimers.get(id)) }
+export const pauseToast = clearTimer
 export function resumeToast(id) { const t = toasts.value.find((x) => x.id === id); if (t) arm(t) }
 
 if (typeof window !== 'undefined') {

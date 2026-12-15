@@ -12,31 +12,30 @@ import DateInput from '@/components/DateInput.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
-import { fmtDate, fmtDateLong, todayStr, addDays, pd } from '@/lib/dates.js'
+import { fmtDate, fmtDateLong, todayStr, addDays } from '@/lib/dates.js'
 import { fmtMoney, initials } from '@/lib/format.js'
-import { monthLabel } from '@/lib/workdays.js'
+import { currentPayMonth, monthLabel, shiftMonth } from '@/lib/workdays.js'
 
 const view = useQueryState('xem', ['day', 'period'], 'day')
 const options = [{ value: 'day', label: 'Theo ngày' }, { value: 'period', label: 'Theo kỳ lương' }]
 
 // ----- Theo ngày -----
 const dayDate = ref(todayStr())
-const day = useAsync(() => api.getLunchDay(dayDate.value), { immediate: false })
-watch([view, dayDate], ([v]) => v === 'day' && day.run(), { immediate: true })
+const { data: dayData, error: dayError, loading: dayLoading, run: loadDay } = useAsync(() => api.getLunchDay(dayDate.value), { immediate: false })
+watch([view, dayDate], ([v]) => v === 'day' && loadDay(), { immediate: true })
 const groups = computed(() => {
   const map = {}
-  for (const e of day.data.value?.eaters ?? []) (map[e.department || 'Chưa có bộ phận'] ??= []).push(e)
+  for (const e of dayData.value?.eaters ?? []) (map[e.department || 'Chưa có bộ phận'] ??= []).push(e)
   return Object.entries(map).map(([name, people]) => ({ name, people }))
 })
 
 // ----- Theo kỳ lương: kỳ đang chạy và 5 kỳ trước -----
-const t = todayStr()
-const current = Number(t.slice(8, 10)) > 24 ? pd(t).add({ months: 1 }).toString().slice(0, 7) : t.slice(0, 7)
-const months = Array.from({ length: 6 }, (_, i) => pd(`${current}-01`).subtract({ months: i }).toString().slice(0, 7))
+const current = currentPayMonth()
+const months = Array.from({ length: 6 }, (_, i) => shiftMonth(current, -i))
 const month = useQueryState('ky', months, current)
-const period = useAsync(() => api.getLunchPeriod(month.value), { immediate: false })
-watch([view, month], ([v]) => v === 'period' && period.run(), { immediate: true })
-const eaters = computed(() => (period.data.value?.rows ?? []).filter((r) => r.count))
+const { data: periodData, error: periodError, loading: periodLoading, run: loadPeriod } = useAsync(() => api.getLunchPeriod(month.value), { immediate: false })
+watch([view, month], ([v]) => v === 'period' && loadPeriod(), { immediate: true })
+const eaters = computed(() => (periodData.value?.rows ?? []).filter((r) => r.count))
 </script>
 
 <template>
@@ -49,18 +48,18 @@ const eaters = computed(() => (period.data.value?.rows ?? []).filter((r) => r.co
         <label class="field__label" for="ngay">Ngày</label>
         <DateInput id="ngay" v-model="dayDate" type="date" :max="addDays(todayStr(), 13)" />
       </div>
-      <States v-if="day.loading.value && !day.data.value" kind="loading" :rows="3" />
-      <States v-else-if="day.error.value && !day.data.value" kind="error" :error="day.error.value" @retry="day.run" />
-      <template v-else-if="day.data.value">
-        <States v-if="!day.data.value.workday" :icon="ForkKnife" title="Ngày nghỉ cuối tuần" text="Cơm trưa chỉ đăng ký thứ Hai – thứ Sáu." />
+      <States v-if="dayLoading && !dayData" kind="loading" :rows="3" />
+      <States v-else-if="dayError && !dayData" kind="error" :error="dayError" @retry="loadDay" />
+      <template v-else-if="dayData">
+        <States v-if="!dayData.workday" :icon="ForkKnife" title="Ngày nghỉ cuối tuần" text="Cơm trưa chỉ đăng ký thứ Hai – thứ Sáu." />
         <template v-else>
           <section class="card sum" aria-labelledby="day-title">
-            <h2 id="day-title" class="meta">{{ fmtDateLong(day.data.value.date) }}</h2>
-            <p class="sum__value num"><strong>{{ day.data.value.count }}</strong> suất</p>
+            <h2 id="day-title" class="meta">{{ fmtDateLong(dayData.date) }}</h2>
+            <p class="sum__value num"><strong>{{ dayData.count }}</strong> suất</p>
             <p class="meta num">
-              <strong v-if="day.data.value.locked">Đã chốt lúc {{ day.data.value.cutoff }}.</strong>
-              <template v-else>Chốt lúc {{ day.data.value.cutoff }}, nhân viên còn đổi được tới lúc đó.</template>
-              {{ day.data.value.skip }} người không ăn.
+              <strong v-if="dayData.locked">Đã chốt lúc {{ dayData.cutoff }}.</strong>
+              <template v-else>Chốt lúc {{ dayData.cutoff }}, nhân viên còn đổi được tới lúc đó.</template>
+              {{ dayData.skip }} người không ăn.
             </p>
           </section>
           <section v-for="g in groups" :key="g.name" class="grp" :aria-label="g.name">
@@ -82,19 +81,19 @@ const eaters = computed(() => (period.data.value?.rows ?? []).filter((r) => r.co
         <select id="ky" v-model="month" class="select num">
           <option v-for="m in months" :key="m" :value="m">Tháng {{ monthLabel(m) }}</option>
         </select>
-        <span v-if="period.data.value" class="field__hint num">Từ {{ fmtDate(period.data.value.from) }} đến hết {{ fmtDate(period.data.value.to) }}<template v-if="!period.data.value.closed">, đang chạy: chỉ tính ngày đã chốt</template>.</span>
+        <span v-if="periodData" class="field__hint num">Từ {{ fmtDate(periodData.from) }} đến hết {{ fmtDate(periodData.to) }}<template v-if="!periodData.closed">, đang chạy: chỉ tính ngày đã chốt</template>.</span>
       </div>
-      <States v-if="period.loading.value && !period.data.value" kind="loading" :rows="3" />
-      <States v-else-if="period.error.value && !period.data.value" kind="error" :error="period.error.value" @retry="period.run" />
-      <template v-else-if="period.data.value">
+      <States v-if="periodLoading && !periodData" kind="loading" :rows="3" />
+      <States v-else-if="periodError && !periodData" kind="error" :error="periodError" @retry="loadPeriod" />
+      <template v-else-if="periodData">
         <section class="card sum" aria-labelledby="p-title">
-          <h2 id="p-title" class="meta">Tổng kỳ lương tháng {{ monthLabel(period.data.value.month) }}</h2>
-          <p class="sum__value num"><strong>{{ period.data.value.total }}</strong> suất</p>
+          <h2 id="p-title" class="meta">Tổng kỳ lương tháng {{ monthLabel(periodData.month) }}</h2>
+          <p class="sum__value num"><strong>{{ periodData.total }}</strong> suất</p>
           <p class="meta num">
-            Nhân viên trả {{ fmtMoney(period.data.value.total * period.data.value.price.employee) }} (trừ lương) ·
-            công ty hỗ trợ {{ fmtMoney(period.data.value.total * period.data.value.price.company) }}
+            Nhân viên trả {{ fmtMoney(periodData.total * periodData.price.employee) }} (trừ lương) ·
+            công ty hỗ trợ {{ fmtMoney(periodData.total * periodData.price.company) }}
           </p>
-          <p v-if="!period.data.value.billing" class="notice notice--info">Chưa đặt ngày bắt đầu tính tiền ăn ("thg_lunch_start" trong site_config), nên chưa tính suất nào.</p>
+          <p v-if="!periodData.billing" class="notice notice--info">Chưa đặt ngày bắt đầu tính tiền ăn ("thg_lunch_start" trong site_config), nên chưa tính suất nào.</p>
         </section>
         <States v-if="!eaters.length" :icon="ForkKnife" title="Chưa có suất nào trong kỳ" />
         <ul v-else class="group people">

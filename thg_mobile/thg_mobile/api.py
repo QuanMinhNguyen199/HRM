@@ -1697,6 +1697,12 @@ def _lunch_count(employees, start, end):
     return {emp: sum(1 for r in rows if r["eat"] and r["locked"]) for emp, rows in _lunch_days(employees, start, end).items()}
 
 
+def _lunch_today(emp):
+    """Cơm trưa hôm nay cho Trang chủ (T2–T6; cuối tuần None), kèm giờ chốt để app không phải ghi cứng."""
+    row = (_lunch_days([emp], nowdate(), nowdate()).get(emp) or [None])[0]
+    return {**row, "cutoff": LUNCH_CUTOFF.strftime("%H:%M")} if row else None
+
+
 def _current_period():
     today = getdate(nowdate())
     end = today if today.day <= 24 else getdate(add_months(today, 1))
@@ -2137,8 +2143,7 @@ def get_home():
                             if frappe.db.table_exists(WD_DOCTYPE) and _wd_can_publish() else 0,
         # Cơm trưa hôm nay của tôi (Trang chủ): có ăn không, đã chốt chưa, vì sao không ăn.
         # Cơm trưa hôm nay (T2–T6). Qua 10:20 vẫn hiện hôm nay ở trạng thái đã chốt; không chuyển sang ngày mai.
-        "lunchToday": (_lunch_days([_employee()], nowdate(), nowdate()).get(_employee()) or [None])[0]
-                      if frappe.db.table_exists(LUNCH_DOCTYPE) and _employee() else None,
+        "lunchToday": _lunch_today(_employee()) if frappe.db.table_exists(LUNCH_DOCTYPE) and _employee() else None,
         "latestIssue": issues[0] if issues else None,
         "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],
         "unread": unread,

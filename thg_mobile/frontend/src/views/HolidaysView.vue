@@ -28,11 +28,11 @@ const past = computed(() => (data.value?.periods ?? []).filter((p) => p.to < dat
 <template>
   <AppBar title="Lịch nghỉ lễ" :back="{ name: 'profile' }" />
   <main id="main" class="page">
-    <div class="year">
+    <div class="year stepper">
       <button type="button" class="icon-btn icon-btn--plain" :disabled="year <= thisYear - 1 || loading" aria-label="Năm trước" @click="go(-1)">
         <ChevronLeft :size="20" aria-hidden="true" />
       </button>
-      <h2 class="year__title num" aria-live="polite">Năm {{ year }}</h2>
+      <h2 class="stepper__title num" aria-live="polite">Năm {{ year }}</h2>
       <button type="button" class="icon-btn icon-btn--plain" :disabled="year >= thisYear + 1 || loading" aria-label="Năm sau" @click="go(1)">
         <ChevronRight :size="20" aria-hidden="true" />
       </button>
@@ -62,8 +62,7 @@ const past = computed(() => (data.value?.periods ?? []).filter((p) => p.to < dat
 
 <style scoped>
 /* Thanh chọn năm: cách khối bên dưới 16px (trạng thái rỗng, đang tải, lỗi không có lề trên như .section). */
-.year { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border-radius: var(--r-lg); padding: 4px; margin-block-end: 16px; }
+.year { background: var(--surface); border-radius: var(--r-lg); padding: 4px; margin-block-end: 16px; }
 .year + .section { margin-block-start: 12px; }
-.year__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); }
 .note { margin-block-start: 16px; padding-inline: 4px; }
 </style>
