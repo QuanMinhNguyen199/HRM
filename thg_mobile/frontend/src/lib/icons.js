@@ -66,6 +66,9 @@ export {
   PhUserPlus as UserPlus,
   PhUserList as UserList,
   PhUsersThree as UsersThree,
+  // Thanh tab (15/12/2026): Quản lý = lưới bốn ô, Cá nhân = hình người đơn giản, gọn nét hơn UsersThree, UserCircle.
+  PhSquaresFour as SquaresFour,
+  PhUser as User,
   PhWallet as Wallet,
   PhReceipt as Receipt,
   PhHandCoins as HandCoins,

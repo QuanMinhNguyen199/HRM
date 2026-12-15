@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList } from '@/lib/icons.js'
+import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList, ClipboardCheck } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -10,6 +10,7 @@ import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
 import { REQUEST_KINDS, STATUS, requestParts, upcomingLeaveParts } from '@/lib/requests.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
+import { FEATURES } from '@/lib/features.js'
 
 import logoLight from '@/assets/thg-logo.png'
 // Nền tối: chữ THE HE của logo đổi từ xanh than sang trắng ấm để đọc được, phần đỏ giữ nguyên.
@@ -31,9 +32,13 @@ const tasks = computed(() => {
   if (d.requisitionsUnposted) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsUnposted, title: 'đề nghị tuyển dụng đã duyệt, chờ đăng tin' })
   if (d.applicantsNew) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsNew, title: 'hồ sơ ứng tuyển cần bạn xử lý' })
   if (d.applicantsToReview) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToReview, title: 'ứng viên chờ bạn cho ý kiến' })
-  if (d.resignationsPending) list.push({ to: resTodo, icon: DoorOpen, count: d.resignationsPending, title: 'đơn nghỉ việc chờ duyệt' })
-  if (d.exitToSchedule) list.push({ to: resTodo, icon: DoorOpen, count: d.exitToSchedule, title: 'người nghỉ việc chưa hẹn phỏng vấn' })
-  if (d.clearanceMine) list.push({ to: resTodo, icon: DoorOpen, count: d.clearanceMine, title: 'mục bàn giao nghỉ việc chưa xong' })
+  // Đơn xin nghỉ việc đang tạm ẩn (lib/features.js) thì không hiện các việc của nó.
+  if (FEATURES.resignation && d.resignationsPending) list.push({ to: resTodo, icon: DoorOpen, count: d.resignationsPending, title: 'đơn nghỉ việc chờ duyệt' })
+  if (FEATURES.resignation && d.exitToSchedule) list.push({ to: resTodo, icon: DoorOpen, count: d.exitToSchedule, title: 'người nghỉ việc chưa hẹn phỏng vấn' })
+  if (FEATURES.resignation && d.clearanceMine) list.push({ to: resTodo, icon: DoorOpen, count: d.clearanceMine, title: 'mục bàn giao nghỉ việc chưa xong' })
+  // Phiếu xác nhận ngày công: nhân viên chưa trả lời; người phát hành có phiếu bị báo sai.
+  if (d.workdaysPending) list.push({ to: { name: 'pay' }, icon: ClipboardCheck, count: d.workdaysPending, title: 'phiếu ngày công chờ bạn xác nhận' })
+  if (d.workdaysDisputed) list.push({ to: { name: 'manage-workdays' }, icon: ClipboardCheck, count: d.workdaysDisputed, title: 'phiếu ngày công bị báo sai' })
   if (d.feedbackPending) list.push({ to: hasRole('manager') ? { name: 'manage-appraisal' } : { name: 'appraisal' }, icon: MessageSquareQuote, count: d.feedbackPending, title: 'phiếu nhận xét cần gửi' })
   return list
 })

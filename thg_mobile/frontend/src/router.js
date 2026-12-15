@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { FEATURES } from '@/lib/features.js'
 import { session, allowed, attendanceTracked, filesRequests } from '@/stores/session.js'
 import { MANAGE_ACCESS } from '@/lib/permissions.js'
 // Mục Tuyển dụng: trưởng bộ phận, Ban Giám đốc (duyệt cuối đề nghị) và người có quyền tuyển dụng.
@@ -32,12 +33,14 @@ const routes = [
   { path: '/quan-ly/duyet-don', name: 'manage-approvals', component: section, meta: { section: 'approvals', role: ['manager', 'attendance.company'] } },
   { path: '/quan-ly/bo-phan', name: 'manage-team', component: section, meta: { section: 'team', role: 'manager' } },
   { path: '/quan-ly/danh-gia', name: 'manage-appraisal', component: section, meta: { section: 'appraisal', role: 'manager' } },
+  // Một người trong nhóm: mục tiêu (Goal) và nhận xét (15/12/2026).
+  { path: '/quan-ly/danh-gia/:id', name: 'member-appraisal', component: () => import('@/views/MemberAppraisalView.vue'), meta: { role: ['manager', 'hr'] } },
   { path: '/quan-ly/cham-cong', name: 'manage-attendance', component: section, meta: { section: 'attendance', role: 'attendance.company' } },
   { path: '/quan-ly/tuyen-dung', name: 'manage-hiring', component: section, meta: { section: 'hiring', role: HIRING_ACCESS } },
   // Đơn xin nghỉ việc (14/12/2026): danh sách cho người duyệt và Kế toán; chi tiết mở được cho cả người gửi.
-  { path: '/quan-ly/nghi-viec', name: 'manage-resignations', component: () => import('@/views/ResignationListView.vue'), meta: { role: ['manager', 'hr', 'director', 'accounts'] } },
-  { path: '/nghi-viec/:id', name: 'resignation', component: () => import('@/views/ResignationDetailView.vue') },
-  { path: '/don-tu/nghi-viec/moi', name: 'resignation-new', component: () => import('@/views/ResignationFormView.vue') },
+  { path: '/quan-ly/nghi-viec', name: 'manage-resignations', component: () => import('@/views/ResignationListView.vue'), meta: { role: ['manager', 'hr', 'director', 'accounts'], feature: 'resignation' } },
+  { path: '/nghi-viec/:id', name: 'resignation', component: () => import('@/views/ResignationDetailView.vue'), meta: { feature: 'resignation' } },
+  { path: '/don-tu/nghi-viec/moi', name: 'resignation-new', component: () => import('@/views/ResignationFormView.vue'), meta: { feature: 'resignation' } },
   { path: '/quan-ly/de-nghi-tuyen-dung/moi', name: 'requisition-new', component: () => import('@/views/RequisitionFormView.vue'), meta: { role: 'manager' } },
   { path: '/quan-ly/de-nghi-tuyen-dung/:id', name: 'requisition', component: () => import('@/views/RequisitionDetailView.vue'), meta: { role: ['manager', 'director', 'requisitions.decide'] } },
   // Danh sách hồ sơ nằm ở Quản lý → Tuyển dụng → Hồ sơ ứng tuyển; đường dẫn này giữ lại cho link cũ và lối tắt.
@@ -66,6 +69,9 @@ const routes = [
   { path: '/ca-nhan/cham-cong', name: 'attendance', component: () => import('@/views/AttendanceView.vue'), meta: { tracked: true } },
   { path: '/ca-nhan/luong', name: 'pay', component: () => import('@/views/PayView.vue') },
   { path: '/ca-nhan/luong/:id', name: 'payslip', component: () => import('@/views/PayslipView.vue') },
+  // Phiếu xác nhận ngày công (15/12/2026): người có phiếu, và Kế toán (server kiểm quyền).
+  { path: '/ngay-cong/:id', name: 'workday', component: () => import('@/views/WorkdayView.vue') },
+  { path: '/quan-ly/ngay-cong', name: 'manage-workdays', component: () => import('@/views/WorkdayAdminView.vue'), meta: { role: ['attendance.company', 'accounts'] } },
 
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
 ]
@@ -86,6 +92,8 @@ router.beforeEach((to) => {
   if (!to.meta.public && !session.me) return { name: 'login', query: { next: to.fullPath } }
   if (to.name === 'login' && session.me) return { name: 'home' }
   if (to.meta.role && !allowed(to.meta.role)) return { name: 'home' }
+  // Chức năng đang tắt (lib/features.js): mở link trực tiếp hoặc từ thông báo cũ thì về Trang chủ.
+  if (to.meta.feature && !FEATURES[to.meta.feature]) return { name: 'home' }
   // Ban Giám đốc không bị chấm công: không có bảng công cá nhân.
   if (to.meta.tracked && session.me && !attendanceTracked()) return { name: 'home' }
   // Người không chấm công chỉ gửi đơn nghỉ phép và đơn xin nghỉ việc; các đơn ghi vào bảng công thì quay về chọn loại đơn.

@@ -1,11 +1,15 @@
 // Vai trò và quyền theo tính năng (14/12/2026). Giống api.py (PERMS, APP_ROLE_FRAPPE).
 // Mỗi vai trò cho sẵn một bộ quyền; Ban Giám đốc bật/tắt riêng từng quyền cho từng người ở Quản lý → Nhân viên.
 // Quyền duyệt theo chuỗi (đơn của nhóm, các bước đơn nghỉ việc, bước cuối đề nghị tuyển dụng) đi theo vai trò.
+import { FEATURES } from '@/lib/features.js'
+// Đơn xin nghỉ việc đang tạm ẩn (lib/features.js): mô tả không nhắc nghỉ việc. Vai trò Kế toán vẫn giữ trong danh
+// sách (bỏ khỏi danh sách thì lần lưu vai trò sau sẽ gỡ mất vai trò này của người đang giữ), chỉ đổi mô tả.
+const RES = FEATURES.resignation
 export const APP_ROLES = [
   { key: 'manager', label: 'Trưởng bộ phận', desc: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng' },
-  { key: 'hr', label: 'Phòng Nhân sự', desc: 'Chấm công công ty, tuyển dụng, bản tin, bước Nhân sự của đơn nghỉ việc' },
-  { key: 'director', label: 'Ban Giám đốc', desc: 'Duyệt cuối đơn nghỉ việc và đề nghị tuyển dụng, quản lý nhân viên. Không bị chấm công' },
-  { key: 'accounts', label: 'Kế toán', desc: 'Kiểm bàn giao tài chính khi nghỉ việc' },
+  { key: 'hr', label: 'Phòng Nhân sự', desc: RES ? 'Chấm công công ty, tuyển dụng, bản tin, bước Nhân sự của đơn nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
+  { key: 'director', label: 'Ban Giám đốc', desc: RES ? 'Duyệt cuối đơn nghỉ việc và đề nghị tuyển dụng, quản lý nhân viên. Không bị chấm công' : 'Duyệt cuối đề nghị tuyển dụng, quản lý nhân viên. Không bị chấm công' },
+  { key: 'accounts', label: 'Kế toán', desc: RES ? 'Theo dõi phiếu xác nhận ngày công, kiểm bàn giao tài chính khi nghỉ việc' : 'Theo dõi phiếu xác nhận ngày công' },
 ]
 export const ROLE_LABEL = Object.fromEntries(APP_ROLES.map((r) => [r.key, r.label]))
 
@@ -26,4 +30,5 @@ export function permsFor(roles, overrides = {}) {
 }
 
 // Ai thấy tab Quản lý: có một vai trò quản lý, hoặc được bật riêng một quyền quản lý.
+// Kế toán: phát hành phiếu xác nhận ngày công (Quản lý → Ngày công), và mục Nghỉ việc khi chức năng đó bật.
 export const MANAGE_ACCESS = ['manager', 'hr', 'director', 'accounts', ...PERMS.map((p) => p.key)]

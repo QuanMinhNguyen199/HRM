@@ -4,16 +4,17 @@ import { buildDemo } from '@/data/demo.js'
 import w49 from '@/data/newsletter-w49.js'
 import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
-import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes, isWeekend, compareDates } from '@/lib/dates.js'
+import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes, isWeekend, compareDates, pd } from '@/lib/dates.js'
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
 import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
 import { advanceBlockers, seniorityOf } from '@/lib/leavePolicy.js'
 import { isInterviewSlot } from '@/lib/slots.js'
+import { FEATURES } from '@/lib/features.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT, EXIT_OPEN } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 
-const KEY = 'thg-demo-v22' // v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v23' // v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -144,6 +145,8 @@ export async function getHome() {
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
     resignationsPending: resList().filter((r) => resCanView(r) && r.employee.id !== state.me.id && resCanDecide(r)).length,
     // Việc sau khi duyệt (15/12/2026): mục bàn giao người này phải kiểm, đề nghị tuyển dụng chờ đăng tin.
+    workdaysPending: (wdAutoPublish(), wdList()).filter((w) => w.employee.id === state.me.id && w.status === 'pending').length,
+    workdaysDisputed: wdCanPublish() ? wdList().filter((w) => w.status === 'disputed').length : 0,
     clearanceMine: resList().filter(resCanView).map(resOut).reduce((n, r) => n + r.myClearanceLeft, 0),
     requisitionsUnposted: perm('jobs.manage') ? state.requisitions.filter((r) => r.status === 'approved' && !r.jobId).length : 0,
     exitToSchedule: can('hr') ? resList().filter((r) => r.status === 'approved' && r.exit?.status === 'todo' && r.employee.id !== state.me.id).length : 0,
@@ -162,12 +165,14 @@ export async function getLeaveBalances() {
 export async function getFormOptions() {
   await delay(120, 220)
   return clone({
-    leaveTypes: state.leaveTypes.map((t) => ({ name: t.name, role: t.role, remaining: t.allocated == null ? null : Math.max(0, balanceOf(t)) })),
+    // Nghỉ thai sản chỉ dành cho nữ (như get_form_options trong api.py).
+    leaveTypes: state.leaveTypes.filter((t) => t.role !== 'maternity' || isFemale()).map((t) => ({ name: t.name, role: t.role, remaining: t.allocated == null ? null : Math.max(0, balanceOf(t)) })),
     annual: annualSummary(),
     holidays: DEMO_HOLIDAYS,
     approver: state.me.reportsTo,
   })
 }
+const isFemale = () => ['female', 'nữ'].includes((state.me.gender ?? '').toLowerCase())
 // Ngày lễ minh họa (Holiday List trên Frappe HR). Chỉ ghi ngày cố định, không đoán lịch nghỉ Tết của THG.
 const DEMO_HOLIDAYS = ['2027-01-01']
 const offDay = (d) => isWeekend(d) || DEMO_HOLIDAYS.includes(d)
@@ -190,6 +195,9 @@ export async function createRequest(kind, fields) {
   if (!REQUEST_KINDS[kind]) throw new Error('Loại đơn không hợp lệ.')
   if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app.')
   if (kind === 'leave') checkLeave(fields)
+  if (kind === 'leave' && state.leaveTypes.find((t) => t.name === fields.leaveType)?.role === 'maternity' && !isFemale()) {
+    throw new Error('Nghỉ thai sản chỉ dành cho nhân viên nữ. Hồ sơ chưa ghi giới tính thì liên hệ Phòng Nhân sự.')
+  }
   const r = addRequest(kind, fields)
   save()
   return clone(r)
@@ -348,6 +356,23 @@ export async function decideRequest(id, decision, note = '', times = null) {
   save()
   return clone(r)
 }
+// Duyệt hoặc từ chối nhiều đơn một lần (như decide_requests trong api.py): đơn lỗi báo lại, đơn khác vẫn xử lý.
+export async function decideRequests(ids, decision, note = '') {
+  if (!ids?.length) throw new Error('Chọn ít nhất một đơn.')
+  if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để người gửi biết cần sửa gì.')
+  const done = []
+  const failed = []
+  for (const id of ids.slice(0, 100)) {
+    try {
+      if (state.approvals.find((x) => x.id === id)?.kind === 'checkin') throw new Error('Đơn sửa giờ vào – ra cần nhập giờ đã chốt, hãy mở đơn để duyệt.')
+      await decideRequest(id, decision, note)
+      done.push(id)
+    } catch (e) {
+      failed.push({ id, error: e.message })
+    }
+  }
+  return clone({ done, failed })
+}
 export async function getTeam() {
   await delay()
   // Người chưa ký hợp đồng chính thức không có phép năm (remaining = null).
@@ -403,6 +428,148 @@ export async function getAttendance() {
   await delay()
   if (!tracked()) return []
   return clone(state.attendance.map((a) => dayOut(withAdjustment(state.me.id, a))))
+}
+
+// ---------- Xác nhận ngày công ----------
+// Như api.py (auto_publish_workdays, respond_workday…): kỳ lương 25 tháng trước – 24 tháng này, tự phát hành từ ngày 25;
+// nhân viên xác nhận hoặc báo sai. Thứ Bảy nửa công (hybrid tại nhà), trừ ngày lễ. Bản minh họa chỉ có log chấm công từ
+// đầu tháng: ngày làm việc không có log và không có đơn nghỉ đã duyệt tạm tính là đi làm (dữ liệu minh họa, không phải quy tắc).
+const WD_ORDER = { disputed: 0, pending: 1, confirmed: 2 }
+const wdList = () => (state.workdays ??= [])
+const wdCanPublish = () => perm('attendance.company') || can('accounts')
+function wdPeriod(month) {
+  const end = `${month}-24`
+  return [pd(end).subtract({ months: 1 }).add({ days: 1 }).toString(), end]
+}
+function wdSummary(id, start, end) {
+  const lwp = new Set(state.leaveTypes.filter((t) => t.role === 'lwp').map((t) => t.name))
+  const reqs = id === state.me.id ? state.myRequests : state.approvals.filter((r) => r.employeeId === id)
+  const s = { standard: 0, worked: 0, paid: 0, unpaid: 0, absent: 0, advance: 0, details: [] }
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    // Thứ Bảy: nửa công, trừ ngày lễ; đơn nghỉ cả ngày đã duyệt phủ thứ Bảy thì nửa công đó là ngày nghỉ.
+    if (pd(d).dayOfWeek === 6 && !DEMO_HOLIDAYS.includes(d)) {
+      s.standard += 0.5
+      const ap = leaveOn(id, d).approved
+      if (ap?.kind === 'full') {
+        const type = reqs.find((r) => r.id === ap.id)?.fields.leaveType || ''
+        const unpaid = lwp.has(type)
+        s[unpaid ? 'unpaid' : 'paid'] += 0.5
+        s.details.push({ date: d, days: 0.5, type, kind: unpaid ? 'unpaid' : 'paid' })
+      } else s.worked += 0.5
+      continue
+    }
+    if (offDay(d)) continue
+    s.standard++
+    const ap = leaveOn(id, d).approved
+    const raw = logsOf(id).find((a) => a.date === d)
+    const day = raw ? dayOut(withAdjustment(id, raw), id) : { status: ap ? (ap.kind === 'half' ? 'half' : 'leave') : 'present' }
+    const off = day.status === 'leave' ? 1 : day.status.startsWith('half') ? 0.5 : 0
+    if (off) {
+      const type = (ap && reqs.find((r) => r.id === ap.id)?.fields.leaveType) || ''
+      const unpaid = lwp.has(type)
+      s[unpaid ? 'unpaid' : 'paid'] += off
+      s.worked += 1 - off
+      s.details.push({ date: d, days: off, type, kind: unpaid ? 'unpaid' : 'paid' })
+    } else if (day.status === 'absent') {
+      s.absent++
+      s.details.push({ date: d, days: 1, type: '', kind: 'absent' })
+    } else s.worked++
+  }
+  s.advance = reqs.filter((r) => r.kind === 'leave' && r.status === 'approved' && r.fields.from >= start && r.fields.from <= end).reduce((n, r) => n + (r.fields.advanceDays || 0), 0)
+  return s
+}
+function wdOut(w, full = false) {
+  const { details, ...rest } = w
+  const out = { ...rest }
+  if (full) {
+    const mine = w.employee.id === state.me.id
+    Object.assign(out, { details, mine, canRespond: mine && w.status === 'pending', canRecompute: wdCanPublish() && !mine })
+  }
+  return out
+}
+// Giả lập job tự phát hành: kỳ vừa kết thúc coi như đã phát hành lúc 00:30 ngày 25.
+function wdAutoPublish() {
+  const t = todayStr()
+  const month = Number(t.slice(8, 10)) > 24 ? t.slice(0, 7) : pd(t).subtract({ months: 1 }).toString().slice(0, 7)
+  wdPublish(month, null, `${month}-25T00:30:00+07:00`)
+}
+export async function listWorkdays() {
+  await delay()
+  wdAutoPublish()
+  return clone(wdList().filter((w) => w.employee.id === state.me.id).sort((a, b) => b.to.localeCompare(a.to)).map((w) => wdOut(w)))
+}
+function wdFind(id) {
+  const w = wdList().find((x) => x.id === id)
+  if (!w || (w.employee.id !== state.me.id && !wdCanPublish())) throw new Error('Không tìm thấy phiếu này, hoặc bạn không có quyền xem.')
+  return w
+}
+export async function getWorkday(id) {
+  await delay()
+  return clone(wdOut(wdFind(id), true))
+}
+export async function respondWorkday(id, decision, note = '') {
+  await delay(300, 600)
+  const w = wdFind(id)
+  if (w.employee.id !== state.me.id) throw new Error('Chỉ người có phiếu này được xác nhận.')
+  if (w.status !== 'pending') throw new Error('Phiếu này đã được trả lời.')
+  if (!['confirmed', 'disputed'].includes(decision)) throw new Error('Lựa chọn không hợp lệ.')
+  if (decision === 'disputed' && !note.trim()) throw new Error('Ghi rõ ngày hoặc số nào chưa đúng để Kế toán kiểm tra.')
+  Object.assign(w, { status: decision, note: decision === 'disputed' ? note.trim() : '', respondedOn: nowIso() })
+  if (decision === 'disputed') {
+    state.notifications.unshift({ id: `n-wd-${w.id}-${Date.now().toString(36)}`, kind: 'workday', title: `${w.employee.name} báo sai phiếu ngày công kỳ ${w.to.slice(5, 7)}/${w.to.slice(0, 4)}`, body: w.note, at: nowIso(), read: false, recipient: state.personas.hr?.name, to: { name: 'workday', params: { id: w.id } } })
+  }
+  save()
+  return clone(wdOut(w, true))
+}
+export async function listWorkdayPeriods() {
+  await delay()
+  if (!wdCanPublish()) throw new Error('Bạn không có quyền thực hiện thao tác này.')
+  wdAutoPublish()
+  const map = {}
+  for (const w of wdList()) {
+    const p = (map[w.to.slice(0, 7)] ??= { month: w.to.slice(0, 7), pending: 0, confirmed: 0, disputed: 0 })
+    p[w.status]++
+  }
+  const t = todayStr()
+  const latestClosed = Number(t.slice(8, 10)) > 24 ? t.slice(0, 7) : pd(t).subtract({ months: 1 }).toString().slice(0, 7)
+  const running = Number(t.slice(8, 10)) > 24 ? pd(t).add({ months: 1 }).toString().slice(0, 7) : t.slice(0, 7)
+  return clone({ periods: Object.values(map).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12), latestClosed, nextPublish: `${running}-25` })
+}
+export async function getWorkdayPeriod(month) {
+  await delay()
+  if (!wdCanPublish()) throw new Error('Bạn không có quyền thực hiện thao tác này.')
+  const [from, to] = wdPeriod(month)
+  const rows = wdList().filter((w) => w.to === to).map((w) => wdOut(w))
+    .sort((a, b) => WD_ORDER[a.status] - WD_ORDER[b.status] || a.employee.name.localeCompare(b.employee.name, 'vi'))
+  return clone({ month, from, to, rows })
+}
+// Tổng hợp lại phiếu của một người (Kế toán, sau khi sửa dữ liệu cho người báo sai). Phát hành cả kỳ là job tự chạy.
+export async function publishWorkdays(month, employee) {
+  await delay(500, 900)
+  if (!wdCanPublish()) throw new Error('Bạn không có quyền thực hiện thao tác này.')
+  if (!employee) throw new Error('Chọn phiếu cần tổng hợp lại.')
+  const n = wdPublish(month, employee, nowIso())
+  save()
+  return clone({ count: n })
+}
+function wdPublish(month, employee, publishedOn) {
+  const [from, to] = wdPeriod(month)
+  if (to >= todayStr()) throw new Error('Kỳ này chưa kết thúc. Phát hành được từ ngày 25.')
+  const have = new Set(wdList().filter((w) => w.to === to).map((w) => w.employee.id))
+  const people = (state.roster ?? []).filter((p) => (employee ? p.id === employee : !have.has(p.id)))
+  for (const p of people) {
+    const s = wdSummary(p.id, from, to)
+    const values = {
+      from, to, status: 'pending', note: '', respondedOn: null, publishedOn,
+      standard: s.standard, worked: s.worked, leave: s.paid + s.unpaid + s.absent, paidLeave: s.paid, unpaidLeave: s.unpaid,
+      absent: s.absent, advance: s.advance, details: s.details,
+    }
+    const old = wdList().find((w) => w.employee.id === p.id && w.to === to)
+    if (old) Object.assign(old, values)
+    else wdList().push({ id: `DEMO-NC-${String(wdList().length + 1).padStart(4, '0')}`, employee: { id: p.id, name: p.name, department: p.department }, ...values })
+  }
+  if (people.length) save()
+  return people.length
 }
 
 // ---------- Chấm công của bộ phận và toàn công ty ----------
@@ -579,6 +746,110 @@ export async function simulateReminder(kind = 'in') {
 }
 
 // ---------- Đánh giá ----------
+// Mục tiêu (Goal của Frappe HR), như api.py (save_goal, update_goal_progress…): trưởng bộ phận trực tiếp hoặc Phòng Nhân
+// sự giao theo KRA của mẫu; nhân viên và trưởng bộ phận cập nhật tiến độ. Điểm mục tiêu minh họa cách Frappe tính khi
+// kỳ chọn "Automated Based on Goal Progress": mỗi KRA lấy tiến độ trung bình × trọng số, quy về thang 5.
+const goalList = () => (state.goals ??= [])
+const goalsOf = (employee, cycle) => goalList().filter((g) => g.employee === employee && g.cycle === cycle)
+const goalOut = ({ id, title, kra, progress, from, to, description }) => ({ id, title, kra, progress, from, to, description })
+// Trọng số KRA của riêng từng người (Appraisal → bảng KRA), mặc định theo mẫu; trưởng bộ phận chỉnh, tổng 100%.
+const krasOf = (employee, a) => {
+  const w = state.kraWeights?.[`${employee}|${a.cycle}`]
+  return (a.template.kras ?? []).map((k) => ({ title: k.title, weight: w?.[k.title] ?? k.weight }))
+}
+function goalScore(kras, goals) {
+  if (!goals.length || !kras?.length) return null
+  return kras.reduce((n, k) => {
+    const gs = goals.filter((g) => g.kra === k.title)
+    return n + (gs.length ? (gs.reduce((m, g) => m + g.progress, 0) / gs.length / 100) * 5 * (k.weight / 100) : 0)
+  }, 0)
+}
+// Phiếu đánh giá đang mở của một người: của tôi (myAppraisal) hoặc của người trong nhóm (phiếu nhận xét được giao).
+function appraisalOf(employeeId) {
+  const t = [...state.appraisal.tasks, ...state.appraisal.done].find((x) => x.employee.id === employeeId)
+  const task = t ? { taskId: t.id, task: t } : {}
+  const own = (m) => ({ cycle: m.cycle, period: m.period, template: m.template, ...task })
+  // Tài khoản mẫu: trưởng bộ phận dùng phiếu `mine`, nhân viên thường dùng `staffMine` (như myAppraisal).
+  if (employeeId === state.personas.manager?.id) return own(state.appraisal.mine)
+  if (employeeId === state.personas.staff?.id) return own(state.appraisal.staffMine ?? state.appraisal.mine)
+  if (employeeId === state.me.id) return own(myAppraisal())
+  if (t) return { cycle: t.cycle, period: { from: addDays(t.dueDate, -90), to: t.dueDate }, template: t.template, ...task }
+  return null
+}
+const canManageGoals = (employeeId) => employeeId !== state.me.id && (can('hr') || state.roster?.some((p) => p.id === employeeId) && state.team.some((m) => m.id === employeeId) && can('manager'))
+export async function getMemberAppraisal(employeeId) {
+  await delay()
+  if (!canManageGoals(employeeId)) throw new Error('Bạn không quản lý nhân viên này.')
+  const e = state.team.find((m) => m.id === employeeId) ?? personOf(employeeId)
+  const out = { employee: { id: e.id, name: e.name, designation: e.designation ?? '', department: e.department ?? '' }, inCycle: false }
+  const a = appraisalOf(employeeId)
+  if (!a) return clone(out)
+  const goals = goalsOf(employeeId, a.cycle)
+  const row = (state.teamAppraisal ?? []).find((x) => x.employeeId === employeeId)
+  return clone({
+    ...out, inCycle: true, cycle: a.cycle, period: a.period, template: { title: a.template.title, kras: krasOf(employeeId, a) },
+    goals: goals.map(goalOut), goalScore: goalScore(krasOf(employeeId, a), goals), selfDone: !!row?.selfDone,
+    feedback: a.taskId ? { taskId: a.taskId, status: a.task.status } : null,
+  })
+}
+export async function saveGoal(fields) {
+  await delay(300, 600)
+  const old = fields.id ? goalList().find((g) => g.id === fields.id) : null
+  const employee = old?.employee ?? fields.employee
+  if (!employee || !canManageGoals(employee)) throw new Error('Bạn không quản lý nhân viên này.')
+  const a = appraisalOf(employee)
+  if (!a) throw new Error('Nhân viên này chưa có kỳ đánh giá nào đang mở.')
+  const title = (fields.title ?? '').trim()
+  if (!title) throw new Error('Nhập tên mục tiêu.')
+  if (!krasOf(employee, a).some((k) => k.title === fields.kra)) throw new Error('Chọn KRA có trong mẫu đánh giá của nhân viên.')
+  const from = fields.from || a.period.from
+  const to = fields.to || a.period.to
+  if (to < from) throw new Error('Ngày kết thúc phải sau ngày bắt đầu.')
+  const values = { title: title.slice(0, 140), kra: fields.kra, description: (fields.description ?? '').trim(), from, to }
+  let g = old
+  if (g) Object.assign(g, values)
+  else {
+    g = { id: `DEMO-GOAL-${String(goalList().length + 1).padStart(3, '0')}`, employee, cycle: a.cycle, progress: 0, ...values }
+    goalList().push(g)
+  }
+  save()
+  return clone(goalOut(g))
+}
+export async function saveKraWeights(employee, weights) {
+  await delay(250, 450)
+  if (!canManageGoals(employee)) throw new Error('Bạn không quản lý nhân viên này.')
+  const a = appraisalOf(employee)
+  if (!a) throw new Error('Nhân viên này chưa có kỳ đánh giá nào đang mở.')
+  const w = Object.fromEntries(Object.entries(weights ?? {}).map(([k, v]) => [k, Number(v) || 0]))
+  if (Object.values(w).some((v) => v < 0 || v > 100)) throw new Error('Mỗi KRA từ 0 đến 100%.')
+  if (Math.abs(Object.values(w).reduce((n, v) => n + v, 0) - 100) > 0.01) throw new Error('Tổng % các KRA phải bằng 100%.')
+  if (Object.keys(w).some((k) => !(a.template.kras ?? []).some((x) => x.title === k))) throw new Error('Có KRA không thuộc phiếu đánh giá của nhân viên.')
+  ;(state.kraWeights ??= {})[`${employee}|${a.cycle}`] = Object.fromEntries((a.template.kras ?? []).map((k) => [k.title, w[k.title] ?? 0]))
+  save()
+  return clone(krasOf(employee, a))
+}
+function goalForEdit(id, progressOnly = false) {
+  const g = goalList().find((x) => x.id === id)
+  if (!g) throw new Error('Không tìm thấy mục tiêu.')
+  if (!(canManageGoals(g.employee) || (progressOnly && g.employee === state.me.id))) throw new Error('Bạn không có quyền với mục tiêu này.')
+  return g
+}
+export async function updateGoalProgress(id, progress) {
+  await delay(250, 450)
+  const g = goalForEdit(id, true)
+  const p = Number(progress)
+  if (!(p >= 0 && p <= 100)) throw new Error('Tiến độ từ 0 đến 100%.')
+  g.progress = p
+  save()
+  return clone(goalOut(g))
+}
+export async function deleteGoal(id) {
+  await delay(250, 450)
+  const g = goalForEdit(id)
+  state.goals = goalList().filter((x) => x !== g)
+  save()
+  return { ok: true }
+}
 // Trưởng bộ phận dùng mẫu Team Lead; tài khoản khác dùng mẫu cấp Nhân viên.
 const myAppraisal = () => (can('manager') ? state.appraisal.mine : state.appraisal.staffMine ?? state.appraisal.mine)
 export async function getAppraisal() {
@@ -592,8 +863,11 @@ export async function getAppraisal() {
     mine: {
       ...mine,
       selfScore: mine.selfRatings ? weightedScore(crit, mine.selfRatings) : null,
+      goals: goalsOf(state.me.id, mine.cycle).map(goalOut),
+      kras: krasOf(state.me.id, mine),
+      goalScore: goalScore(krasOf(state.me.id, mine), goalsOf(state.me.id, mine.cycle)),
+      canUpdateProgress: mine.status === 'open',
       feedbackAvg,
-      goalScore: mine.goals.length ? (mine.goals.reduce((n, g) => n + g.progress, 0) / mine.goals.length / 100) * 5 : null,
       // Kỳ còn mở thì Frappe HR chưa có điểm tổng (final_score); kỳ đã khóa thì lấy giá trị đã lưu nếu có.
       finalScore: mine.status === 'open' ? null : mine.finalScore ?? null,
     },
@@ -616,6 +890,7 @@ export async function getTeamAppraisals() {
       cycle: t?.cycle ?? null,
       dueDate: t?.dueDate ?? null,
       selfDone: !!row?.selfDone,
+      goalCount: t ? goalsOf(e.id, t.cycle).length : 0,
       feedback: t ? { taskId: t.id, status: t.status, score: t.score ?? null, submittedAt: t.submittedAt ?? null } : null,
     }
   })
@@ -933,6 +1208,7 @@ export async function getResignationOptions() {
 }
 export async function createResignation(fields) {
   await delay(500, 800)
+  if (!FEATURES.resignation) throw new Error('Chức năng xin nghỉ việc chưa mở trên app. Liên hệ Phòng Nhân sự.')
   if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm thời không gửi đơn trên app.')
   if (resActive(state.me.id)) throw new Error('Bạn đã có một đơn xin nghỉ việc đang xử lý hoặc đã duyệt.')
   if (!fields.lastDay || fields.lastDay < todayStr()) throw new Error('Chọn ngày làm việc cuối từ hôm nay trở đi.')

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Inbox, ChevronRight, Plus, UserPlus, UsersThree, FileXls, LoaderCircle } from '@/lib/icons.js'
+import { Inbox, ChevronRight, Plus, UserPlus, UsersThree, FileXls, LoaderCircle, CircleAlert } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -12,9 +12,10 @@ import { useProgressiveList } from '@/composables/useProgressiveList.js'
 import AlertText from '@/components/AlertText.vue'
 import ApplicantList from '@/components/ApplicantList.vue'
 import AttendanceBoard from '@/components/AttendanceBoard.vue'
+import BottomSheet from '@/components/BottomSheet.vue'
 import { isTodo } from '@/lib/applicants.js'
 import { api } from '@/api/index.js'
-import { hasRole, can } from '@/stores/session.js'
+import { hasRole, can, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
 import { relativeTime, fmtDate } from '@/lib/dates.js'
@@ -133,6 +134,61 @@ const hiringOptions = computed(() => [
   { value: 'requisitions', label: 'Đề nghị tuyển dụng', alert: hiringTodo.value ? 'có việc cần bạn làm' : undefined },
   { value: 'applicants', label: 'Hồ sơ ứng tuyển', alert: applicantTodo.value ? 'có hồ sơ cần xử lý' : undefined },
 ])
+// ----- Duyệt nhiều đơn (15/12/2026): chọn từng đơn hoặc chọn tất cả, duyệt hoặc từ chối một lần -----
+// Đơn sửa giờ vào – ra không chọn được: khi duyệt phải nhập giờ đã chốt cho từng đơn (mở đơn để duyệt).
+const canBulk = (r) => r.kind !== 'checkin'
+const selectable = computed(() => (approvals.data.value?.pending ?? []).filter(canBulk))
+const selected = ref([])
+const selectedRows = computed(() => selectable.value.filter((r) => selected.value.includes(r.id)))
+const allSelected = computed(() => selectable.value.length > 0 && selectedRows.value.length === selectable.value.length)
+const someSelected = computed(() => selectedRows.value.length > 0 && !allSelected.value)
+const toggleAll = () => { selected.value = allSelected.value ? [] : selectable.value.map((r) => r.id) }
+const bulkBar = computed(() => tab.value === 'approvals' && apView.value === 'pending' && selectedRows.value.length > 0)
+const bulkSheet = ref(null)
+const bulkDecision = ref('approved')
+const bulkNote = ref('')
+const bulkError = ref('')
+const bulkBusy = ref(false)
+function openBulk(d) {
+  bulkDecision.value = d
+  bulkError.value = ''
+  bulkSheet.value.open()
+}
+const bulkNames = computed(() => {
+  const names = [...new Set(selectedRows.value.map((r) => r.employeeName))]
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} và ${names.length - 3} người khác` : names.join(', ')
+})
+async function confirmBulk() {
+  if (bulkDecision.value === 'rejected' && !bulkNote.value.trim()) {
+    bulkError.value = 'Nhập lý do từ chối để người gửi biết cần sửa gì.'
+    document.getElementById('bulk-note')?.focus()
+    return
+  }
+  bulkBusy.value = true
+  try {
+    // Kỳ nghỉ tách hai đơn: xử lý một đơn là đơn kia đi theo, nên chỉ gửi một đơn của mỗi cặp.
+    const ids = []
+    const covered = new Set()
+    for (const r of selectedRows.value) {
+      if (covered.has(r.id)) continue
+      ids.push(r.id)
+      if (r.fields.pairId) covered.add(r.fields.pairId)
+    }
+    const res = await api.decideRequests(ids, bulkDecision.value, bulkNote.value)
+    const total = selectedRows.value.length
+    bulkSheet.value.close()
+    bulkNote.value = ''
+    selected.value = res.failed.map((f) => f.id)
+    const verb = bulkDecision.value === 'approved' ? 'duyệt' : 'từ chối'
+    if (res.failed.length) toast(`Đã ${verb} ${total - res.failed.length} đơn. ${res.failed.length} đơn chưa xử lý được: ${res.failed[0].error}`, 'error')
+    else toast(`Đã ${verb} ${total} đơn`, 'success')
+    await approvals.run()
+  } catch (e) {
+    bulkError.value = e.message
+  } finally {
+    bulkBusy.value = false
+  }
+}
 const reqLine = (r) => `${r.department} · cần ${r.positions} người`
 const reqChip = (r) => {
   if (r.status === 'approved') return r.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
@@ -158,7 +214,7 @@ const reqChip = (r) => {
       </button>
     </template>
   </AppBar>
-  <main id="main" class="page">
+  <main id="main" class="page" :class="{ 'page--with-action': bulkBar }">
 
     <!-- Duyệt đơn -->
     <template v-if="tab === 'approvals'">
@@ -168,23 +224,37 @@ const reqChip = (r) => {
         <Segmented v-model="apView" :options="apOptions" legend="Nhóm đơn" class="switch" />
         <section v-if="apView === 'pending'" aria-labelledby="p-title">
           <h2 id="p-title" class="visually-hidden">Chờ bạn duyệt</h2>
-          <p v-if="pendingCount" class="meta num chips-meta"><strong>{{ pendingCount }} đơn chờ bạn duyệt</strong>, mới nhất ở trên</p>
           <States v-if="!pendingCount" :icon="Inbox" title="Không còn đơn nào chờ duyệt" :text="apEmptyText" />
-          <div v-else class="group">
-            <RouterLink
-              v-for="r in apShown"
-              :key="r.id"
-              :to="{ name: 'approval-detail', params: { id: r.id } }"
-              class="item"
-              :class="{ 'item--unseen': !isSeen('approval', r.id) }"
-            >
-              <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
-              <span class="item__title"><AlertText :text="r.employeeName" :alert="isSeen('approval', r.id) ? '' : 'chưa xem'" /></span>
-              <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
-              <span class="item__line"><strong>{{ REQUEST_KINDS[r.kind].label }}</strong> · <span class="num">{{ requestParts(r).when }}</span></span>
-              <span class="item__meta">{{ [requestParts(r).detail, `Gửi ${relativeTime(r.createdAt)}`].filter(Boolean).join(' · ') }}</span>
-            </RouterLink>
-          </div>
+          <template v-else>
+            <!-- Chọn tất cả + số đơn. Ô chọn tất cả ở trạng thái lửng khi mới chọn một phần. -->
+            <div class="sel-head">
+              <label v-if="selectable.length" class="sel-check">
+                <input type="checkbox" :checked="allSelected" :indeterminate.prop="someSelected" @change="toggleAll" />
+                <span>Chọn tất cả</span>
+              </label>
+              <span class="meta num sel-count"><strong>{{ pendingCount }} đơn chờ bạn duyệt</strong><template v-if="selectedRows.length"> · đã chọn {{ selectedRows.length }}</template></span>
+            </div>
+            <div class="group">
+              <div v-for="r in apShown" :key="r.id" class="sel-row">
+                <label v-if="canBulk(r)" class="sel-row__check">
+                  <input v-model="selected" type="checkbox" :value="r.id" :aria-label="`Chọn đơn ${REQUEST_KINDS[r.kind].label.toLowerCase()} của ${r.employeeName}`" />
+                </label>
+                <span v-else class="sel-row__check" aria-hidden="true" />
+                <RouterLink
+                  :to="{ name: 'approval-detail', params: { id: r.id } }"
+                  class="item sel-row__item"
+                  :class="{ 'item--unseen': !isSeen('approval', r.id) }"
+                >
+                  <span class="item__title"><AlertText :text="r.employeeName" :alert="isSeen('approval', r.id) ? '' : 'chưa xem'" /></span>
+                  <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+                  <span class="item__line"><strong>{{ REQUEST_KINDS[r.kind].label }}</strong> · <span class="num">{{ requestParts(r).when }}</span></span>
+                  <!-- Lý do đưa ra ngoài thẻ (15/12/2026) để duyệt nhanh không cần mở từng đơn. -->
+                  <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
+                  <span class="item__meta">{{ [requestParts(r).detail, `Gửi ${relativeTime(r.createdAt)}`, !canBulk(r) && 'mở đơn để duyệt'].filter(Boolean).join(' · ') }}</span>
+                </RouterLink>
+              </div>
+            </div>
+          </template>
         </section>
 
         <section v-else aria-labelledby="d-title">
@@ -225,20 +295,22 @@ const reqChip = (r) => {
         <section v-if="appraisalGroup" :key="appraisalGroup.key" :aria-labelledby="`ap-${appraisalGroup.key}`">
           <h2 :id="`ap-${appraisalGroup.key}`" class="visually-hidden">{{ appraisalGroup.title }}</h2>
           <div class="group">
+            <!-- Mở một người: mục tiêu (giao, cập nhật tiến độ) và phiếu nhận xét (15/12/2026). -->
             <component
-              :is="m.feedback ? 'RouterLink' : 'div'"
+              :is="m.inCycle ? 'RouterLink' : 'div'"
               v-for="m in appraisalGroup.rows"
               :key="m.employee.id"
-              :to="m.feedback ? { name: 'feedback', params: { id: m.feedback.taskId } } : undefined"
+              :to="m.inCycle ? { name: 'member-appraisal', params: { id: m.employee.id } } : undefined"
               class="item"
             >
               <span class="avatar" aria-hidden="true">{{ initials(m.employee.name) }}</span>
               <span class="item__title">{{ m.employee.name }}</span>
               <!-- Trạng thái đã nói ở tiêu đề nhóm nên dòng không gắn nhãn lặp lại. -->
-              <ChevronRight v-if="m.feedback" :size="20" class="row__chev item__end" aria-hidden="true" />
+              <ChevronRight v-if="m.inCycle" :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line">{{ m.employee.designation }}<template v-if="m.template"> · cấp {{ m.template.level || m.template.title }}</template></span>
               <span v-if="m.inCycle" class="item__meta num">
                 {{ m.selfDone ? 'Đã tự đánh giá' : 'Chưa tự đánh giá' }}
+                · {{ m.goalCount ? `${m.goalCount} mục tiêu` : 'chưa giao mục tiêu' }}
                 · <template v-if="m.feedback.status === 'submitted'">điểm bạn chấm {{ fmtScore(m.feedback.score) }}/5</template>
                 <span v-else class="nowrap">hạn {{ fmtDate(m.dueDate) }}</span>
               </span>
@@ -375,10 +447,48 @@ const reqChip = (r) => {
       </template>
     </template>
   </main>
+
+  <!-- Duyệt nhiều đơn: chỉ hiện khi đã chọn ít nhất một đơn. -->
+  <div v-if="bulkBar" class="action-bar" v-bar-height="'--action-space'">
+    <div class="btn-row">
+      <button type="button" class="btn btn--secondary" @click="openBulk('rejected')">Từ chối</button>
+      <button type="button" class="btn btn--primary" @click="openBulk('approved')">Duyệt {{ selectedRows.length }} đơn</button>
+    </div>
+  </div>
+
+  <BottomSheet ref="bulkSheet" :title="bulkDecision === 'rejected' ? `Từ chối ${selectedRows.length} đơn` : `Duyệt ${selectedRows.length} đơn`">
+    <p class="lead bulk-lead">Đơn của {{ bulkNames }}.</p>
+    <div class="field">
+      <label class="field__label" for="bulk-note">
+        {{ bulkDecision === 'rejected' ? 'Lý do từ chối' : 'Ghi chú' }}
+        <span v-if="bulkDecision === 'rejected'" class="field__req" aria-hidden="true">*</span>
+      </label>
+      <textarea id="bulk-note" v-model="bulkNote" class="textarea" rows="3" maxlength="500" :required="bulkDecision === 'rejected'" :aria-invalid="!!bulkError || undefined" aria-describedby="bulk-hint bulk-err" @input="bulkError = ''" />
+      <span id="bulk-hint" class="field__hint">{{ bulkDecision === 'rejected' ? 'Mọi người gửi trong các đơn đã chọn đều thấy lý do này.' : 'Không bắt buộc. Người gửi thấy ghi chú này.' }}</span>
+      <span v-if="bulkError" id="bulk-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ bulkError }}</span>
+    </div>
+    <template #footer>
+      <button type="button" class="btn btn--block" :class="bulkDecision === 'rejected' ? 'btn--danger' : 'btn--primary'" :disabled="bulkBusy" @click="confirmBulk">
+        <LoaderCircle v-if="bulkBusy" :size="18" class="spin" aria-hidden="true" />
+        {{ bulkDecision === 'rejected' ? `Từ chối ${selectedRows.length} đơn` : `Duyệt ${selectedRows.length} đơn` }}
+      </button>
+    </template>
+  </BottomSheet>
 </template>
 
 <style scoped>
 .switch { margin-block-end: 16px; }
+/* Duyệt nhiều đơn: ô chọn tất cả và cột ô chọn bên trái mỗi đơn (vùng chạm 48px). */
+.sel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 4px 8px; }
+.sel-check { display: inline-flex; align-items: center; gap: 10px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
+.sel-check input, .sel-row__check input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--brand-red); }
+.sel-count { margin-inline-start: auto; }
+.sel-row { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: stretch; }
+.sel-row + .sel-row::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 12px; border-block-start: 1px solid var(--hairline); }
+.sel-row__check { display: grid; place-items: start center; padding-block-start: 16px; cursor: pointer; }
+.sel-row__item { padding-inline-start: 0; }
+.reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--ink); }
+.bulk-lead { margin-block-end: 16px; }
 .task + .task { margin-block-start: 20px; }
 .task__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; }
 .sentinel { min-block-size: 1px; margin-block-start: 12px; }

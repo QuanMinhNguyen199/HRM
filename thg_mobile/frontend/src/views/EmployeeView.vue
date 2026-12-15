@@ -18,10 +18,13 @@ const tenure = computed(() => {
   if (d.months) parts.push(`${d.months} tháng`)
   return parts.join(' ') || 'Dưới 1 tháng'
 })
+const GENDER = { Male: 'Nam', Female: 'Nữ', Other: 'Khác' }
 const groups = computed(() => {
   const x = e.value
   if (!x) return []
   return [
+    // Giới tính: trường chuẩn Employee.gender của Frappe (Male/Female hoặc tên THG tự đặt).
+    { title: 'Cá nhân', rows: [['Giới tính', GENDER[x.gender] ?? x.gender ?? '']] },
     { title: 'Công việc', rows: [['Mã nhân viên', x.id], ['Công ty', x.company], ['Nơi làm việc', x.branch], ['Quản lý trực tiếp', x.reportsTo], ['Ca làm việc', x.shift]] },
     { title: 'Hợp đồng', rows: [['Loại', x.employmentType], ['Ngày vào làm', fmtDate(x.dateOfJoining)], ['Thâm niên', tenure.value]] },
   ]

@@ -437,3 +437,11 @@ Người dùng gửi trang tham chiếu tối (yoin-fragrance.netlify.app) và y
 3. **[ĐX]** Lịch chấm công chỉ hiện T2–T6. THG có ngày làm thứ Bảy không?
 4. **[GĐ]** Câu "Mỗi tháng làm việc chính thức cộng 1 ngày, tối đa 12 ngày/năm" trên Trang chủ lấy từ màn Số dư phép hiện có. Cần Phòng Nhân sự xác nhận câu chữ.
 5. Có gộp file này vào `DESIGN.md` không?
+
+## Cập nhật 15/12/2026 (theo yêu cầu người dùng, đã áp vào code, chờ gộp vào DESIGN.md)
+
+- **Thanh tab chỉ còn icon.** Bỏ nhãn chữ dưới icon (DESIGN.md mục Thanh tab và token `--fs-tab` đang ghi có nhãn). Icon 26px, ô chạm cao 52px; tên tab vẫn có cho trình đọc màn hình (chữ ẩn) và hiện khi rê chuột (`title`). Tab đang chọn giữ viên đỏ nhạt và icon đặc. Lưu ý: ghi chú cũ (14/12/2026) từng bỏ phương án chỉ icon vì người dùng chữ to mất tên tab; nay người dùng chủ động chọn chỉ icon.
+- **Danh sách chọn nhiều (Duyệt đơn).** Cột ô chọn 48px bên trái thẻ, ô "Chọn tất cả" có trạng thái lửng, thanh hành động cuối màn chỉ hiện khi đã chọn ("Từ chối" phụ, "Duyệt n đơn" chính). Lý do của đơn hiện trên thẻ, tối đa 2 dòng.
+- **Bộ chọn lịch hẹn** (`SlotPicker`): ô ngày + danh sách giờ theo mốc 30 phút, thay cho ô datetime-local.
+- **Câu hỏi 3 ở trên (thứ Bảy)** gặp lại ở phiếu xác nhận ngày công: email mẫu của Kế toán ghi 24 ngày công cho kỳ 25/10–24/11/2026, app (T2–T6) tính 22.
+- **Icon thanh tab (15/12/2026, người dùng: icon hơi xấu; giữ Phosphor):** Quản lý đổi `UsersThree` → `SquaresFour` (lưới bốn ô), Cá nhân đổi `UserCircle` → `User`; Trang chủ, Đơn từ, Tin tức giữ nguyên. Cỡ 24px. Tab đang chọn vẫn bản `fill`.

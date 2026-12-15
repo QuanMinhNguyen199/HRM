@@ -26,6 +26,8 @@ export function buildDemo() {
     // Hơn 5 năm thâm niên để bản minh họa có ngày phép thâm niên (15/12/2026); nhân viên thường dưới 5 năm.
     dateOfJoining: D(-5 * 365 - 40),
     employmentType: 'Chính thức',
+    // Giới tính (Employee.gender, giá trị Frappe "Male"/"Female"), minh họa: nghỉ thai sản chỉ hiện với nữ.
+    gender: 'Male',
     // Loại hợp đồng (Employee.thg_contract_type), dùng tính thời hạn báo trước khi nghỉ việc.
     contractType: 'Không xác định thời hạn',
     reportsTo: 'Trịnh Văn Khôi',
@@ -47,6 +49,7 @@ export function buildDemo() {
     hr: {
       ...me, id: 'GEO-DEMO-31', name: 'Trần Thu Trang', designation: 'HR Executive', department: 'Hành chính – Nhân sự',
       email: 'thutrang.tran@example.com', phone: '0900 000 131', dateOfJoining: D(-900), reportsTo: 'Nguyễn Hoài Nam', roles: ['employee', 'hr', 'accounts'],
+      gender: 'Female',
     },
     // Ban Giám đốc: duyệt bước cuối, quản lý nhân viên, không chấm công (14/12/2026).
     director: {
@@ -335,10 +338,6 @@ export function buildDemo() {
       period: { from: D(-70), to: D(20) },
       template: teamLeadTemplate,
       status: 'open',
-      goals: [
-        { kra: 'Đào tạo & chia sẻ', title: 'Tổ chức 3 buổi chia sẻ nội bộ về RAG', progress: 67 },
-        { kra: 'Cải tiến quy trình', title: 'Chuẩn hóa quy trình review code của nhóm', progress: 40 },
-      ],
       selfRatings: null,
       selfReflection: '',
       feedbackReceived: [
@@ -353,10 +352,6 @@ export function buildDemo() {
       period: { from: D(-70), to: D(20) },
       template: staffTemplate,
       status: 'open',
-      goals: [
-        { kra: 'Hoàn thành công việc được giao', title: 'Đưa pipeline triển khai model lên môi trường production', progress: 75 },
-        { kra: 'Phát triển chuyên môn', title: 'Viết tài liệu vận hành cụm Kubernetes', progress: 30 },
-      ],
       selfRatings: null,
       selfReflection: '',
       feedbackReceived: [{ ratings: huyRatings, comment: huyFeedback.comment, at: huyFeedback.submittedAt }],

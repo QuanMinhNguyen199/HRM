@@ -210,6 +210,8 @@ def get_employee():
         "phone": e.cell_number or "",
         "dateOfJoining": _d(e.date_of_joining),
         "employmentType": e.employment_type or "",
+        # Giới tính (Employee.gender, trường chuẩn của Frappe): nghỉ thai sản chỉ dành cho nữ (người dùng 15/12/2026).
+        "gender": e.gender or "",
         "reportsTo": manager,
         "shift": shift,
         "roles": _roles(),
@@ -356,9 +358,12 @@ def get_form_options():
     start = add_days(nowdate(), -31)
     end = f"{getdate(nowdate()).year + 1}-12-31"
     holidays = sorted(_holidays([me], start, end).get(me, set()))
+    # Nghỉ thai sản chỉ dành cho nữ: hồ sơ không ghi giới tính nữ thì không có loại nghỉ này (15/12/2026).
+    female = _is_female(me)
     return {
         "leaveTypes": [{"name": b["name"], "role": b["role"], "remaining": b["remaining"],
-                        "includeHoliday": b["name"] in include} for b in balances],
+                        "includeHoliday": b["name"] in include} for b in balances
+                       if b["role"] != "maternity" or female],
         "holidays": holidays,
         "annual": _annual_info(me, balances),
         "approver": _user_name(approver),
@@ -375,6 +380,11 @@ TAG_RE = re.compile(r"\[(Nghỉ Đột Xuất|QUÁ HẠN 24H - TRỪ HỆ SỐ X
 
 
 AFTER_ROLES = ("sick", "maternity")  # được gửi đơn sau khi nghỉ
+FEMALE = {"female", "nữ", "nu"}  # giá trị Gender của Frappe (bản tiếng Anh hoặc THG đặt tên tiếng Việt)
+
+
+def _is_female(employee):
+    return (frappe.db.get_value("Employee", employee, "gender") or "").strip().lower() in FEMALE
 
 
 def _own_upload(url):
@@ -414,6 +424,8 @@ def _leave_policy(me, f):
     tags = []
     if role == "sick" and not _own_upload((f.get("certificate") or {}).get("url")):
         frappe.throw(_("Thiếu giấy chứng nhận của bệnh viện. Đính kèm ảnh hoặc PDF rồi gửi lại."))
+    if role == "maternity" and not _is_female(me):
+        frappe.throw(_("Nghỉ thai sản chỉ dành cho nhân viên nữ. Hồ sơ chưa ghi giới tính thì liên hệ Phòng Nhân sự."))
     sudden = start <= getdate(nowdate()) and role not in AFTER_ROLES
     if sudden:
         tags.append(TAG_SUDDEN)
@@ -930,6 +942,39 @@ def decide_request(name, decision, note="", times=None):
 
 
 @frappe.whitelist()
+def decide_requests(names, decision, note=""):
+    """Duyệt hoặc từ chối nhiều đơn một lần (người dùng 15/12/2026: chọn nhiều + chọn tất cả). Từ chối dùng chung một lý do.
+    Mỗi đơn chạy trong savepoint riêng: đơn lỗi được hoàn tác và báo lại, các đơn khác vẫn được xử lý.
+    Đơn sửa giờ vào – ra không duyệt hàng loạt được (cần nhập giờ đã chốt cho từng đơn)."""
+    names = frappe.parse_json(names) if isinstance(names, str) else names
+    if not names:
+        frappe.throw(_("Chọn ít nhất một đơn."))
+    if decision == "rejected" and not (note or "").strip():
+        frappe.throw(_("Nhập lý do từ chối để người gửi biết cần sửa gì."))
+    done, failed, cascaded = [], [], set()
+    for i, name in enumerate(names[:100]):
+        if name in cascaded:  # đơn đi cùng kỳ nghỉ đã tách, đã được xử lý theo đơn kia
+            done.append(name)
+            continue
+        sp = f"thg_bulk_{i}"
+        frappe.db.savepoint(sp)
+        try:
+            kind, doc = _find(name)
+            if kind == "checkin":
+                frappe.throw(_("Đơn sửa giờ vào – ra cần nhập giờ đã chốt, hãy mở đơn để duyệt."))
+            pair = _pair_of(doc) if kind == "leave" else None
+            decide_request(name, decision, note)
+            done.append(name)
+            if pair:
+                cascaded.add(pair.name)
+        except Exception as e:
+            frappe.db.rollback(save_point=sp)
+            failed.append({"id": name, "error": frappe.utils.strip_html(str(e)) or _("Không xử lý được đơn này.")})
+            frappe.local.message_log = []
+    return {"done": done, "failed": failed}
+
+
+@frappe.whitelist()
 def get_team():
     _require("manager")
     me = _employee()
@@ -1150,7 +1195,8 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None):
         item.update({"status": "leave", "excused": "leave", "leaveType": (approved or {}).get("leaveType")})
     elif is_half:
         session = approved.get("session")
-        item.update({"status": f"half_{session}" if session else "half", "half": {"session": session}, "excused": "half"})
+        item.update({"status": f"half_{session}" if session else "half", "half": {"session": session}, "excused": "half",
+                     "leaveType": approved.get("leaveType")})
         # Ngày đã qua mà thiếu log của buổi phải làm: chỉ báo để gửi đơn sửa giờ, không tính muộn, sớm.
         if ds < today:
             item["halfGap"] = "none" if tin is None else "out" if tout is None else None
@@ -1532,6 +1578,265 @@ def get_payslip(name):
     }
 
 
+# ---------------------------------------------------------------- xác nhận ngày công
+# Phiếu xác nhận ngày công theo kỳ lương (người dùng chốt 15/12/2026): app tự tổng hợp từ bảng công (Attendance,
+# Employee Checkin, đơn nghỉ đã duyệt) và TỰ PHÁT HÀNH khi kỳ kết thúc (job hằng ngày auto_publish_workdays, từ ngày 25);
+# nhân viên xác nhận đúng hoặc báo sai kèm ghi chú. Số liệu chụp lại lúc phát hành, không tự đổi theo dữ liệu sau đó;
+# Kế toán bấm "Tổng hợp lại" cho người báo sai sau khi sửa dữ liệu. Phiếu lương vẫn hiện theo email Frappe đã gửi.
+# Ngày công chuẩn: thứ Hai – thứ Sáu 1 công, thứ Bảy nửa công (THG làm hybrid tại nhà sáng thứ Bảy, người dùng
+# 15/12/2026), trừ ngày lễ. Khớp email mẫu kỳ 25/10–24/11/2026: 22 + 4 × 0,5 = 24.
+# GIẢ ĐỊNH, chờ Kế toán xác nhận: thứ Bảy tính là đã làm (không chấm công), trừ khi có đơn nghỉ đã duyệt phủ ngày đó;
+# "không phép" = ngày làm việc không có giờ vào và không có đơn nghỉ đã duyệt; "tạm ứng" = số ngày ghi
+# [Tạm Ứng Phép: n ngày] trên đơn nghỉ đã duyệt bắt đầu trong kỳ.
+WD_DOCTYPE = "THG Workday Confirmation"
+WD_STATUS = {"Chờ xác nhận": "pending", "Đã xác nhận": "confirmed", "Báo sai": "disputed"}
+WD_STATUS_VALUE = {v: k for k, v in WD_STATUS.items()}
+WD_FIELDS = ["name", "employee", "employee_name", "department", "period_start", "period_end", "status", "published_by",
+             "published_on", "responded_on", "standard_days", "worked_days", "leave_days", "paid_leave_days",
+             "unpaid_leave_days", "absent_days", "advance_days", "note"]
+
+
+def _wd_period(month):
+    """"YYYY-MM" → (ngày 25 tháng trước, ngày 24 tháng này)."""
+    try:
+        end = datetime.strptime(f"{month}-24", "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        frappe.throw(_("Kỳ lương không hợp lệ."))
+    return str(getdate(add_days(add_months(end, -1), 1))), str(end)
+
+
+def _wd_can_publish():
+    return "attendance.company" in _perms() or "accounts" in _roles()
+
+
+def _public_holidays(employees, start, end):
+    """{employee: {ngày lễ}} trong Holiday List, bỏ các dòng nghỉ hằng tuần (weekly_off) như thứ Bảy, Chủ nhật."""
+    info = frappe.get_all("Employee", filters={"name": ["in", employees]}, fields=["name", "holiday_list", "company"],
+                          limit_page_length=0)
+    lists = {e.name: e.holiday_list or (frappe.get_cached_value("Company", e.company, "default_holiday_list") if e.company else None)
+             for e in info}
+    rows = frappe.get_all("Holiday", fields=["parent", "holiday_date"], limit_page_length=0,
+                          filters={"parent": ["in", [x for x in set(lists.values()) if x] or [""]],
+                                   "holiday_date": ["between", [start, end]], "weekly_off": 0})
+    by_list = {}
+    for r in rows:
+        by_list.setdefault(r.parent, set()).add(str(r.holiday_date))
+    return {emp: by_list.get(hl, set()) for emp, hl in lists.items()}
+
+
+def _wd_summaries(employees, start, end):
+    """{employee: số liệu của kỳ} từ bảng công (_rows_by_employee), đơn nghỉ đã duyệt và thứ Bảy nửa công."""
+    lwp = {n for n, r in _leave_roles().items() if r == "lwp"}
+    advance = {}
+    for la in frappe.get_all("Leave Application", fields=["employee", "description"], limit_page_length=0,
+                             filters={"employee": ["in", employees], "status": "Approved", "docstatus": 1,
+                                      "from_date": ["between", [start, end]]}):
+        advance[la.employee] = advance.get(la.employee, 0) + flt(_parse_leave_tags(la.description)[1].get("advanceDays"))
+    # Thứ Bảy: nửa công, trừ ngày lễ; đơn nghỉ cả ngày đã duyệt phủ thứ Bảy thì nửa công đó là ngày nghỉ.
+    public = _public_holidays(employees, start, end)
+    sat_leave = {}
+    for la in frappe.get_all("Leave Application", fields=["employee", "from_date", "to_date", "leave_type", "half_day"],
+                             limit_page_length=0,
+                             filters={"employee": ["in", employees], "status": "Approved", "docstatus": 1,
+                                      "from_date": ["<=", end], "to_date": [">=", start]}):
+        d, last = max(getdate(la.from_date), getdate(start)), min(getdate(la.to_date), getdate(end))
+        while d <= last:
+            if d.weekday() == 5 and not (la.half_day and la.from_date == la.to_date):
+                sat_leave[(la.employee, str(d))] = la.leave_type
+            d = getdate(add_days(d, 1))
+    saturdays = []
+    d = getdate(start)
+    while d <= getdate(end):
+        if d.weekday() == 5:
+            saturdays.append(str(d))
+        d = getdate(add_days(d, 1))
+    out = {}
+    for emp, rows in _rows_by_employee(employees, start, end).items():
+        s = {"standard": 0.0, "worked": 0.0, "paid": 0.0, "unpaid": 0.0, "absent": 0.0, "details": []}
+        for r in sorted(rows, key=lambda x: x["date"]):
+            s["standard"] += 1
+            st = r["status"]
+            off = 1 if st == "leave" else 0.5 if st.startswith("half") else 0
+            if off:
+                unpaid = r.get("leaveType") in lwp
+                s["unpaid" if unpaid else "paid"] += off
+                s["worked"] += 1 - off
+                s["details"].append({"date": r["date"], "days": off, "type": r.get("leaveType") or "", "kind": "unpaid" if unpaid else "paid"})
+            elif st == "absent":
+                s["absent"] += 1
+                s["details"].append({"date": r["date"], "days": 1, "type": "", "kind": "absent"})
+            else:
+                s["worked"] += 1  # đi làm, đi muộn, về sớm, thiếu giờ ra, làm từ xa, công tác
+        for ds in saturdays:
+            if ds in public.get(emp, set()):
+                continue
+            s["standard"] += 0.5
+            lt = sat_leave.get((emp, ds))
+            if lt:
+                unpaid = lt in lwp
+                s["unpaid" if unpaid else "paid"] += 0.5
+                s["details"].append({"date": ds, "days": 0.5, "type": lt, "kind": "unpaid" if unpaid else "paid"})
+            else:
+                s["worked"] += 0.5
+        s["details"].sort(key=lambda x: x["date"])
+        s["advance"] = advance.get(emp, 0)
+        out[emp] = s
+    return out
+
+
+def _wd_out(d, full=False):
+    out = {
+        "id": d.name, "employee": {"id": d.employee, "name": d.employee_name, "department": (d.department or "").rsplit(" - ", 1)[0]},
+        "from": _d(d.period_start), "to": _d(d.period_end), "status": WD_STATUS.get(d.status, "pending"),
+        "publishedOn": _iso(d.published_on), "respondedOn": _iso(d.responded_on) if d.responded_on else None,
+        "standard": flt(d.standard_days), "worked": flt(d.worked_days), "leave": flt(d.leave_days),
+        "paidLeave": flt(d.paid_leave_days), "unpaidLeave": flt(d.unpaid_leave_days), "absent": flt(d.absent_days),
+        "advance": flt(d.advance_days), "note": d.note or "",
+    }
+    if full:
+        out["details"] = frappe.parse_json(d.leave_details) if d.get("leave_details") else []
+        out["mine"] = d.employee == _employee(required=False)
+        out["canRespond"] = out["mine"] and out["status"] == "pending"
+        out["canRecompute"] = _wd_can_publish() and not out["mine"]
+    return out
+
+
+def _wd_notify(users, subject, name, body=""):
+    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+    users = [u for u in set(users) if u and u != frappe.session.user]
+    if users:
+        enqueue_create_notification(users, {"type": "Alert", "document_type": WD_DOCTYPE, "document_name": name,
+                                            "subject": subject, "email_content": body})
+
+
+@frappe.whitelist()
+def list_workdays():
+    """Phiếu xác nhận ngày công của người đang đăng nhập, kỳ mới nhất trước."""
+    me = _employee()
+    return [_wd_out(d) for d in frappe.get_all(WD_DOCTYPE, filters={"employee": me}, fields=WD_FIELDS,
+                                                order_by="period_end desc", limit=24)]
+
+
+def _wd_get(name):
+    d = frappe.get_doc(WD_DOCTYPE, name)
+    if d.employee != _employee(required=False) and not _wd_can_publish():
+        frappe.throw(_("Không tìm thấy phiếu này, hoặc bạn không có quyền xem."), frappe.DoesNotExistError)
+    return d
+
+
+@frappe.whitelist()
+def get_workday(name):
+    return _wd_out(_wd_get(name), full=True)
+
+
+@frappe.whitelist()
+def respond_workday(name, decision, note=""):
+    """Nhân viên xác nhận đúng hoặc báo sai (bắt buộc ghi chú). Báo sai thì người phát hành và Kế toán nhận thông báo."""
+    d = _wd_get(name)
+    if d.employee != _employee(required=False):
+        frappe.throw(_("Chỉ người có phiếu này được xác nhận."))
+    if WD_STATUS.get(d.status) != "pending":
+        frappe.throw(_("Phiếu này đã được trả lời."))
+    note = (note or "").strip()
+    if decision == "disputed" and not note:
+        frappe.throw(_("Ghi rõ ngày hoặc số nào chưa đúng để Kế toán kiểm tra."))
+    if decision not in ("confirmed", "disputed"):
+        frappe.throw(_("Lựa chọn không hợp lệ."))
+    d.db_set({"status": WD_STATUS_VALUE[decision], "note": note if decision == "disputed" else "", "responded_on": now_datetime()})
+    if decision == "disputed":
+        users = {d.published_by} | _perm_users("attendance.company") | set(_role_users(ACCOUNTS_ROLES))
+        _wd_notify(users, f"{d.employee_name} báo sai phiếu ngày công kỳ {str(d.period_end)[5:7]}/{str(d.period_end)[:4]}", d.name, note)
+    return _wd_out(d, full=True)
+
+
+@frappe.whitelist()
+def list_workday_periods():
+    """Các kỳ đã phát hành (12 kỳ gần nhất) kèm số phiếu theo trạng thái, và kỳ gần nhất đã kết thúc để phát hành."""
+    if not _wd_can_publish():
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+    rows = frappe.db.sql(f"""select period_end, status, count(*) n from `tab{WD_DOCTYPE}`
+                             group by period_end, status order by period_end desc""", as_dict=True)
+    periods = {}
+    for r in rows:
+        month = str(r.period_end)[:7]
+        p = periods.setdefault(month, {"month": month, "pending": 0, "confirmed": 0, "disputed": 0})
+        p[WD_STATUS.get(r.status, "pending")] += r.n
+    today = getdate(nowdate())
+    latest = today if today.day > 24 else getdate(add_months(today, -1))
+    # Kỳ đang chạy: phiếu tự phát hành ngày 25 của tháng kết thúc kỳ.
+    running = getdate(add_months(today, 1)) if today.day > 24 else today
+    return {"periods": list(periods.values())[:12], "latestClosed": str(latest)[:7], "nextPublish": f"{str(running)[:7]}-25"}
+
+
+@frappe.whitelist()
+def get_workday_period(month):
+    """Mọi phiếu của một kỳ cho người phát hành: báo sai trước, rồi chờ xác nhận, rồi đã xác nhận."""
+    if not _wd_can_publish():
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+    start, end = _wd_period(month)
+    order = {"disputed": 0, "pending": 1, "confirmed": 2}
+    rows = [_wd_out(d) for d in frappe.get_all(WD_DOCTYPE, filters={"period_end": end}, fields=WD_FIELDS, limit_page_length=0)]
+    rows.sort(key=lambda r: (order[r["status"]], r["employee"]["name"]))
+    return {"month": month, "from": start, "to": end, "rows": rows}
+
+
+@frappe.whitelist()
+def publish_workdays(month, employee):
+    """Tổng hợp lại phiếu của một người (sau khi Kế toán sửa dữ liệu cho người báo sai): số liệu tính lại, phiếu về
+    Chờ xác nhận. Phát hành cả kỳ do job tự chạy (auto_publish_workdays), không có nút trên app."""
+    if not _wd_can_publish():
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+    if not employee:
+        frappe.throw(_("Chọn phiếu cần tổng hợp lại."))
+    return _wd_publish(month, employee, frappe.session.user)
+
+
+def auto_publish_workdays():
+    """Job hằng ngày (hooks.py): từ ngày 25, phát hành phiếu của kỳ vừa kết thúc cho người chưa có phiếu (gồm cả người
+    mới vào làm trong kỳ). Chạy lại nhiều lần không tạo trùng."""
+    if not frappe.db.table_exists(WD_DOCTYPE):
+        return
+    today = getdate(nowdate())
+    if today.day <= 24:
+        return
+    _wd_publish(str(today)[:7])
+
+
+def _wd_publish(month, employee=None, by=None):
+    start, end = _wd_period(month)
+    if getdate(end) >= getdate(nowdate()):
+        frappe.throw(_("Kỳ này chưa kết thúc. Phát hành được từ ngày 25."))
+    if employee:
+        employees = [employee]
+    else:
+        employees = frappe.get_all("Employee", filters={"status": "Active"}, pluck="name", limit_page_length=0)
+        skip = _untracked(employees)
+        employees = [e for e in employees if e not in skip]
+        have = set(frappe.get_all(WD_DOCTYPE, filters={"period_end": end}, pluck="employee", limit_page_length=0))
+        employees = [e for e in employees if e not in have]
+    summaries = _wd_summaries(employees, start, end) if employees else {}
+    created = 0
+    label = f"{month[5:7]}/{month[:4]}"
+    for emp, s in summaries.items():
+        values = {
+            "period_start": start, "period_end": end, "status": WD_STATUS_VALUE["pending"], "note": "", "responded_on": None,
+            "published_by": by, "published_on": now_datetime(),
+            "standard_days": s["standard"], "worked_days": s["worked"], "leave_days": s["paid"] + s["unpaid"] + s["absent"],
+            "paid_leave_days": s["paid"], "unpaid_leave_days": s["unpaid"], "absent_days": s["absent"],
+            "advance_days": s["advance"], "leave_details": json.dumps(s["details"], ensure_ascii=False),
+        }
+        name = frappe.db.get_value(WD_DOCTYPE, {"employee": emp, "period_end": end})
+        if name:
+            frappe.db.set_value(WD_DOCTYPE, name, values)
+        else:
+            name = frappe.get_doc({"doctype": WD_DOCTYPE, "employee": emp, **values}).insert(ignore_permissions=True).name
+        created += 1
+        user = frappe.db.get_value("Employee", emp, "user_id")
+        _wd_notify([user], f"Phiếu ngày công kỳ {label} đã có", name, "Việc tiếp theo: kiểm tra và xác nhận ngày công.")
+    return {"count": created}
+
+
 # ---------------------------------------------------------------- trang chủ
 @frappe.whitelist()
 def get_home():
@@ -1551,7 +1856,7 @@ def get_home():
     unread = frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})
     issues = list_issues()
     late = {k: v for k, v in get_late_allowance().items() if k != "days"}
-    res_todo = list_resignations()["todo"] if roles != ["employee"] else []
+    res_todo = list_resignations()["todo"] if RESIGNATION_ENABLED and roles != ["employee"] else []
     return {
         "late": late,
         "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA)},
@@ -1576,8 +1881,14 @@ def get_home():
         "requisitionsUnposted": sum(1 for r in list_requisitions()["processed"] if r["status"] == "approved" and not r.get("jobId"))
                                 if "jobs.manage" in _perms() else 0,
         # Phỏng vấn nghỉ việc: Phòng Nhân sự cần hẹn lịch; người nghỉ chưa điền phiếu khảo sát.
-        "exitToSchedule": frappe.db.count(RES_DOCTYPE, {"status": RES_STATUS_VALUE["approved"], "exit_status": EXIT_STATUS_VALUE["todo"],
+        "exitToSchedule": 0 if not RESIGNATION_ENABLED else frappe.db.count(RES_DOCTYPE, {"status": RES_STATUS_VALUE["approved"], "exit_status": EXIT_STATUS_VALUE["todo"],
                                                         "employee": ["!=", _employee(required=False) or ""]}) if "hr" in roles else 0,
+        # Phiếu xác nhận ngày công: nhân viên chưa trả lời; người phát hành xem phiếu bị báo sai.
+        # Chưa migrate doctype mới thì không đếm, để Trang chủ không lỗi.
+        "workdaysPending": frappe.db.count(WD_DOCTYPE, {"employee": _employee(required=False) or "", "status": WD_STATUS_VALUE["pending"]})
+                           if frappe.db.table_exists(WD_DOCTYPE) else 0,
+        "workdaysDisputed": frappe.db.count(WD_DOCTYPE, {"status": WD_STATUS_VALUE["disputed"]})
+                            if frappe.db.table_exists(WD_DOCTYPE) and _wd_can_publish() else 0,
         "latestIssue": issues[0] if issues else None,
         "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],
         "unread": unread,
@@ -1590,6 +1901,10 @@ def _stars(v):
     return round(flt(v) * 5) if v is not None else None
 
 
+# Rà soát 15/12/2026: app chỉ hiện phần hai phía cùng có và nối với nhau. Mục tiêu dùng doctype Goal của Frappe HR, đủ
+# hai phía (người dùng chốt cùng ngày): trưởng bộ phận (hoặc Phòng Nhân sự) giao, sửa, xóa mục tiêu theo KRA của mẫu
+# đánh giá; nhân viên và trưởng bộ phận cập nhật tiến độ; điểm mục tiêu là Appraisal.total_score do Frappe tính.
+# Employee Performance Feedback chỉ chấm Rating Criteria, không chấm KRA.
 def _template(name):
     t = frappe.get_doc("Appraisal Template", name)
     return {
@@ -1597,6 +1912,57 @@ def _template(name):
         "kras": [{"title": k.key_result_area, "weight": flt(k.per_weightage)} for k in t.goals],
         "criteria": [{"title": c.criteria, "weight": flt(c.per_weightage)} for c in t.rating_criteria],
     }
+
+
+GOAL_FIELDS = ["name", "goal_name", "kra", "progress", "start_date", "end_date", "description", "employee", "appraisal_cycle"]
+
+
+def _goal_out(g):
+    return {"id": g.name, "title": g.goal_name, "kra": g.kra or "", "progress": flt(g.progress),
+            "from": _d(g.start_date), "to": _d(g.end_date), "description": frappe.utils.strip_html(g.description or "")}
+
+
+def _goals(employee, cycle):
+    """Mục tiêu (lá, không tính mục tiêu nhóm) của một người trong một kỳ, cũ trước."""
+    return [_goal_out(g) for g in frappe.get_all("Goal", fields=GOAL_FIELDS, order_by="creation asc", limit_page_length=0,
+                                                 filters={"employee": employee, "appraisal_cycle": cycle, "is_group": 0})]
+
+
+def _appraisal_kras(appraisal, template=None):
+    """Trọng số KRA của riêng phiếu Appraisal này (bảng appraisal_kra, tổng 100%; trưởng bộ phận chỉnh khi giao mục tiêu,
+    người dùng chốt 15/12/2026). Phiếu chưa có bảng KRA thì lấy trọng số của mẫu."""
+    rows = frappe.get_all("Appraisal KRA", filters={"parent": appraisal, "parenttype": "Appraisal", "parentfield": "appraisal_kra"},
+                          fields=["kra", "per_weightage"], order_by="idx asc")
+    if rows:
+        return [{"title": r.kra, "weight": flt(r.per_weightage)} for r in rows]
+    return _template(template)["kras"] if template else []
+
+
+def _open_appraisal(employee):
+    """Phiếu Appraisal của người này trong kỳ đang mở (In Progress), hoặc None."""
+    cycles = frappe.get_all("Appraisal Cycle", filters={"status": "In Progress"}, pluck="name")
+    return frappe.db.get_value("Appraisal", {"employee": employee, "appraisal_cycle": ["in", cycles or [""]], "docstatus": 0},
+                               ["name", "appraisal_template", "appraisal_cycle", "total_score"], as_dict=True,
+                               order_by="creation desc")
+
+
+def _can_manage_goals(employee):
+    """Trưởng bộ phận trực tiếp (Reports To) hoặc Phòng Nhân sự; không tự giao mục tiêu cho mình."""
+    me = _employee(required=False)
+    if not me or employee == me:
+        return False
+    return "hr" in _roles() or frappe.db.get_value("Employee", employee, "reports_to") == me
+
+
+def _refresh_goal_score(appraisal):
+    """Tính lại điểm mục tiêu trên Appraisal sau khi đổi mục tiêu. Frappe HR thường tự làm khi lưu Goal (kỳ chọn
+    Automated Based on Goal Progress); gọi lại để chắc, bỏ qua nếu bản Frappe HR không có hàm này."""
+    try:
+        a = frappe.get_doc("Appraisal", appraisal)
+        if hasattr(a, "set_goal_score"):
+            a.set_goal_score(update=True)
+    except Exception:
+        frappe.log_error(title="THG: tính lại điểm mục tiêu")
 
 
 def _weighted(criteria, ratings):
@@ -1626,19 +1992,18 @@ def get_appraisal():
             # Không trả tên người nhận xét (phương án mặc định, chờ THG xác nhận chính sách).
             feedback.append({"ratings": {r.criteria: _stars(r.rating) for r in rows},
                              "comment": frappe.utils.strip_html(fb.feedback or ""), "at": _iso(fb.modified)})
-        goals = [{"kra": g.kra, "title": g.goal_name, "progress": flt(g.progress)}
-                 for g in frappe.get_all("Goal", filters={"employee": me, "appraisal_cycle": a.appraisal_cycle},
-                                         fields=["kra", "goal_name", "progress"])]
         fb_avg = sum(_weighted(tpl["criteria"], f["ratings"]) or 0 for f in feedback) / len(feedback) if feedback else None
         mine = {
             "id": a.name, "cycle": cycle.cycle_name,
             "period": {"from": _d(cycle.start_date), "to": _d(cycle.end_date)},
             "template": tpl, "status": "open" if cycle.status == "In Progress" else "closed",
-            "goals": goals, "selfRatings": self_ratings, "selfReflection": frappe.utils.strip_html(a.reflections or ""),
+            "kras": _appraisal_kras(a.name, a.appraisal_template),
+            "goals": _goals(me, a.appraisal_cycle), "canUpdateProgress": cycle.status == "In Progress" and a.docstatus == 0,
+            "goalScore": flt(a.total_score) if a.total_score else None,
+            "selfRatings": self_ratings, "selfReflection": frappe.utils.strip_html(a.reflections or ""),
             "feedbackReceived": feedback,
             "selfScore": _weighted(tpl["criteria"], self_ratings) if self_ratings else None,
             "feedbackAvg": fb_avg,
-            "goalScore": flt(a.total_score) if a.total_score else None,
             # Điểm tổng do Frappe HR tính theo công thức của kỳ (Appraisal.final_score). App không tự tính lại.
             "finalScore": flt(a.get("final_score")) if a.get("final_score") else None,
         }
@@ -1698,6 +2063,7 @@ def get_team_appraisals():
             # Tên cấp bậc = tên mẫu (THG đặt tên mẫu theo cấp, ví dụ "Mẫu đánh giá Team Lead").
             "template": {"title": tpl["title"], "level": tpl["title"].replace("Mẫu đánh giá", "").strip()},
             "cycle": cycle.cycle_name, "dueDate": _d(cycle.end_date),
+            "goalCount": frappe.db.count("Goal", {"employee": e.name, "appraisal_cycle": a.appraisal_cycle, "is_group": 0}),
             # Tự đánh giá lưu ở bảng con self_ratings của Appraisal (cùng doctype con Employee Feedback Rating).
             "selfDone": bool(frappe.db.count("Employee Feedback Rating",
                                              {"parent": a.name, "parenttype": "Appraisal", "parentfield": "self_ratings"})),
@@ -1705,6 +2071,133 @@ def get_team_appraisals():
                          "submittedAt": _iso(fb.modified) if fb else None},
         })
     return {"members": members}
+
+
+@frappe.whitelist()
+def get_member_appraisal(employee):
+    """Trưởng bộ phận (hoặc Phòng Nhân sự) xem một người trong kỳ đang mở: mẫu, mục tiêu theo KRA, điểm mục tiêu,
+    đã tự đánh giá chưa, phiếu nhận xét của mình."""
+    if not _can_manage_goals(employee):
+        frappe.throw(_("Bạn không quản lý nhân viên này."), frappe.PermissionError)
+    e = frappe.db.get_value("Employee", employee, ["name", "employee_name", "designation", "department"], as_dict=True)
+    out = {"employee": {"id": e.name, "name": e.employee_name, "designation": e.designation or "",
+                        "department": (e.department or "").rsplit(" - ", 1)[0]}, "inCycle": False}
+    a = _open_appraisal(employee)
+    if not a:
+        return out
+    cycle = frappe.db.get_value("Appraisal Cycle", a.appraisal_cycle, ["cycle_name", "start_date", "end_date"], as_dict=True)
+    tpl = _template(a.appraisal_template)
+    fb = frappe.db.get_value("Employee Performance Feedback",
+                             {"appraisal": a.name, "reviewer": _employee(required=False), "docstatus": 1}, "name")
+    out.update({
+        "inCycle": True, "appraisal": a.name, "cycle": cycle.cycle_name,
+        "period": {"from": _d(cycle.start_date), "to": _d(cycle.end_date)},
+        "template": {"title": tpl["title"], "kras": _appraisal_kras(a.name, a.appraisal_template)},
+        "goals": _goals(employee, a.appraisal_cycle), "goalScore": flt(a.total_score) if a.total_score else None,
+        "selfDone": bool(frappe.db.count("Employee Feedback Rating",
+                                         {"parent": a.name, "parenttype": "Appraisal", "parentfield": "self_ratings"})),
+        "feedback": {"taskId": a.name, "status": "submitted" if fb else "pending"},
+    })
+    return out
+
+
+@frappe.whitelist()
+def save_goal(fields):
+    """Giao (id trống) hoặc sửa một mục tiêu: tên, KRA (phải có trong mẫu đánh giá của người đó), mô tả, thời gian
+    (mặc định theo kỳ). Chỉ trưởng bộ phận trực tiếp hoặc Phòng Nhân sự, khi kỳ đang mở."""
+    f = frappe.parse_json(fields)
+    employee = frappe.db.get_value("Goal", f["id"], "employee") if f.get("id") else f.get("employee")
+    if not employee or not _can_manage_goals(employee):
+        frappe.throw(_("Bạn không quản lý nhân viên này."), frappe.PermissionError)
+    a = _open_appraisal(employee)
+    if not a:
+        frappe.throw(_("Nhân viên này chưa có kỳ đánh giá nào đang mở."))
+    title = (f.get("title") or "").strip()
+    if not title:
+        frappe.throw(_("Nhập tên mục tiêu."))
+    kras = [k["title"] for k in _appraisal_kras(a.name, a.appraisal_template)]
+    if f.get("kra") not in kras:
+        frappe.throw(_("Chọn KRA có trong mẫu đánh giá của nhân viên."))
+    cycle = frappe.db.get_value("Appraisal Cycle", a.appraisal_cycle, ["start_date", "end_date"], as_dict=True)
+    start, end = f.get("from") or str(cycle.start_date), f.get("to") or str(cycle.end_date)
+    if getdate(end) < getdate(start):
+        frappe.throw(_("Ngày kết thúc phải sau ngày bắt đầu."))
+    values = {"goal_name": title[:140], "kra": f["kra"], "description": (f.get("description") or "").strip(),
+              "start_date": start, "end_date": end}
+    if f.get("id"):
+        g = frappe.get_doc("Goal", f["id"])
+        g.update(values)
+        g.save(ignore_permissions=True)
+    else:
+        g = frappe.get_doc({"doctype": "Goal", "employee": employee, "appraisal_cycle": a.appraisal_cycle,
+                            "progress": 0, **values}).insert(ignore_permissions=True)
+        user = frappe.db.get_value("Employee", employee, "user_id")
+        if user and user != frappe.session.user:
+            from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+            enqueue_create_notification([user], {"type": "Alert", "document_type": "Appraisal", "document_name": a.name,
+                                                 "subject": f"Bạn được giao mục tiêu mới: {title[:80]}"})
+    _refresh_goal_score(a.name)
+    return _goal_out(g)
+
+
+@frappe.whitelist()
+def save_kra_weights(employee, weights):
+    """Trưởng bộ phận (hoặc Phòng Nhân sự) đặt % từng KRA cho riêng người này, ghi vào Appraisal → bảng KRA. Tổng phải
+    100% (Frappe HR cũng kiểm khi lưu Appraisal); KRA không dùng đặt 0%. Điểm mục tiêu Frappe tính theo % này."""
+    if not _can_manage_goals(employee):
+        frappe.throw(_("Bạn không quản lý nhân viên này."), frappe.PermissionError)
+    a = _open_appraisal(employee)
+    if not a:
+        frappe.throw(_("Nhân viên này chưa có kỳ đánh giá nào đang mở."))
+    w = {k: flt(v) for k, v in (frappe.parse_json(weights) or {}).items()}
+    if any(v < 0 or v > 100 for v in w.values()):
+        frappe.throw(_("Mỗi KRA từ 0 đến 100%."))
+    if abs(sum(w.values()) - 100) > 0.01:
+        frappe.throw(_("Tổng % các KRA phải bằng 100%."))
+    doc = frappe.get_doc("Appraisal", a.name)
+    if not doc.get("appraisal_kra"):
+        frappe.throw(_("Phiếu đánh giá chưa có bảng KRA. Liên hệ Phòng Nhân sự."))
+    known = {r.kra for r in doc.appraisal_kra}
+    if set(w) - known:
+        frappe.throw(_("Có KRA không thuộc phiếu đánh giá của nhân viên."))
+    for r in doc.appraisal_kra:
+        r.per_weightage = w.get(r.kra, 0)
+    doc.save(ignore_permissions=True)
+    _refresh_goal_score(a.name)
+    return _appraisal_kras(a.name)
+
+
+def _goal_for_edit(name, progress_only=False):
+    g = frappe.get_doc("Goal", name)
+    mine = g.employee == _employee(required=False)
+    if not (_can_manage_goals(g.employee) or (progress_only and mine)):
+        frappe.throw(_("Bạn không có quyền với mục tiêu này."), frappe.PermissionError)
+    a = _open_appraisal(g.employee)
+    if not a or a.appraisal_cycle != g.appraisal_cycle:
+        frappe.throw(_("Kỳ đánh giá của mục tiêu này đã đóng."))
+    return g, a
+
+
+@frappe.whitelist()
+def update_goal_progress(name, progress):
+    """Nhân viên (mục tiêu của mình) hoặc trưởng bộ phận cập nhật tiến độ 0–100%."""
+    g, a = _goal_for_edit(name, progress_only=True)
+    p = flt(progress)
+    if p < 0 or p > 100:
+        frappe.throw(_("Tiến độ từ 0 đến 100%."))
+    g.progress = p
+    g.save(ignore_permissions=True)
+    _refresh_goal_score(a.name)
+    return _goal_out(g)
+
+
+@frappe.whitelist()
+def delete_goal(name):
+    g, a = _goal_for_edit(name)
+    frappe.delete_doc("Goal", g.name, ignore_permissions=True)
+    _refresh_goal_score(a.name)
+    return {"ok": True}
 
 
 @frappe.whitelist()
@@ -2586,6 +3079,9 @@ def decide_applicant(name, decision, note="", interview=None):
 # (45 ngày, 30 ngày, 3 ngày làm việc) và Điều 27 (thử việc không cần báo trước). Báo trước thiếu vẫn gửi được, đơn có
 # cờ notice_short để người duyệt thấy. Số ngày làm việc chỉ trừ T7, CN, chưa trừ ngày lễ.
 RES_DOCTYPE = "THG Resignation Request"
+# Tạm ẩn chức năng xin nghỉ việc (người dùng 15/12/2026). False: không tạo đơn mới, Trang chủ không đếm việc nghỉ việc.
+# Bật lại cùng FEATURES.resignation trong frontend/src/lib/features.js.
+RESIGNATION_ENABLED = False
 CONTRACT_NOTICE = {
     "Không xác định thời hạn": ("indefinite", 45, "days"),
     "Xác định thời hạn 12–36 tháng": ("fixed", 30, "days"),
@@ -2784,6 +3280,8 @@ def get_resignation_options():
 
 @frappe.whitelist()
 def create_resignation(fields):
+    if not RESIGNATION_ENABLED:
+        frappe.throw(_("Chức năng xin nghỉ việc chưa mở trên app. Liên hệ Phòng Nhân sự."))
     _require_files_requests()
     f = frappe.parse_json(fields)
     me = _employee()
@@ -3120,6 +3618,8 @@ def list_notifications():
             to = {"name": "job", "params": {"id": n.document_name}}
         elif n.document_type == RES_DOCTYPE:
             to = {"name": "resignation", "params": {"id": n.document_name}}
+        elif n.document_type == WD_DOCTYPE:
+            to = {"name": "workday", "params": {"id": n.document_name}}
         elif n.document_type == "Job Requisition":
             to = {"name": "requisition", "params": {"id": n.document_name}}
         elif n.document_type == "Job Applicant":
@@ -3135,6 +3635,7 @@ def list_notifications():
             to = {"name": "home"}
         kind = ("result" if kind else "applicant" if n.document_type == "Job Applicant"
                 else "resignation" if n.document_type == RES_DOCTYPE
+                else "workday" if n.document_type == WD_DOCTYPE
                 else "job" if n.document_type in ("Job Requisition", "THG Job Post")
                 else "attendance" if n.document_type == "THG Attendance Adjustment"
                 else "reminder" if n.document_type == "Employee" else "info")

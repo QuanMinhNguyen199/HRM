@@ -25,5 +25,7 @@ doc_events = {
 scheduler_events = {
     "cron": {
         "*/5 8-20 * * 1-5": ["thg_mobile.reminders.run"],
+        # Phiếu xác nhận ngày công: từ ngày 25 tự phát hành kỳ vừa kết thúc (15/12/2026).
+        "30 0 * * *": ["thg_mobile.api.auto_publish_workdays"],
     },
 }

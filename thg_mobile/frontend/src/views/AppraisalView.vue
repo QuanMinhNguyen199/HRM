@@ -1,9 +1,10 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronRight, ClipboardCheck, MessageSquareQuote, Target } from '@/lib/icons.js'
+import { ChevronRight, ClipboardCheck, MessageSquareQuote } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import Segmented from '@/components/Segmented.vue'
+import GoalBoard from '@/components/GoalBoard.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -13,12 +14,14 @@ import { fmtScore, fmtNumber, initials } from '@/lib/format.js'
 const { data, error, loading, run } = useAsync(() => api.getAppraisal())
 const mine = computed(() => data.value?.mine)
 
-// Ba điểm thành phần. Điểm tổng chỉ lấy từ Frappe HR (final_score theo công thức của kỳ), app không tự cộng trung bình.
+// Rà soát 15/12/2026: chỉ hiện phần hai phía cùng có và nối với nhau trên app: mục tiêu (Goal) trưởng bộ phận giao ↔
+// nhân viên xem, cập nhật tiến độ; tự đánh giá ↔ trưởng bộ phận thấy đã làm chưa; nhận xét trưởng bộ phận gửi ↔ nhân
+// viên đọc. Điểm tổng chỉ lấy từ Frappe HR (final_score theo công thức của kỳ).
 const scores = computed(() => {
   const m = mine.value
   if (!m) return []
   return [
-    { key: 'goal', label: 'Mục tiêu', value: m.goalScore, hint: 'Theo tiến độ' },
+    { key: 'goal', label: 'Mục tiêu', value: m.goalScore, hint: m.goals?.length ? 'Theo tiến độ' : 'Chưa giao' },
     { key: 'self', label: 'Tự đánh giá', value: m.selfScore, hint: m.selfScore == null ? 'Chưa làm' : 'Bạn tự chấm' },
     { key: 'fb', label: 'Nhận xét', value: m.feedbackAvg, hint: `${m.feedbackReceived.length} phiếu` },
   ]
@@ -31,12 +34,11 @@ const views = computed(() => {
   const d = data.value
   if (!d) return []
   return [
-    { value: 'goals', label: 'Mục tiêu' },
-    { value: 'received', label: 'Nhận xét' },
+    { value: 'received', label: 'Nhận xét bạn nhận' },
     ...(d.done.length ? [{ value: 'done', label: 'Phiếu đã gửi' }] : []),
   ]
 })
-const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 'goals')
+const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 'received')
 const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c.title) ?? [])
 </script>
 
@@ -102,26 +104,17 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
         </div>
       </section>
 
-      <div class="section">
-        <Segmented v-model="view" :options="views" legend="Thông tin của kỳ đánh giá" class="switch" />
-      </div>
-
-      <section v-if="view === 'goals'" aria-labelledby="g-title">
-        <h2 id="g-title" class="visually-hidden">Mục tiêu</h2>
-        <States v-if="!mine.goals.length" :icon="Target" title="Chưa có mục tiêu" text="Quản lý của bạn sẽ giao mục tiêu cho kỳ đánh giá này." />
-        <div v-else class="group">
-          <div v-for="g in mine.goals" :key="g.title" class="goal">
-            <p class="meta">{{ g.kra }}</p>
-            <p class="goal__title">{{ g.title }}</p>
-            <div class="goal__row">
-              <progress :value="g.progress" max="100" class="goal__bar" :aria-label="`Tiến độ: ${g.title}`" />
-              <span class="num goal__pct">{{ fmtNumber(g.progress) }}%</span>
-            </div>
-          </div>
-        </div>
+      <section class="section" aria-labelledby="goal-title">
+        <h2 id="goal-title" class="section__title">Mục tiêu</h2>
+        <GoalBoard :goals="mine.goals ?? []" :kras="mine.kras ?? mine.template.kras ?? []" :can-progress="!!mine.canUpdateProgress" @changed="run" />
       </section>
 
-      <section v-else-if="view === 'received'" aria-labelledby="fb-title">
+      <div class="section">
+        <Segmented v-if="views.length > 1" v-model="view" :options="views" legend="Thông tin của kỳ đánh giá" class="switch" />
+        <h2 v-else class="section__title">Nhận xét bạn nhận</h2>
+      </div>
+
+      <section v-if="view === 'received'" aria-labelledby="fb-title">
         <h2 id="fb-title" class="visually-hidden">Nhận xét bạn đã nhận</h2>
         <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét từ quản lý và đồng nghiệp sẽ hiện ở đây khi được gửi." />
         <template v-else>
@@ -188,15 +181,6 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 .score__hint { display: block; font-size: var(--fs-meta); color: var(--text-3); line-height: var(--lh-meta); }
 .cycle .btn { margin-block-start: 4px; }
 
-.goal { padding: 14px 16px; }
-.goal + .goal { border-block-start: 1px solid var(--hairline); }
-.goal__title { font-weight: 500; margin-block: 2px 8px; }
-.goal__row { display: flex; align-items: center; gap: 10px; }
-.goal__bar { flex: 1; block-size: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--skeleton); }
-.goal__bar::-webkit-progress-bar { background: var(--skeleton); }
-.goal__bar::-webkit-progress-value { background: var(--neutral-text); border-radius: 4px; }
-.goal__bar::-moz-progress-bar { background: var(--neutral-text); }
-.goal__pct { font-weight: 600; min-inline-size: 3ch; text-align: end; }
 
 .fb { margin: 0; padding: 14px 16px; }
 .fb + .fb { border-block-start: 1px solid var(--hairline); }

@@ -76,6 +76,22 @@ export async function uploadAttachment(file) {
 }
 
 export const listApprovals = () => call('list_approvals')
+// Mục tiêu (Goal của Frappe HR): trưởng bộ phận giao theo KRA, hai phía cập nhật tiến độ.
+export const getMemberAppraisal = (employee) => call('get_member_appraisal', { employee })
+export const saveGoal = (fields) => call('save_goal', { fields })
+export const updateGoalProgress = (id, progress) => call('update_goal_progress', { name: id, progress })
+export const deleteGoal = (id) => call('delete_goal', { name: id })
+// % từng KRA cho riêng một người (Appraisal → bảng KRA), tổng 100%. weights: { tên KRA: % }.
+export const saveKraWeights = (employee, weights) => call('save_kra_weights', { employee, weights })
+
+// Phiếu xác nhận ngày công theo kỳ lương (25 tháng trước – 24 tháng này). month: "YYYY-MM" của ngày 24.
+export const listWorkdays = () => call('list_workdays')
+export const getWorkday = (id) => call('get_workday', { name: id })
+export const respondWorkday = (id, decision, note) => call('respond_workday', { name: id, decision, note })
+export const listWorkdayPeriods = () => call('list_workday_periods')
+export const getWorkdayPeriod = (month) => call('get_workday_period', { month })
+export const publishWorkdays = (month, employee) => call('publish_workdays', { month, employee })
+
 // Đơn xin nghỉ việc (THG Resignation Request). Đơn có chữ ký tải lên bằng uploadAttachment rồi gửi letterUrl.
 export const getResignationOptions = () => call('get_resignation_options')
 export const createResignation = (fields) => call('create_resignation', { fields })
@@ -92,6 +108,8 @@ export const listEmployees = () => call('list_employees')
 export const getEmployeeAdmin = (id) => call('get_employee_admin', { name: id })
 export const updateEmployeeAdmin = (id, changes) => call('update_employee_admin', { name: id, changes })
 // times: chỉ khi duyệt đơn sửa giờ vào – ra, giờ Phòng Nhân sự đã chốt { in, out, reason }.
+// Duyệt hoặc từ chối nhiều đơn một lần; trả { done: [id], failed: [{ id, error }] }.
+export const decideRequests = (ids, decision, note) => call('decide_requests', { names: ids, decision, note })
 export const decideRequest = (id, decision, note, times = null) =>
   call('decide_request', { name: id, decision, note, ...(times ? { times: JSON.stringify(times) } : {}) })
 export const getTeam = () => call('get_team')

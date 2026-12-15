@@ -79,7 +79,7 @@ async function resetDemo() {
         </RouterLink>
         <RouterLink :to="{ name: 'pay' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><Wallet :size="20" /></span>
-          <span class="row__body"><span class="row__title">Lương và chi phí</span><span class="row__sub">Phiếu lương đã gửi email</span></span>
+          <span class="row__body"><span class="row__title">Lương</span><span class="row__sub">Ngày công và phiếu lương theo kỳ</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
       </div>

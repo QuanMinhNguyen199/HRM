@@ -11,7 +11,7 @@ import { relativeTime } from '@/lib/dates.js'
 
 const router = useRouter()
 const { data, error, loading, run } = useAsync(() => api.listNotifications())
-const ICON = { approval: Inbox, newsletter: Newspaper, appraisal: ClipboardCheck, result: CircleCheck, job: BriefcaseBusiness, applicant: UserList, reminder: BellRinging, attendance: Clock, resignation: DoorOpen }
+const ICON = { approval: Inbox, newsletter: Newspaper, appraisal: ClipboardCheck, result: CircleCheck, job: BriefcaseBusiness, applicant: UserList, reminder: BellRinging, attendance: Clock, resignation: DoorOpen, workday: ClipboardCheck }
 const unread = computed(() => (data.value ?? []).filter((n) => !n.read).length)
 const marking = ref(false)
 

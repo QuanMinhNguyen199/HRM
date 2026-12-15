@@ -1,4 +1,5 @@
 <script setup>
+import { FEATURES } from '@/lib/features.js'
 // Quản lý → Nhân viên → một người (Ban Giám đốc, 14/12/2026): vai trò trên app, bộ phận, người quản lý trực tiếp
 // và quyền theo tính năng. Quyền mặc định đi theo vai trò; bật hoặc tắt riêng thì lưu thành ngoại lệ của người đó.
 // Đổi xong bấm Lưu, xem lại danh sách thay đổi rồi mới ghi, vì mỗi công tắc là một quyền thật trên Frappe HR.
@@ -244,7 +245,7 @@ function discard() {
             />
           </div>
         </div>
-        <p class="meta after">Duyệt đơn của nhóm, các bước duyệt đơn nghỉ việc và bước cuối của đề nghị tuyển dụng đi theo vai trò, không bật riêng được.</p>
+        <p class="meta after">Duyệt đơn của nhóm{{ FEATURES.resignation ? ', các bước duyệt đơn nghỉ việc' : '' }} và bước cuối của đề nghị tuyển dụng đi theo vai trò, không bật riêng được.</p>
       </section>
     </template>
   </main>

@@ -62,7 +62,8 @@ export function advanceBlockers(annual, totalDeduct, largestShort) {
 
 // Kế hoạch cho từng kỳ nghỉ: phép năm trừ bao nhiêu, ứng bao nhiêu, kỳ nào chuyển thành nghỉ không lương.
 // periods: [{ start, days }], xếp theo ngày. choice: 'advance' | 'unpaid' (chỉ dùng khi thiếu phép năm).
-export function planLeave({ role, remaining, annual, periods, choice }) {
+// allowAdvance = false (tạm ứng đang tắt, 15/12/2026): thiếu phép năm thì phần thiếu tự thành nghỉ không lương.
+export function planLeave({ role, remaining, annual, periods, choice, allowAdvance = true }) {
   const rows = periods.map((p) => {
     const notice = noticeOf(p.start, role)
     const late = isLate(p.start, role)
@@ -83,8 +84,8 @@ export function planLeave({ role, remaining, annual, periods, choice }) {
     largestShort = Math.max(largestShort, r.short)
   }
   const totalDeduct = rows.reduce((n, r) => n + r.deduct, 0)
-  const blockers = advanceTotal > 0 ? advanceBlockers(annual, totalDeduct, largestShort) : []
-  const canAdvance = advanceTotal > 0 && !blockers.length
+  const blockers = advanceTotal > 0 && allowAdvance ? advanceBlockers(annual, totalDeduct, largestShort) : []
+  const canAdvance = allowAdvance && advanceTotal > 0 && !blockers.length
   if (canAdvance && choice === 'advance') {
     for (const r of rows) r.advance = r.short
   } else if (advanceTotal > 0 && (!canAdvance || choice === 'unpaid')) {

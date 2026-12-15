@@ -84,15 +84,7 @@ async function submit() {
         <RotateCcw :size="18" aria-hidden="true" /> Đã mở lại phần bạn soạn dở, chưa gửi.
       </p>
 
-      <details v-if="t.template.kras?.length" class="group kras">
-        <summary class="kras__sum">Mục tiêu (KRA) của kỳ <span class="meta num">{{ t.template.kras.length }} mục, xem trọng số</span></summary>
-        <ol class="kras__list">
-          <li v-for="k in t.template.kras" :key="k.title">
-            <p class="kras__title">{{ k.title }} <span class="num meta">{{ k.weight }}%</span></p>
-            <p v-if="k.description" class="meta">{{ k.description }}</p>
-          </li>
-        </ol>
-      </details>
+      <!-- Không hiện KRA (15/12/2026): phiếu nhận xét của Frappe HR chỉ chấm tiêu chí, không chấm KRA. -->
 
       <fieldset class="form-card" :disabled="done">
         <legend class="card-legend">Tiêu chí<span v-if="evenWeight != null" class="meta num legend-meta">Mỗi tiêu chí {{ evenWeight }}%</span></legend>
@@ -168,8 +160,4 @@ fieldset.form-card { display: grid; gap: 14px; }
 .kv > dt:first-of-type, .kv > dd:first-of-type { padding-block-start: 0; } /* khoảng cách dưới tiêu đề "Tiêu chí" đã có gap của khung */
 .kv dd { padding-inline-start: 16px; }
 .pre { white-space: pre-wrap; line-height: var(--lh-body); }
-.kras__sum { padding: 14px 16px; font-weight: 600; cursor: pointer; min-block-size: 48px; }
-.kras__sum .meta { display: block; font-weight: 400; padding-inline-start: 1.1em; }
-.kras__list { margin: 0; padding: 0 16px 14px 36px; display: grid; gap: 10px; }
-.kras__title { font-weight: 500; }
 </style>

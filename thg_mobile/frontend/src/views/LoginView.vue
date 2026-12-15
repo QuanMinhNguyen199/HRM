@@ -1,4 +1,5 @@
 <script setup>
+import { FEATURES } from '@/lib/features.js'
 // Đăng nhập bằng email và mật khẩu Frappe HR. App nội bộ nên không có lựa chọn đăng nhập qua dịch vụ ngoài
 // (người dùng chốt ngày 11/12/2026, bỏ Keycloak/SSO).
 import { computed, nextTick, onMounted, ref } from 'vue'
@@ -21,8 +22,9 @@ const router = useRouter()
 const ROLE_NOTE = {
   staff: { role: 'Nhân viên', does: 'Gửi đơn, xem bảng công và bản tin' },
   manager: { role: 'Trưởng bộ phận', does: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng' },
-  director: { role: 'Ban Giám đốc', does: 'Quản lý nhân viên và quyền, duyệt cuối nghỉ việc và tuyển dụng' },
-  hr: { role: 'Nhân sự – Kế toán', does: 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' },
+  // Đơn xin nghỉ việc đang tạm ẩn (lib/features.js) thì không nhắc tới.
+  director: { role: 'Ban Giám đốc', does: FEATURES.resignation ? 'Quản lý nhân viên và quyền, duyệt cuối nghỉ việc và tuyển dụng' : 'Quản lý nhân viên và quyền, duyệt cuối tuyển dụng' },
+  hr: { role: 'Nhân sự – Kế toán', does: FEATURES.resignation ? 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
 }
 const DEMO_GROUPS = [
   { key: 'staff', label: 'Cấp nhân viên', keys: ['staff'] },

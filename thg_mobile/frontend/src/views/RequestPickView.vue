@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppBar from '@/components/AppBar.vue'
 import { KIND_LIST, REQUEST_KINDS } from '@/lib/requests.js'
 import { attendanceTracked } from '@/stores/session.js'
+import { FEATURES } from '@/lib/features.js'
 
 const route = useRoute()
 // Người không chấm công (Ban Giám đốc, 14/12/2026) chỉ còn đơn nghỉ phép; các đơn sửa công, OT, WFH
@@ -14,7 +15,7 @@ const kinds = !attendanceTracked() ? KIND_LIST.filter((k) => !ATTENDANCE_KINDS.i
 const router = useRouter()
 
 // Giữ lựa chọn trong URL: quay lại từ form thì loại đơn vừa chọn vẫn được tích.
-const kind = ref(REQUEST_KINDS[route.query.loai] || route.query.loai === 'resignation' ? route.query.loai : '')
+const kind = ref(REQUEST_KINDS[route.query.loai] || (FEATURES.resignation && route.query.loai === 'resignation') ? route.query.loai : '')
 const showError = ref(false)
 watch(kind, (k) => {
   showError.value = false
@@ -51,8 +52,9 @@ async function next() {
             <input v-model="kind" type="radio" name="kind" :value="k.key" class="radio-dot" />
           </label>
         </div>
-        <!-- Nghỉ việc tách nhóm riêng: luồng duyệt khác (ba bước, tới Ban Giám đốc) và không chọn nhầm cạnh Nghỉ phép. -->
-        <div class="group pick-group">
+        <!-- Nghỉ việc tách nhóm riêng: luồng duyệt khác (ba bước, tới Ban Giám đốc) và không chọn nhầm cạnh Nghỉ phép.
+             Đang tạm ẩn (lib/features.js). -->
+        <div v-if="FEATURES.resignation" class="group pick-group">
           <label class="row row--has-icon pick">
             <span class="row__icon" aria-hidden="true"><DoorOpen :size="20" /></span>
             <span class="row__body">

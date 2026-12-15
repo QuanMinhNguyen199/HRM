@@ -12,10 +12,12 @@ import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
 import { relativeTime, instantToDate, fmtDate } from '@/lib/dates.js'
 import { RES_STATUS } from '@/lib/resignation.js'
+import { FEATURES } from '@/lib/features.js'
 
 const { data, error, loading, run } = useAsync(() => api.listMyRequests())
 // Đơn xin nghỉ việc của chính mình: khối riêng trên đầu, chỉ hiện khi có. Lỗi tải thì bỏ qua, danh sách đơn vẫn dùng được.
-const resign = useAsync(() => api.listResignations().catch(() => null))
+// Đang tạm ẩn (lib/features.js) thì không tải.
+const resign = useAsync(() => api.listResignations().catch(() => null), { immediate: FEATURES.resignation })
 const myResign = computed(() => resign.data.value?.mine ?? [])
 // Nhóm đang chọn lưu ở ?nhom= để mở một đơn rồi quay lại vẫn đúng nhóm.
 const filter = useQueryState('nhom', ['all', 'open', 'done'], 'all')

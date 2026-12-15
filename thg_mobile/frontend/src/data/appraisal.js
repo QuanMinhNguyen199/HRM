@@ -37,14 +37,12 @@ export const teamLeadTemplate = {
   ],
 }
 
-// Mẫu cấp Nhân viên là MINH HỌA: tài liệu EAKRA chưa có KRA cho cấp này. Tiêu chí lấy từ bộ tiêu chí THG.
+// Mẫu cấp Nhân viên: tài liệu EAKRA chưa có mẫu cho cấp này. Tên mẫu ghi rõ minh họa; KRA để trống (không tự đặt,
+// rà soát 15/12/2026), tiêu chí lấy từ bộ tiêu chí THG. Trưởng bộ phận chỉ giao mục tiêu theo KRA có trong mẫu.
 export const staffTemplate = {
   title: 'Mẫu đánh giá Nhân viên (minh họa)',
   level: 'Nhân viên',
-  kras: [
-    { title: 'Hoàn thành công việc được giao', weight: 60 },
-    { title: 'Phát triển chuyên môn', weight: 40 },
-  ],
+  kras: [],
   criteria: probationCriteria,
 }
 
