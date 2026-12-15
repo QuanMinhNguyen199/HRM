@@ -23,7 +23,8 @@ export function buildDemo() {
     branch: 'Giảng Võ, Hà Nội',
     email: 'minhanh.le@example.com',
     phone: '0900 000 101',
-    dateOfJoining: D(-2 * 365 - 40),
+    // Hơn 5 năm thâm niên để bản minh họa có ngày phép thâm niên (15/12/2026); nhân viên thường dưới 5 năm.
+    dateOfJoining: D(-5 * 365 - 40),
     employmentType: 'Chính thức',
     // Loại hợp đồng (Employee.thg_contract_type), dùng tính thời hạn báo trước khi nghỉ việc.
     contractType: 'Không xác định thời hạn',
@@ -523,8 +524,9 @@ export function buildDemo() {
       employee: { id: emp.id, name: emp.name, designation: emp.designation, department: emp.department ?? me.department },
       approverName: o.approver ?? me.name, contractType: o.contract,
       reasonCategory: o.reason, reasonNote: o.note ?? '', handoverTo: o.handoverTo ?? '', handoverNotes: o.handoverNotes ?? '',
-      letter: { name: 'don-xin-nghi-viec.pdf', url: '' }, history,
+      letter: null, signature: null, history, // không ký trên app (15/12/2026)
       clearance: status === 'approved' ? o.clearance : [],
+      exit: status === 'approved' ? o.exit : undefined,
     }
   }
   const resignations = [
@@ -547,6 +549,8 @@ export function buildDemo() {
         { key: 'advance', label: 'Tạm ứng chưa hoàn', owner: 'accounts', status: 'pending', note: '' },
         { key: 'expense', label: 'Công nợ, chi phí chưa quyết toán', owner: 'accounts', status: 'na', note: '', by: personas.hr.name, at: instantAgo({ days: 1 }) },
       ],
+      // Phỏng vấn nghỉ việc đã hẹn.
+      exit: { status: 'scheduled', at: `${W(2)}T14:00`, place: 'Phòng họp nhỏ, tầng 3', interviewer: personas.hr.name },
     }),
   ]
 

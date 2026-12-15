@@ -574,6 +574,11 @@ dd { margin-inline-start: 0; }
 .form-card { background: var(--surface); border-radius: var(--r-lg); padding: 18px 16px; display: grid; gap: 20px; }
 .card-legend, .form-card__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); }
 .field { display: grid; gap: 6px; min-inline-size: 0; }
+/* Ô nhập xếp chồng trong bottom sheet: cách nhau như trong .form-card (gap 20px), để nhãn ô sau không dính vào ô trước. */
+.sheet__body > .field + .field { margin-block-start: 20px; }
+/* Ô chọn lịch hẹn (SlotPicker: ngày + giờ) bọc trong fieldset có legend thay cho nhãn. */
+.slot-field { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.slot-field legend { padding: 0; margin-block-end: 6px; }
 .field__label { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--ink); padding-inline: 2px; }
 .field__req { color: var(--brand-red-dark); }
 .field__hint { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text-2); padding-inline: 2px; }

@@ -8,11 +8,12 @@ import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes,
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
 import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
-import { advanceBlockers } from '@/lib/leavePolicy.js'
-import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT } from '@/lib/resignation.js'
+import { advanceBlockers, seniorityOf } from '@/lib/leavePolicy.js'
+import { isInterviewSlot } from '@/lib/slots.js'
+import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT, EXIT_OPEN } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 
-const KEY = 'thg-demo-v19' // v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v22' // v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -54,7 +55,10 @@ function annualSummary(batch) {
     ? state.myRequests.filter((r) => r.kind === 'leave' && r.status === 'open' && r.fields.batch === batch && r.fields.leaveType === t.name).reduce((n, r) => n + leaveDays(r.fields), 0)
     : 0
   const debt = Math.max(0, Math.round((t.used + t.pending - sameBatch - t.allocated) * 100) / 100)
-  return { ...state.annualInfo, accrued: t.allocated, used: t.used, pending: t.pending, debt }
+  // Quỹ năm = phép cơ bản + 1 ngày mỗi 5 năm thâm niên (như _annual_info trong api.py).
+  const seniority = seniorityOf(state.me.dateOfJoining)
+  const base = state.annualInfo.quota
+  return { ...state.annualInfo, quota: base + seniority.days, baseQuota: base, seniority, accrued: t.allocated, used: t.used, pending: t.pending, debt }
 }
 const leaveDays = (f) => f.deductDays ?? f.totalDays
 const allRequests = () => [...state.myRequests, ...state.approvals]
@@ -127,7 +131,7 @@ export async function getHome() {
   return clone({
     attendanceTracked: tracked(),
     late: tracked() ? late : null,
-    annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: state.annualInfo.quota },
+    annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: annualSummary().quota },
     compOff: { name: state.leaveTypes[1].name, remaining: balanceOf(state.leaveTypes[1]) },
     today,
     myOpen: myRequestsList().filter((r) => r.status === 'open'),
@@ -139,6 +143,10 @@ export async function getHome() {
     applicantsToReview: visibleApplicants().filter((a) => applicantOut(a).canReview).length,
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
     resignationsPending: resList().filter((r) => resCanView(r) && r.employee.id !== state.me.id && resCanDecide(r)).length,
+    // Việc sau khi duyệt (15/12/2026): mục bàn giao người này phải kiểm, đề nghị tuyển dụng chờ đăng tin.
+    clearanceMine: resList().filter(resCanView).map(resOut).reduce((n, r) => n + r.myClearanceLeft, 0),
+    requisitionsUnposted: perm('jobs.manage') ? state.requisitions.filter((r) => r.status === 'approved' && !r.jobId).length : 0,
+    exitToSchedule: can('hr') ? resList().filter((r) => r.status === 'approved' && r.exit?.status === 'todo' && r.employee.id !== state.me.id).length : 0,
     latestIssue: issueSummary(allIssues()[0]),
     latestJobs: canSeeJobs() ? (await listJobsInternal()).slice(0, 2) : [],
     unread: myNotifications().filter((n) => !n.read).length,
@@ -149,7 +157,7 @@ export async function getHome() {
 export async function getLeaveBalances() {
   await delay()
   const a = annualSummary()
-  return clone(state.leaveTypes.map((t) => (t.role === 'annual' ? { ...t, remaining: Math.max(0, balanceOf(t)), quota: a.quota, debt: a.debt } : { ...t, remaining: balanceOf(t) })))
+  return clone(state.leaveTypes.map((t) => (t.role === 'annual' ? { ...t, remaining: Math.max(0, balanceOf(t)), quota: a.quota, baseQuota: a.baseQuota, seniority: a.seniority, debt: a.debt } : { ...t, remaining: balanceOf(t) })))
 }
 export async function getFormOptions() {
   await delay(120, 220)
@@ -853,24 +861,62 @@ export async function unpublishJob(id) {
 // Trưởng bộ phận → Phòng Nhân sự → Ban Giám đốc (chốt 14/12/2026). Giống api.py (list_resignations, decide_resignation…).
 const RES_NEXT = { pending_manager: 'pending_hr', pending_hr: 'pending_director', pending_director: 'approved' }
 const RES_STEP_ACTION = { pending_manager: 'approved_manager', pending_hr: 'approved_hr', pending_director: 'approved_director' }
-const resCanDecide = (r) =>
+// Không tự duyệt đơn của mình.
+const resCanDecide = (r) => r.employee.id !== state.me.id && (
   (r.status === 'pending_manager' && r.approverName === state.me.name) ||
   (r.status === 'pending_hr' && can('hr')) ||
-  (r.status === 'pending_director' && can('director'))
+  (r.status === 'pending_director' && can('director')))
+// Bước trưởng bộ phận (như _res_manager_step trong api.py): bỏ khi không có người quản lý trực tiếp, hoặc người đó thuộc
+// Phòng Nhân sự hay Ban Giám đốc, vì họ đã duyệt ở bước sau (lỗi 15/12/2026: trưởng bộ phận bị Ban Giám đốc duyệt hai lần).
+function resManagerStep(name) {
+  if (!name) return ''
+  const roles = state.directory?.find((e) => e.name === name)?.roles ?? []
+  return roles.includes('hr') || roles.includes('director') ? '' : name
+}
 const resCanClear = (owner) => can('hr') || (owner === 'accounts' && can('accounts'))
 function resCanView(r) {
   if (r.employee.id === state.me.id || can('hr') || can('director')) return true
   if (can('manager') && r.approverName === state.me.name) return true
   return can('accounts') && r.status === 'approved'
 }
+// Phỏng vấn nghỉ việc theo người xem, như _res_exit trong api.py: người nghỉ thấy lịch và phiếu của mình, Phòng Nhân sự
+// thấy hết, Ban Giám đốc chỉ thấy trạng thái và lịch; trưởng bộ phận, Kế toán không thấy.
+function resExit(r) {
+  const e = r.exit
+  const mine = r.employee.id === state.me.id
+  const hr = can('hr') && !mine
+  if (!e?.status || !(mine || hr || can('director'))) return null
+  // Qua giờ hẹn thì tính là đã phỏng vấn (không có bước ghi kết quả).
+  const status = e.status === 'scheduled' && e.at && !isFutureLocal(e.at) ? 'done' : e.status
+  const open = EXIT_OPEN.includes(status) && r.status === 'approved'
+  const out = {
+    status, at: e.at ?? null, place: e.place ?? '', interviewer: e.interviewer ?? '',
+    canSchedule: hr && open,
+  }
+  return out
+}
 function resOut(r) {
   const notice = noticeOf(r.contractType, r.submittedOn, r.lastDay)
   const clearance = (r.clearance ?? []).map((c) => ({ ...c, canEdit: r.status === 'approved' && resCanClear(c.owner) }))
+  const mine = r.employee.id === state.me.id
+  const exit = resExit(r)
   return {
-    ...r, notice, clearance, approver: r.approverName,
-    mine: r.employee.id === state.me.id, canDecide: resCanDecide(r),
-    canWithdraw: r.employee.id === state.me.id && RES_PENDING.includes(r.status),
+    ...r, notice, clearance, approver: r.approverName, exit,
+    exitOpen: !!exit && EXIT_OPEN.includes(exit.status) && !mine,
+    mine, canDecide: resCanDecide(r),
+    canWithdraw: mine && RES_PENDING.includes(r.status),
     clearanceLeft: clearance.filter((c) => c.status === 'pending').length,
+    // Mục bàn giao còn dở mà chính người xem phải kiểm; không tính đơn của mình (như api.py).
+    myClearanceLeft: mine ? 0 : clearance.filter((c) => c.status === 'pending' && c.canEdit).length,
+  }
+}
+const resClearing = (r) => r.status === 'approved' && !!(r.clearanceLeft || r.exitOpen)
+const resMyTask = (r) => !!(r.canDecide || r.exit?.canSchedule || r.myClearanceLeft)
+// Thông báo cho người làm bước tiếp theo (15/12/2026). recipients: tên người nhận.
+function resNotify(recipients, r, title, body) {
+  const at = nowIso()
+  for (const recipient of new Set(recipients.filter((n) => n && n !== state.me.name))) {
+    state.notifications.unshift({ id: `n-res-${r.id}-${Date.now().toString(36)}-${recipient.length}`, kind: 'resignation', title, body, at, read: false, recipient, to: { name: 'resignation', params: { id: r.id } } })
   }
 }
 const resList = () => (state.resignations ??= [])
@@ -881,7 +927,7 @@ export async function getResignationOptions() {
   const rule = noticeOf(contract, todayStr(), todayStr())
   return clone({
     contract: { label: contract, required: rule.required, unit: rule.unit },
-    reasons: RES_REASONS, approvers: [state.me.reportsTo, 'Phòng Nhân sự', 'Ban Giám đốc'].filter(Boolean),
+    reasons: RES_REASONS, approvers: [resManagerStep(state.me.reportsTo), 'Phòng Nhân sự', 'Ban Giám đốc'].filter(Boolean),
     active: resActive(state.me.id)?.id ?? null, today: todayStr(),
   })
 }
@@ -892,9 +938,8 @@ export async function createResignation(fields) {
   if (!fields.lastDay || fields.lastDay < todayStr()) throw new Error('Chọn ngày làm việc cuối từ hôm nay trở đi.')
   if (!RES_REASONS.includes(fields.reasonCategory)) throw new Error('Chọn lý do nghỉ việc.')
   if (fields.reasonCategory === 'Khác' && !fields.reasonNote?.trim()) throw new Error('Ghi rõ lý do khi chọn Khác.')
-  if (!fields.letterUrl && !fields.signatureUrl) throw new Error('Ký tên trên app hoặc đính kèm ảnh, PDF đơn đã ký.')
   const createdAt = nowIso()
-  const approverName = state.me.reportsTo || ''
+  const approverName = resManagerStep(state.me.reportsTo)
   const r = {
     id: `DEMO-NV-${String(resList().length + 1).padStart(4, '0')}`,
     status: approverName ? 'pending_manager' : 'pending_hr',
@@ -903,8 +948,7 @@ export async function createResignation(fields) {
     approverName, contractType: state.me.contractType ?? '',
     reasonCategory: fields.reasonCategory, reasonNote: fields.reasonNote?.trim() ?? '',
     handoverTo: fields.handoverTo?.trim() ?? '', handoverNotes: fields.handoverNotes?.trim() ?? '',
-    letter: fields.letterUrl ? { name: fields.letterName ?? 'don-xin-nghi-viec', url: fields.letterUrl } : null,
-    signature: fields.signatureUrl ? { url: fields.signatureUrl } : null,
+    letter: null, signature: null, // không ký trên app (15/12/2026), nhân viên ký đơn giấy
     history: [{ at: createdAt, by: state.me.name, action: 'submitted' }], clearance: [],
   }
   resList().unshift(r)
@@ -915,12 +959,13 @@ export async function listResignations() {
   await delay()
   const rows = resList().filter(resCanView).map(resOut)
   const others = rows.filter((r) => !r.mine)
+  const rest = others.filter((r) => !resMyTask(r))
   return clone({
     mine: rows.filter((r) => r.mine),
-    todo: others.filter((r) => r.canDecide),
-    open: others.filter((r) => RES_PENDING.includes(r.status) && !r.canDecide),
-    clearing: others.filter((r) => r.status === 'approved' && r.clearanceLeft),
-    done: others.filter((r) => !RES_PENDING.includes(r.status) && !(r.status === 'approved' && r.clearanceLeft)),
+    todo: others.filter(resMyTask),
+    open: rest.filter((r) => RES_PENDING.includes(r.status)),
+    clearing: rest.filter(resClearing),
+    done: rest.filter((r) => !RES_PENDING.includes(r.status) && !resClearing(r)),
   })
 }
 function resFind(id) {
@@ -944,7 +989,14 @@ export async function decideResignation(id, decision, note = '') {
   } else if (decision === 'approved') {
     r.history.push({ at, by: state.me.name, action: RES_STEP_ACTION[r.status], note: note.trim() || undefined })
     r.status = RES_NEXT[r.status]
-    if (r.status === 'approved' && !r.clearance?.length) r.clearance = CLEARANCE_DEFAULT.map((c) => ({ ...c, status: 'pending', note: '' }))
+    if (r.status === 'approved') {
+      r.exit ??= { status: 'todo' }
+      if (!r.clearance?.length) r.clearance = CLEARANCE_DEFAULT.map((c) => ({ ...c, status: 'pending', note: '' }))
+      resNotify([state.personas.hr?.name], r, `Ban Giám đốc đã duyệt đơn nghỉ việc của ${r.employee.name}`, 'Việc tiếp theo: hẹn phỏng vấn nghỉ việc, kiểm bàn giao.')
+    } else {
+      const next = r.status === 'pending_hr' ? state.personas.hr?.name : state.personas.director?.name
+      resNotify([next], r, `Đơn xin nghỉ việc của ${r.employee.name} chờ bạn duyệt`, 'Việc tiếp theo: duyệt hoặc từ chối đơn.')
+    }
   } else throw new Error('Quyết định không hợp lệ.')
   save()
   return clone(resOut(r))
@@ -968,6 +1020,21 @@ export async function updateClearance(id, key, status, note = '') {
   if (!resCanClear(c.owner)) throw new Error('Mục này do bộ phận khác kiểm tra.')
   if (!['pending', 'done', 'na'].includes(status)) throw new Error('Trạng thái không hợp lệ.')
   Object.assign(c, { status, note: note.trim(), by: state.me.name, at: nowIso() })
+  save()
+  return clone(resOut(r))
+}
+function exitFind(id, need) {
+  const r = resFind(id)
+  if (!resExit(r)?.[need]) throw new Error('Phỏng vấn nghỉ việc của đơn này đã đóng, hoặc bạn không có quyền với bước này.')
+  return r
+}
+export async function scheduleExitInterview(id, at, place) {
+  await delay(300, 500)
+  const r = exitFind(id, 'canSchedule')
+  if (!at || !place?.trim()) throw new Error('Nhập thời gian và địa điểm hoặc link họp.')
+  if (!isFutureLocal(at.slice(0, 16))) throw new Error('Thời gian phỏng vấn phải sau thời điểm hiện tại.')
+  if (!isInterviewSlot(at.slice(11, 16))) throw new Error('Chọn giờ theo mốc 30 phút từ 08:00 đến 17:30, trừ giờ nghỉ trưa 12:00–13:30.')
+  Object.assign(r.exit, { status: 'scheduled', at: at.slice(0, 16), place: place.trim().slice(0, 300), interviewer: state.me.name })
   save()
   return clone(resOut(r))
 }
@@ -1033,6 +1100,13 @@ export async function decideRequisition(id, decision, note = '') {
     if (decision === 'on_hold') throw new Error('Ban Giám đốc duyệt hoặc từ chối đề nghị.')
     r.status = decision
     action = decision === 'approved' ? 'approved_director' : 'rejected_director'
+    // Báo người làm bước tiếp theo (15/12/2026): Phòng Nhân sự đăng tin.
+    if (decision === 'approved') {
+      state.notifications.unshift({
+        id: `n-jr-${r.id}-${Date.now().toString(36)}`, kind: 'job', title: `Ban Giám đốc đã duyệt đề nghị tuyển ${r.designation}`,
+        body: 'Việc tiếp theo: đăng tin tuyển dụng.', at: nowIso(), read: false, recipient: state.personas.hr?.name, to: { name: 'requisition', params: { id: r.id } },
+      })
+    }
   } else if (decision === 'approved') {
     r.status = 'pending_director'
     action = 'approved_hr'
@@ -1097,11 +1171,13 @@ function applicantOut(a, full = false) {
     id: a.id, name: a.name, jobId: a.jobId, jobTitle: a.jobTitle, stage: a.stage, source: a.source, appliedAt: a.appliedAt,
     reviewer, opinion: a.opinion ?? null, canScreen: hr && ['new', 'hold', 'reviewed'].includes(a.stage),
     canReview: !!reviewer && reviewer === state.me.name && a.stage === 'shortlisted',
+    // Lịch phỏng vấn có cả trong danh sách (nhóm Lịch phỏng vấn), như api.py.
+    interviewAt: a.interviewAt ?? null, interviewPlace: a.interviewPlace ?? '',
   }
   if (!full) return out
   return {
     ...out, referrer: a.referrer, coverLetter: a.coverLetter, cv: a.cv, history: a.history,
-    interviewAt: a.interviewAt ?? null, interviewPlace: a.interviewPlace ?? '', ...(hr ? { email: a.email, phone: a.phone } : {}),
+    ...(hr ? { email: a.email, phone: a.phone } : {}),
   }
 }
 export async function listApplicants({ job } = {}) {
@@ -1147,6 +1223,7 @@ function checkInterview(interview) {
   const place = interview?.place?.trim()
   if (!at || !place) throw new Error('Nhập thời gian và địa điểm phỏng vấn để gửi thư mời.')
   if (!isFutureLocal(at)) throw new Error('Thời gian phỏng vấn phải sau thời điểm hiện tại.')
+  if (!isInterviewSlot(at.slice(11, 16))) throw new Error('Chọn giờ theo mốc 30 phút từ 08:00 đến 17:30, trừ giờ nghỉ trưa 12:00–13:30.')
   return { at, place }
 }
 function applicantEmail(a, decision, interview) {

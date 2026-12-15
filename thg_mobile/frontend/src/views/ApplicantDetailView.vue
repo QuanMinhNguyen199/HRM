@@ -8,7 +8,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleAlert, ExternalLink, FileText, Info, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
-import DateInput from '@/components/DateInput.vue'
+import SlotPicker from '@/components/SlotPicker.vue'
+import { SLOT_HINT } from '@/lib/slots.js'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -16,7 +17,7 @@ import { api } from '@/api/index.js'
 import { can, toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDateTime, fmtPlainDateTime, isFutureLocal, nowLocalInput, relativeTime } from '@/lib/dates.js'
+import { fmtDateTime, fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
 import { markSeen } from '@/lib/seen.js'
 import { STAGE, SOURCE, STEP, OPINION } from '@/lib/applicants.js'
 
@@ -69,7 +70,7 @@ const noteError = ref('')
 const deciding = ref(false)
 const slot = ref({ at: '', place: '' }) // lịch phỏng vấn Phòng Nhân sự nhập khi mời
 const slotError = ref({ at: '', place: '' })
-const minAt = ref('')
+const slotKey = ref(0) // dựng lại ô chọn lịch (mốc 30 phút) mỗi lần mở sheet
 const DECIDE = computed(() => {
   const reviewer = a.value?.reviewer
   return {
@@ -90,7 +91,7 @@ function openDecide(v) {
   noteError.value = ''
   pickError.value = ''
   slotError.value = { at: '', place: '' }
-  minAt.value = nowLocalInput()
+  slotKey.value++
   preview.value = null
   previewOpen.value = false
   sheet.value.open()
@@ -130,11 +131,12 @@ watch(slot, () => {
 
 function checkSlot() {
   const err = { at: '', place: '' }
-  if (!slot.value.at) err.at = 'Chọn ngày giờ phỏng vấn.'
+  if (!slot.value.at) err.at = 'Chọn ngày và giờ phỏng vấn.'
   else if (!isFutureLocal(slot.value.at)) err.at = 'Thời gian phỏng vấn phải sau thời điểm hiện tại.'
   if (!slot.value.place.trim()) err.place = 'Nhập địa điểm hoặc link họp để ứng viên biết chỗ phỏng vấn.'
   slotError.value = err
-  return err.at ? 'decide-at' : err.place ? 'decide-place' : null
+  if (err.at) return document.getElementById('decide-at')?.value ? 'decide-at-time' : 'decide-at'
+  return err.place ? 'decide-place' : null
 }
 async function confirmDecide() {
   if (decision.value === 'opinion' && !pick.value) {
@@ -290,11 +292,12 @@ async function confirmDecide() {
       <span v-if="pickError" id="pick-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ pickError }}</span>
     </fieldset>
     <template v-if="decision === 'interview'">
-      <div class="field">
-        <label class="field__label" for="decide-at">Thời gian phỏng vấn <span class="field__req" aria-hidden="true">*</span></label>
-        <DateInput id="decide-at" v-model="slot.at" type="datetime-local" :min="minAt" step="300" required :aria-invalid="!!slotError.at || undefined" aria-describedby="decide-at-err" @change="slotError.at = ''" />
+      <fieldset class="field slot-field">
+        <legend class="field__label">Thời gian phỏng vấn <span class="field__req" aria-hidden="true">*</span></legend>
+        <SlotPicker id="decide-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="decide-at-hint decide-at-err" @update:model-value="slotError.at = ''" />
+        <span id="decide-at-hint" class="field__hint">{{ SLOT_HINT }}</span>
         <span v-if="slotError.at" id="decide-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
-      </div>
+      </fieldset>
       <div class="field">
         <label class="field__label" for="decide-place">Địa điểm hoặc link họp <span class="field__req" aria-hidden="true">*</span></label>
         <input id="decide-place" v-model="slot.place" type="text" class="input" maxlength="300" autocomplete="off" required :aria-invalid="!!slotError.place || undefined" aria-describedby="decide-place-hint decide-place-err" @input="slotError.place = ''" />

@@ -101,26 +101,38 @@ const teamOptions = [{ value: 'attendance', label: 'Chấm công' }, { value: 'l
 const appraisalView = useQueryState('nhom', () => appraisalGroups.value.map((g) => g.key), () => appraisalGroups.value[0]?.key ?? 'todo')
 const appraisalOptions = computed(() => appraisalGroups.value.map((g) => ({ value: g.key, label: g.short, alert: g.key === 'todo' ? 'có phiếu cần bạn nhận xét' : undefined })))
 const appraisalGroup = computed(() => appraisalGroups.value.find((g) => g.key === appraisalView.value))
-const reqView = useQueryState('nhom', ['open', 'processed'], 'open')
-// Đề nghị chờ người này quyết định (server tính canDecide theo bước). Tạm hoãn đã xử lý một lần nên không tính.
-const hiringTodo = computed(() => (hiring.data.value?.open ?? []).filter((r) => reqCanDecide(r) && r.status !== 'on_hold').length)
+// Việc của bạn (15/12/2026): đề nghị chờ người này duyệt, và đề nghị Ban Giám đốc đã duyệt mà người này phải đăng tin.
+// Người chỉ gửi đề nghị (trưởng bộ phận) không có phần này. Tạm hoãn đã xử lý một lần nên nằm ở Đang xét duyệt.
+const reqHasTasks = reqDecider || can('jobs.manage')
+const myDecide = (r) => reqCanDecide(r) && r.status !== 'on_hold'
+const myPost = (r) => can('jobs.manage') && r.status === 'approved' && !r.jobId
+const reqTasks = computed(() => {
+  const d = hiring.data.value
+  if (!d) return []
+  return [
+    { key: 'decide', title: 'Chờ bạn duyệt', items: d.open.filter(myDecide) },
+    { key: 'post', title: 'Đã duyệt, chờ đăng tin', items: d.processed.filter(myPost) },
+  ].filter((g) => g.items.length)
+})
+const reqTodoCount = computed(() => reqTasks.value.reduce((n, g) => n + g.items.length, 0))
+const reqView = useQueryState('nhom', reqHasTasks ? ['mine', 'open', 'processed'] : ['open', 'processed'], () => (reqHasTasks && reqTodoCount.value ? 'mine' : 'open'))
+// Số việc của người này ở phần Đề nghị tuyển dụng (chấm đỏ ở thanh chọn).
+const hiringTodo = reqTodoCount
 // Đề nghị chờ người này quyết định mà người này chưa mở.
-const unseenReq = (r) => reqCanDecide(r) && r.status !== 'on_hold' && !isSeen('requisition', r.id)
+const unseenReq = (r) => myDecide(r) && !isSeen('requisition', r.id)
 const reqOptions = computed(() => [
-  // Nhóm này gồm cả đề nghị tạm hoãn và đề nghị ở bước của người khác, nên không gọi là "Chờ bạn duyệt".
-  { value: 'open', label: 'Đang xét duyệt', alert: hiringTodo.value ? 'có đề nghị chờ bạn duyệt' : undefined },
+  ...(reqHasTasks ? [{ value: 'mine', label: 'Việc của bạn', alert: reqTodoCount.value ? 'có việc cần bạn làm' : undefined }] : []),
+  // Đề nghị ở bước của người khác hoặc tạm hoãn.
+  { value: 'open', label: 'Đang xét duyệt' },
   { value: 'processed', label: 'Đã xử lý' },
 ])
+// Đang xét duyệt và Đã xử lý không lặp lại đề nghị đã nằm trong Việc của bạn.
+const openOthers = computed(() => (hiring.data.value?.open ?? []).filter((r) => !myDecide(r)))
+const processedOthers = computed(() => (hiring.data.value?.processed ?? []).filter((r) => !myPost(r)))
 const hiringOptions = computed(() => [
-  { value: 'requisitions', label: 'Đề nghị tuyển dụng', alert: hiringTodo.value ? 'có đề nghị chờ bạn duyệt' : undefined },
+  { value: 'requisitions', label: 'Đề nghị tuyển dụng', alert: hiringTodo.value ? 'có việc cần bạn làm' : undefined },
   { value: 'applicants', label: 'Hồ sơ ứng tuyển', alert: applicantTodo.value ? 'có hồ sơ cần xử lý' : undefined },
 ])
-// Đề nghị chờ chính người này lên đầu; tạm hoãn và bước khác xuống sau, giữ thứ tự server trong từng phần.
-const openReqs = computed(() => {
-  const list = hiring.data.value?.open ?? []
-  const mineFirst = (r) => (reqCanDecide(r) && r.status !== 'on_hold' ? 0 : 1)
-  return [...list].sort((a, b) => mineFirst(a) - mineFirst(b))
-})
 const reqLine = (r) => `${r.department} · cần ${r.positions} người`
 const reqChip = (r) => {
   if (r.status === 'approved') return r.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
@@ -261,28 +273,44 @@ const reqChip = (r) => {
       <States v-else-if="hiring.error.value && !hiring.data.value" kind="error" :error="hiring.error.value" @retry="hiring.run" />
       <template v-else-if="hiring.data.value">
         <FilterChips v-model="reqView" :options="reqOptions" legend="Nhóm đề nghị tuyển dụng" />
-        <section v-if="reqView === 'open'" aria-labelledby="h-open">
+        <!-- Việc của bạn: một nhóm cho mỗi việc, tiêu đề nhóm đã nói việc gì nên dòng không cần chip. -->
+        <section v-if="reqView === 'mine'" aria-labelledby="h-mine">
+          <h2 id="h-mine" class="visually-hidden">Việc của bạn</h2>
+          <States v-if="!reqTasks.length" :icon="UserPlus" title="Không có việc nào cần bạn làm" text="Đề nghị chờ bạn duyệt hoặc chờ đăng tin sẽ hiện ở đây." />
+          <section v-for="g in reqTasks" :key="g.key" class="task" :aria-labelledby="`rt-${g.key}`">
+            <h3 :id="`rt-${g.key}`" class="task__title">{{ g.title }}</h3>
+            <div class="group">
+              <RouterLink
+                v-for="r in g.items"
+                :key="r.id"
+                :to="{ name: 'requisition', params: { id: r.id } }"
+                class="item"
+                :class="{ 'item--unseen': unseenReq(r) }"
+              >
+                <span class="item__title"><AlertText :text="r.designation" :alert="unseenReq(r) ? 'chưa xem' : ''" /></span>
+                <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+                <span class="item__line num">{{ reqLine(r) }}</span>
+                <span class="item__meta">{{ r.requestedBy }} · gửi {{ relativeTime(r.createdAt) }}</span>
+              </RouterLink>
+            </div>
+          </section>
+        </section>
+
+        <section v-else-if="reqView === 'open'" aria-labelledby="h-open">
           <h2 id="h-open" class="visually-hidden">Đang xét duyệt</h2>
-          <p v-if="hiring.data.value.open.length" class="meta num chips-meta"><template v-if="hiringTodo"><strong>{{ hiringTodo }} đề nghị chờ bạn duyệt</strong><template v-if="hiring.data.value.open.length > hiringTodo"> · {{ hiring.data.value.open.length - hiringTodo }} đề nghị ở bước khác hoặc tạm hoãn</template></template><template v-else>{{ hiring.data.value.open.length }} đề nghị đang chờ duyệt</template></p>
+          <p v-if="openOthers.length" class="meta num chips-meta">{{ openOthers.length }} đề nghị {{ reqHasTasks ? 'ở bước của người khác hoặc tạm hoãn' : 'đang chờ duyệt' }}</p>
           <States
-            v-if="!hiring.data.value.open.length"
+            v-if="!openOthers.length"
             :icon="UserPlus"
-            :title="reqDecider ? 'Không có đề nghị nào chờ duyệt' : 'Chưa có đề nghị nào đang chờ'"
-            :text="reqDecider ? 'Đề nghị tuyển dụng của các bộ phận sẽ hiện ở đây.' : 'Cần thêm người cho nhóm? Bấm nút + ở góc trên để gửi đề nghị cho Phòng Nhân sự.'"
+            :title="reqDecider ? 'Không có đề nghị nào ở bước khác' : 'Chưa có đề nghị nào đang chờ'"
+            :text="reqDecider ? 'Đề nghị đang chờ người khác duyệt hoặc tạm hoãn sẽ hiện ở đây.' : 'Cần thêm người cho nhóm? Bấm nút + ở góc trên để gửi đề nghị cho Phòng Nhân sự.'"
           />
           <div v-else class="group">
-            <RouterLink
-              v-for="r in openReqs"
-              :key="r.id"
-              :to="{ name: 'requisition', params: { id: r.id } }"
-              class="item"
-              :class="{ 'item--unseen': unseenReq(r) }"
-            >
-              <span class="item__title"><AlertText :text="r.designation" :alert="unseenReq(r) ? 'chưa xem' : ''" /></span>
-              <!-- Đề nghị chờ chính người này: mũi tên. Ở bước khác hoặc tạm hoãn: chip nói đang ở đâu. -->
-              <StatusChip v-if="r.status === 'open' && !reqCanDecide(r)" tone="pending" label="Chờ Phòng Nhân sự" />
-              <StatusChip v-else-if="r.status === 'on_hold' || !reqCanDecide(r)" :status="r.status" />
-              <ChevronRight v-else :size="20" class="row__chev item__end" aria-hidden="true" />
+            <RouterLink v-for="r in openOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
+              <span class="item__title">{{ r.designation }}</span>
+              <!-- Chip nói đề nghị đang ở đâu. -->
+              <StatusChip v-if="r.status === 'open'" tone="pending" label="Chờ Phòng Nhân sự" />
+              <StatusChip v-else :status="r.status" />
               <span class="item__line num">{{ reqLine(r) }}</span>
               <span class="item__meta">{{ r.requestedBy }} · gửi {{ relativeTime(r.createdAt) }}</span>
             </RouterLink>
@@ -291,10 +319,10 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="h-done">
           <h2 id="h-done" class="visually-hidden">Đã xử lý</h2>
-          <p v-if="hiring.data.value.processed.length" class="meta num chips-meta">{{ hiring.data.value.processed.length }} đề nghị đã duyệt, từ chối hoặc đã tuyển đủ</p>
-          <States v-if="!hiring.data.value.processed.length" :icon="UserPlus" title="Chưa có đề nghị nào được xử lý" text="Đề nghị đã duyệt hoặc từ chối sẽ hiện ở đây." />
+          <p v-if="processedOthers.length" class="meta num chips-meta">{{ processedOthers.length }} đề nghị đã duyệt, từ chối hoặc đã tuyển đủ</p>
+          <States v-if="!processedOthers.length" :icon="UserPlus" title="Chưa có đề nghị nào được xử lý" text="Đề nghị đã duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
-            <RouterLink v-for="r in hiring.data.value.processed" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
+            <RouterLink v-for="r in processedOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
               <span class="item__title">{{ r.designation }}</span>
               <StatusChip v-if="reqChip(r)" :tone="reqChip(r).tone" :label="reqChip(r).label" />
               <StatusChip v-else :status="r.status" />
@@ -323,7 +351,7 @@ const reqChip = (r) => {
             <span class="key key--pending" aria-hidden="true"></span> Chờ duyệt
             <span class="key key--left" aria-hidden="true"></span> Còn lại
           </p>
-          <p class="meta legend-note">Số ngày đã tích lũy tới nay: mỗi tháng làm việc chính thức cộng 1 ngày, tối đa 12 ngày/năm.</p>
+          <p class="meta legend-note">Số ngày đã tích lũy tới nay: mỗi tháng làm việc chính thức cộng 1 ngày, tối đa 12 ngày/năm; cứ đủ 5 năm thâm niên thêm 1 ngày.</p>
           <div class="group">
             <div v-for="m in team.data.value.leave" :key="m.id" class="bal">
               <div class="bal__head">
@@ -351,6 +379,8 @@ const reqChip = (r) => {
 
 <style scoped>
 .switch { margin-block-end: 16px; }
+.task + .task { margin-block-start: 20px; }
+.task__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; }
 .sentinel { min-block-size: 1px; margin-block-start: 12px; }
 
 .legend-note { padding-inline: 4px; margin-block: -4px 8px; }

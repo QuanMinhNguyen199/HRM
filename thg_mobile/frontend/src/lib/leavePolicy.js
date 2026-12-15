@@ -1,8 +1,8 @@
 // Chính sách nghỉ phép của THG ("Quy định về phép năm" và quy trình Leave Advance của Phòng Nhân sự).
 // Dùng chung cho form tạo đơn, màn chi tiết đơn và bản minh họa. Server (thg_mobile/api.py) kiểm tra lại khi gửi.
 //
-// 1. Phép năm chỉ áp dụng cho người có Hợp đồng lao động chính thức. Cộng 1 ngày sau mỗi tháng làm việc,
-//    tối đa 12 ngày/năm (điều kiện làm việc bình thường).
+// 1. Phép năm chỉ áp dụng cho người có Hợp đồng lao động chính thức. Phép cơ bản 12 ngày/năm: cộng 1 ngày sau mỗi
+//    tháng làm việc. Cứ đủ 5 năm thâm niên (tính từ ngày vào làm) thì quỹ năm thêm 1 ngày (người dùng 15/12/2026).
 // 2. Chỉ dùng số ngày đã tích lũy. Muốn nghỉ quá thì xin tạm ứng phép: phải là nhân viên chính thức, không còn nợ
 //    phép cũ, không vượt quỹ phép năm, trong số ngày được ứng mỗi lần; quản lý trực tiếp và Công ty duyệt.
 //    Thiếu phép mà không tạm ứng (hoặc không đủ điều kiện) thì dùng hết phép còn lại, chỉ phần thiếu là Nghỉ không lương
@@ -11,9 +11,19 @@
 //    (bắt buộc đính kèm giấy). Nghỉ thai sản cũng được gửi sau khi nghỉ (người dùng chốt ngày 11/12/2026).
 //    role 'sick' = nghỉ có giấy chứng nhận bệnh viện, 'maternity' = nghỉ thai sản.
 // 4. Nghỉ đột xuất báo chậm nhất 08:00 ngày hôm sau; báo muộn hơn thì trừ phép x1,5 thời gian nghỉ.
-import { todayStr, addDays, compareDates, isPastHour } from '@/lib/dates.js'
+import { todayStr, addDays, compareDates, isPastHour, pd } from '@/lib/dates.js'
 
-export const POLICY = { annualQuota: 12, suddenDeadlineHour: 8, latePenalty: 1.5 }
+export const POLICY = { annualQuota: 12, seniorityEvery: 5, suddenDeadlineHour: 8, latePenalty: 1.5 }
+
+// Thâm niên tính phép: số năm làm việc đủ, số ngày phép cộng thêm, và ngày đủ mốc 5 năm kế tiếp. Giống _seniority
+// trong api.py. Chưa có ngày vào làm thì years = null.
+export function seniorityOf(dateOfJoining, today = todayStr()) {
+  if (!dateOfJoining) return { years: null, days: 0, next: null }
+  const join = pd(dateOfJoining)
+  const years = Math.max(0, join.until(pd(today), { largestUnit: 'years' }).years)
+  const days = Math.floor(years / POLICY.seniorityEvery)
+  return { years, days, next: join.add({ years: (days + 1) * POLICY.seniorityEvery }).toString() }
+}
 
 const round2 = (n) => Math.round(n * 100) / 100
 // Làm tròn xuống nửa ngày: đơn nghỉ chỉ có cả ngày hoặc nửa ngày.

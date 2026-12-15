@@ -9,6 +9,7 @@ import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import NextStep from '@/components/NextStep.vue'
 import { api } from '@/api/index.js'
 import { can, session, toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
@@ -74,6 +75,23 @@ const timeline = computed(() => {
   return items
 })
 const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
+
+// Dòng "Tiếp theo" ở đầu màn (15/12/2026): bước vừa xong và việc kế tiếp. Ví dụ Ban Giám đốc vừa duyệt thì Phòng
+// Nhân sự thấy ngay "Việc của bạn: Đăng tin tuyển dụng", trưởng bộ phận thấy "Tiếp theo: Phòng Nhân sự đăng tin".
+const next = computed(() => {
+  const x = r.value
+  if (!x) return null
+  const h = x.history.at(-1)
+  const last = h ? [ACTION[h.action]?.label, h.by, relativeTime(h.at)].filter(Boolean).join(' · ') : ''
+  const mineOr = (ok, mineText, otherText) => (ok ? { mine: true, text: mineText } : { text: otherText })
+  const step =
+    x.status === 'open' ? mineOr(canDecide.value, 'duyệt, tạm hoãn hoặc từ chối đề nghị', 'Phòng Nhân sự duyệt đề nghị')
+    : x.status === 'on_hold' ? mineOr(canDecide.value, 'xét lại đề nghị đang tạm hoãn', 'Phòng Nhân sự xét lại đề nghị đang tạm hoãn')
+    : x.status === 'pending_director' ? mineOr(canDecide.value, 'duyệt hoặc từ chối đề nghị', 'Ban Giám đốc duyệt đề nghị')
+    : x.status === 'approved' && !x.jobId ? mineOr(canPost.value, 'đăng tin tuyển dụng', 'Phòng Nhân sự đăng tin tuyển dụng')
+    : null
+  return step ? { last, steps: [step] } : null
+})
 
 // ----- Duyệt / từ chối (Phòng Nhân sự) -----
 const decideSheet = ref(null)
@@ -169,6 +187,8 @@ async function confirmCancel() {
         <h1 id="req-title" class="head__title">{{ r.designation }}</h1>
         <p class="meta">Gửi {{ relativeTime(r.createdAt) }} · <span class="num">{{ r.id }}</span></p>
       </section>
+
+      <NextStep v-if="next" :last="next.last" :steps="next.steps" />
 
       <section class="section" aria-labelledby="d-title">
         <h2 id="d-title" class="section__title">Thông tin</h2>

@@ -4,7 +4,7 @@
  "module": "THG Mobile",
  "custom": 0,
  "engine": "InnoDB",
- "description": "Đơn xin nghỉ việc gửi từ app THG Nội bộ (14/12/2026). Duyệt ba bước: trưởng bộ phận, Phòng Nhân sự, Ban Giám đốc. Thời hạn báo trước tính theo loại hợp đồng (Employee.thg_contract_type); báo trước thiếu vẫn gửi được nhưng có cờ notice_short. Sau khi duyệt, Phòng Nhân sự và Kế toán đánh dấu bàn giao tài sản, tài chính trước khi chốt lương cuối.",
+ "description": "Đơn xin nghỉ việc gửi từ app THG Nội bộ (14/12/2026). Duyệt ba bước: trưởng bộ phận, Phòng Nhân sự, Ban Giám đốc. Thời hạn báo trước tính theo loại hợp đồng (Employee.thg_contract_type); báo trước thiếu vẫn gửi được nhưng có cờ notice_short. Sau khi duyệt, Phòng Nhân sự và Kế toán đánh dấu bàn giao tài sản, tài chính trước khi chốt lương cuối. Phỏng vấn nghỉ việc (15/12/2026): Phòng Nhân sự hẹn lịch; qua giờ hẹn thì tính là đã phỏng vấn.",
  "autoname": "format:NV-{YYYY}-{#####}",
  "naming_rule": "Expression",
  "is_submittable": 0,
@@ -37,6 +37,11 @@
   "signature",
   "section_clearance",
   "clearance",
+  "section_exit",
+  "exit_status",
+  "exit_at",
+  "exit_place",
+  "exit_interviewer",
   "section_history",
   "history"
  ],
@@ -197,6 +202,41 @@
    "fieldtype": "Table",
    "label": "Danh sách bàn giao",
    "options": "THG Resignation Clearance"
+  },
+  {
+   "fieldname": "section_exit",
+   "fieldtype": "Section Break",
+   "label": "Phỏng vấn nghỉ việc",
+   "description": "Mở khi Ban Giám đốc duyệt đơn. Phòng Nhân sự hẹn và đổi lịch theo mốc 30 phút; người nghỉ xem lịch hẹn. App không cho trưởng bộ phận, Kế toán xem phần này."
+  },
+  {
+   "fieldname": "exit_status",
+   "fieldtype": "Select",
+   "label": "Trạng thái phỏng vấn",
+   "options": "\nChưa hẹn\nĐã hẹn",
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "Qua giờ hẹn thì app tính là đã phỏng vấn; không có bước ghi kết quả."
+  },
+  {
+   "fieldname": "exit_at",
+   "fieldtype": "Datetime",
+   "label": "Thời gian hẹn",
+   "read_only": 1
+  },
+  {
+   "fieldname": "exit_place",
+   "fieldtype": "Data",
+   "label": "Địa điểm hoặc link họp",
+   "length": 300,
+   "read_only": 1
+  },
+  {
+   "fieldname": "exit_interviewer",
+   "fieldtype": "Link",
+   "label": "Người phỏng vấn",
+   "options": "User",
+   "read_only": 1
   },
   {
    "fieldname": "section_history",

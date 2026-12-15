@@ -8,10 +8,13 @@ const props = defineProps({
   label: { type: String, required: true },
   weight: { type: Number, default: null },
   invalid: { type: Boolean, default: false },
+  // Chữ cho từng mức 1–5 (phần tử 0 bỏ trống). Mặc định theo phiếu đánh giá nhân viên.
+  words: { type: Array, default: null },
 })
 const name = useId()
-const WORDS = ['', 'Yếu', 'Cần cải thiện', 'Đạt', 'Tốt', 'Xuất sắc']
-const word = computed(() => (model.value ? WORDS[model.value] : 'Chưa chấm'))
+const DEFAULT_WORDS = ['', 'Yếu', 'Cần cải thiện', 'Đạt', 'Tốt', 'Xuất sắc']
+const WORDS = computed(() => props.words ?? DEFAULT_WORDS)
+const word = computed(() => (model.value ? WORDS.value[model.value] : 'Chưa chấm'))
 </script>
 
 <template>

@@ -6,6 +6,7 @@ import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtNumber } from '@/lib/format.js'
+import { fmtDate } from '@/lib/dates.js'
 
 const { data, error, loading, run } = useAsync(() => api.getLeaveBalances())
 const counted = computed(() => (data.value ?? []).filter((t) => t.remaining != null))
@@ -27,11 +28,17 @@ const free = computed(() => (data.value ?? []).filter((t) => t.remaining == null
             <div><dt>Đã nghỉ</dt><dd>{{ fmtNumber(t.used) }}</dd></div>
             <div><dt>Chờ duyệt</dt><dd>{{ fmtNumber(t.pending) }}</dd></div>
           </dl>
-          <!-- Phép năm theo chính sách THG: tích lũy theo tháng làm việc chính thức, tối đa theo quỹ năm. -->
-          <p v-if="t.role === 'annual'" class="meta">
-            Cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa <span class="num">{{ t.quota }}</span> ngày/năm.
-            <template v-if="t.debt > 0"> Đang tạm ứng <span class="num">{{ fmtNumber(t.debt) }}</span> ngày.</template>
-          </p>
+          <!-- Phép năm (15/12/2026): quỹ năm = 12 ngày cơ bản + 1 ngày mỗi 5 năm thâm niên, tích lũy theo tháng.
+               Server cũ chưa trả seniority thì chỉ ghi quỹ năm và cách tích lũy. -->
+          <div v-if="t.role === 'annual'" class="bal__notes">
+            <p class="meta">
+              Quỹ phép năm nay: <strong class="num">{{ fmtNumber(t.quota) }}</strong> ngày<template v-if="t.seniority?.days"> (<span class="num">{{ fmtNumber(t.baseQuota) }}</span> ngày cơ bản +&nbsp;<span class="num">{{ t.seniority.days }}</span>&nbsp;ngày thâm niên <span class="num">{{ t.seniority.days * 5 }}</span> năm)</template>.
+            </p>
+            <p class="meta">
+              Tích lũy 1 ngày/tháng làm việc<template v-if="t.seniority?.next">; mốc +1&nbsp;ngày tiếp theo từ <span class="num">{{ fmtDate(t.seniority.next) }}</span></template>.
+            </p>
+            <p v-if="t.debt > 0" class="meta">Đang tạm ứng <span class="num">{{ fmtNumber(t.debt) }}</span> ngày.</p>
+          </div>
         </li>
       </ul>
 
@@ -58,6 +65,7 @@ const free = computed(() => (data.value ?? []).filter((t) => t.remaining == null
 <style scoped>
 .balances { list-style: none; display: grid; gap: 12px; }
 .bal { background: var(--surface); border-radius: var(--r-lg); padding: 18px 20px; display: grid; gap: 4px; }
+.bal__notes { display: grid; gap: 4px; }
 .bal__name { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--text-2); }
 .bal__remain { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
 .bal__remain b { color: var(--ink); font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin-inline-end: 2px; }

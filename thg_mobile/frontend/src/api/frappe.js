@@ -84,6 +84,8 @@ export const getResignation = (id) => call('get_resignation', { name: id })
 export const decideResignation = (id, decision, note) => call('decide_resignation', { name: id, decision, note })
 export const withdrawResignation = (id) => call('withdraw_resignation', { name: id })
 export const updateClearance = (id, key, status, note) => call('update_clearance', { name: id, key, status, note })
+// Phỏng vấn nghỉ việc: Phòng Nhân sự hẹn và đổi lịch (mốc 30 phút).
+export const scheduleExitInterview = (id, at, place) => call('schedule_exit_interview', { name: id, at, place })
 // Quản lý nhân viên (Ban Giám đốc): vai trò, người quản lý, bộ phận, quyền bật/tắt riêng.
 // changes: { roles?: string[], reportsTo?: string, department?: string, overrides?: { key: true | false | null } }
 export const listEmployees = () => call('list_employees')

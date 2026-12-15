@@ -92,3 +92,14 @@ export function noticeText(n) {
   if (n.required === 0) return 'Thử việc, không cần báo trước'
   return `Báo trước ${n.given}/${n.required} ${unitText(n.unit)}`
 }
+
+// Phỏng vấn nghỉ việc (exit interview), thêm ngày 15/12/2026. Mở khi Ban Giám đốc duyệt đơn, chạy song song với bàn
+// giao. Phòng Nhân sự hẹn và đổi lịch theo mốc 30 phút; qua giờ hẹn thì tính là đã phỏng vấn (không có bước ghi kết
+// quả, không có phiếu khảo sát). Người nghỉ xem lịch hẹn; trưởng bộ phận, Kế toán không thấy phần này. Server làm đúng
+// như vậy trong api.py (EXIT_*).
+export const EXIT_STATUS = {
+  todo: { label: 'Chưa hẹn', tone: 'pending' },
+  scheduled: { label: 'Đã hẹn', tone: 'info' },
+  done: { label: 'Đã phỏng vấn', tone: 'approved' }, // suy ra khi giờ hẹn đã qua
+}
+export const EXIT_OPEN = ['todo', 'scheduled']

@@ -24,10 +24,16 @@ const tasks = computed(() => {
   const list = []
   // Mỗi việc một dòng, số đứng đầu để quét nhanh; icon cho biết loại việc.
   if (d.approvalsPending) list.push({ to: { name: 'manage-approvals' }, icon: Inbox, count: d.approvalsPending, title: 'đơn chờ bạn duyệt' })
-  if (d.requisitionsPending) list.push({ to: { name: 'manage-hiring' }, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ duyệt' })
+  // Mỗi dòng mở đúng nhóm "Việc của bạn" của danh sách, không mở trang chung.
+  const hiringTodo = { name: 'manage-hiring', query: { nhom: 'mine' } }
+  const resTodo = { name: 'manage-resignations', query: { nhom: 'todo' } }
+  if (d.requisitionsPending) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ duyệt' })
+  if (d.requisitionsUnposted) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsUnposted, title: 'đề nghị tuyển dụng đã duyệt, chờ đăng tin' })
   if (d.applicantsNew) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsNew, title: 'hồ sơ ứng tuyển cần bạn xử lý' })
   if (d.applicantsToReview) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToReview, title: 'ứng viên chờ bạn cho ý kiến' })
-  if (d.resignationsPending) list.push({ to: { name: 'manage-resignations' }, icon: DoorOpen, count: d.resignationsPending, title: 'đơn nghỉ việc chờ duyệt' })
+  if (d.resignationsPending) list.push({ to: resTodo, icon: DoorOpen, count: d.resignationsPending, title: 'đơn nghỉ việc chờ duyệt' })
+  if (d.exitToSchedule) list.push({ to: resTodo, icon: DoorOpen, count: d.exitToSchedule, title: 'người nghỉ việc chưa hẹn phỏng vấn' })
+  if (d.clearanceMine) list.push({ to: resTodo, icon: DoorOpen, count: d.clearanceMine, title: 'mục bàn giao nghỉ việc chưa xong' })
   if (d.feedbackPending) list.push({ to: hasRole('manager') ? { name: 'manage-appraisal' } : { name: 'appraisal' }, icon: MessageSquareQuote, count: d.feedbackPending, title: 'phiếu nhận xét cần gửi' })
   return list
 })

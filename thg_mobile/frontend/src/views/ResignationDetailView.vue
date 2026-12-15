@@ -1,25 +1,34 @@
 <script setup>
 // Chi tiết đơn xin nghỉ việc. Người duyệt của bước hiện tại duyệt hoặc từ chối (bắt buộc lý do);
 // người gửi rút được đơn khi chưa duyệt xong. Sau khi Ban Giám đốc duyệt, Phòng Nhân sự và Kế toán
-// đánh dấu từng mục bàn giao tài sản, tài chính trước khi chốt lương cuối.
+// đánh dấu từng mục bàn giao tài sản, tài chính trước khi chốt lương cuối. Cùng lúc đó Phòng Nhân sự hẹn và ghi kết quả
+// phỏng vấn nghỉ việc (mốc 30 phút, SlotPicker).
 import { computed, nextTick, ref } from 'vue'
 import { CircleAlert, ChevronRight, FileText, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import NextStep from '@/components/NextStep.vue'
+import SlotPicker from '@/components/SlotPicker.vue'
+import { SLOT_HINT } from '@/lib/slots.js'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDate, fmtDateTime, relativeTime } from '@/lib/dates.js'
-import { RES_STATUS, RES_STEPS, RES_ACTION, CLEARANCE_OWNER, CLEARANCE_STATUS, noticeValue, contractText, unitText } from '@/lib/resignation.js'
+import { fmtDate, fmtDateTime, fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
+import {
+  RES_STATUS, RES_STEPS, RES_ACTION, CLEARANCE_OWNER, CLEARANCE_STATUS, noticeValue, contractText, unitText,
+  EXIT_STATUS,
+} from '@/lib/resignation.js'
 
 const route = useRoute()
 const { data: r, error, loading, run } = useAsync(() => api.getResignation(route.params.id))
 const backTo = computed(() => (r.value && !r.value.mine ? { name: 'manage-resignations' } : { name: 'requests' }))
-const hasBar = computed(() => r.value?.canDecide || r.value?.canWithdraw)
+const ex = computed(() => r.value?.exit ?? null)
+const exitBar = computed(() => !!ex.value?.canSchedule)
+const hasBar = computed(() => r.value?.canDecide || r.value?.canWithdraw || exitBar.value)
 const status = computed(() => RES_STATUS[r.value?.status] ?? { label: '', tone: 'neutral' })
 
 const details = computed(() => {
@@ -49,6 +58,30 @@ const timeline = computed(() => {
   return items
 })
 const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
+
+// Dòng "Tiếp theo" ở đầu màn (15/12/2026): bước vừa xong và việc kế tiếp, tách riêng việc của người đang xem.
+const next = computed(() => {
+  const x = r.value
+  if (!x) return null
+  const h = x.history.at(-1)
+  const last = h ? [RES_ACTION[h.action], h.by, relativeTime(h.at)].filter(Boolean).join(' · ') : ''
+  const steps = []
+  const step = RES_STEPS.find((s) => s.status === x.status)
+  if (step) steps.push(x.canDecide ? { mine: true, text: 'duyệt hoặc từ chối đơn này' } : { text: `${(x.status === 'pending_manager' && x.approver) || step.who} duyệt đơn` })
+  if (x.status === 'approved') {
+    const e = x.exit
+    if (e?.status === 'todo') steps.push(e.canSchedule ? { mine: true, text: 'hẹn phỏng vấn nghỉ việc' } : { text: 'Phòng Nhân sự hẹn phỏng vấn nghỉ việc' })
+    if (e?.status === 'scheduled') steps.push(e.canSchedule ? { mine: true, text: `phỏng vấn nghỉ việc lúc ${fmtPlainDateTime(e.at)}` } : { text: `Phỏng vấn nghỉ việc lúc ${fmtPlainDateTime(e.at)}` })
+    const pending = x.clearance.filter((c) => c.status === 'pending')
+    const minePending = x.mine ? [] : pending.filter((c) => c.canEdit)
+    if (minePending.length) steps.push({ mine: true, text: `kiểm ${minePending.length} mục bàn giao` })
+    for (const owner of Object.keys(CLEARANCE_OWNER)) {
+      const n = pending.filter((c) => c.owner === owner && !minePending.includes(c)).length
+      if (n) steps.push({ text: `${CLEARANCE_OWNER[owner]} kiểm ${n} mục bàn giao` })
+    }
+  }
+  return steps.length ? { last, steps } : null
+})
 
 // ----- Duyệt / từ chối -----
 const decideSheet = ref(null)
@@ -130,6 +163,53 @@ const clearLine = computed(() => {
   if (!x?.clearance?.length) return ''
   return x.clearanceLeft ? `Còn ${x.clearanceLeft} mục chưa xong` : 'Đã xong mọi mục bàn giao'
 })
+
+// ----- Phỏng vấn nghỉ việc -----
+// Một khung cố định cho mọi đơn (15/12/2026): Trạng thái, Lịch hẹn, Địa điểm. Qua giờ hẹn thì server tính là đã phỏng
+// vấn; không có bước ghi kết quả, không có phiếu khảo sát.
+const exitStatus = computed(() => (ex.value ? EXIT_STATUS[ex.value.status] : null))
+const exitRows = computed(() => {
+  const e = ex.value
+  if (!e) return []
+  return [['Lịch hẹn', e.at ? fmtPlainDateTime(e.at) : 'Chưa hẹn'], ['Địa điểm', e.place || 'Chưa có']]
+})
+
+const scheduleSheet = ref(null)
+const slot = ref({ at: '', place: '' })
+const slotError = ref({ at: '', place: '' })
+const slotKey = ref(0) // dựng lại ô chọn lịch mỗi lần mở sheet
+const scheduling = ref(false)
+function openSchedule() {
+  // Lịch cũ đã qua thì không đưa vào ô chọn (ô chỉ có mốc trong tương lai).
+  slot.value = { at: ex.value.at && isFutureLocal(ex.value.at) ? ex.value.at : '', place: ex.value.place ?? '' }
+  slotError.value = { at: '', place: '' }
+  slotKey.value++
+  scheduleSheet.value.open()
+}
+async function saveSchedule() {
+  const err = { at: '', place: '' }
+  if (!slot.value.at) err.at = 'Chọn ngày và giờ phỏng vấn.'
+  else if (!isFutureLocal(slot.value.at)) err.at = 'Thời gian phỏng vấn phải sau thời điểm hiện tại.'
+  if (!slot.value.place.trim()) err.place = 'Nhập địa điểm hoặc link họp để người nghỉ biết chỗ gặp.'
+  slotError.value = err
+  if (err.at || err.place) {
+    await nextTick()
+    const atEl = document.getElementById('exit-at')
+    document.getElementById(err.at ? (atEl?.value ? 'exit-at-time' : 'exit-at') : 'exit-place')?.focus()
+    return
+  }
+  scheduling.value = true
+  const again = ex.value.status === 'scheduled'
+  try {
+    r.value = await api.scheduleExitInterview(r.value.id, slot.value.at, slot.value.place)
+    scheduleSheet.value.close()
+    toast(again ? 'Đã đổi lịch, người nghỉ nhận được thông báo' : 'Đã hẹn lịch, người nghỉ nhận được thông báo', 'success')
+  } catch (e) {
+    slotError.value = { at: e.message, place: '' }
+  } finally {
+    scheduling.value = false
+  }
+}
 </script>
 
 <template>
@@ -145,6 +225,8 @@ const clearLine = computed(() => {
         <p class="meta">{{ [r.employee.designation, r.employee.department].filter(Boolean).join(' · ') }}</p>
         <p class="meta">Gửi {{ relativeTime(r.createdAt) }} · <span class="num">{{ r.id }}</span></p>
       </section>
+
+      <NextStep v-if="next" :last="next.last" :steps="next.steps" />
 
       <p v-if="r.notice.short" class="notice notice--warn">
         <CircleAlert :size="18" aria-hidden="true" />
@@ -171,9 +253,9 @@ const clearLine = computed(() => {
         </div>
       </section>
 
-      <section v-if="r.handoverNotes" class="section" aria-labelledby="h-title">
+      <section class="section" aria-labelledby="h-title">
         <h2 id="h-title" class="section__title">Việc cần bàn giao</h2>
-        <p class="text-card pre">{{ r.handoverNotes }}</p>
+        <p class="text-card pre" :class="{ 'is-empty': !r.handoverNotes }">{{ r.handoverNotes || 'Chưa ghi' }}</p>
       </section>
 
       <section v-if="r.signature" class="section" aria-labelledby="s-title">
@@ -221,6 +303,20 @@ const clearLine = computed(() => {
         </div>
       </section>
 
+      <section v-if="ex" class="section" aria-labelledby="x-title">
+        <h2 id="x-title" class="section__title">Phỏng vấn nghỉ việc</h2>
+        <div class="group">
+          <dl class="kv">
+            <dt>Trạng thái</dt>
+            <dd><StatusChip :tone="exitStatus.tone" :label="exitStatus.label" /></dd>
+            <template v-for="[k, v] in exitRows" :key="k">
+              <dt>{{ k }}</dt>
+              <dd class="num exit-val">{{ v }}</dd>
+            </template>
+          </dl>
+        </div>
+      </section>
+
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
         <ol class="card timeline">
@@ -250,6 +346,12 @@ const clearLine = computed(() => {
   </div>
   <div v-else-if="r?.canWithdraw" class="action-bar" v-bar-height="'--action-space'">
     <button type="button" class="btn btn--secondary btn--block" @click="withdrawSheet.open()">Rút đơn</button>
+  </div>
+  <!-- Phỏng vấn nghỉ việc (đơn đã duyệt): Phòng Nhân sự hẹn hoặc đổi lịch. -->
+  <div v-else-if="exitBar" class="action-bar" v-bar-height="'--action-space'">
+    <button type="button" class="btn btn--block" :class="ex.status === 'scheduled' ? 'btn--secondary' : 'btn--primary'" @click="openSchedule">
+      {{ ex.status === 'scheduled' ? 'Đổi lịch phỏng vấn' : 'Hẹn phỏng vấn' }}
+    </button>
   </div>
 
   <BottomSheet ref="decideSheet" :title="decision === 'rejected' ? 'Từ chối đơn' : 'Duyệt đơn'">
@@ -306,6 +408,28 @@ const clearLine = computed(() => {
       </button>
     </template>
   </BottomSheet>
+
+  <BottomSheet ref="scheduleSheet" :title="ex?.status === 'scheduled' ? 'Đổi lịch phỏng vấn' : 'Hẹn phỏng vấn nghỉ việc'">
+    <p v-if="r" class="lead sheet-lead">{{ r.employee.name }} · làm đến <span class="num">{{ fmtDate(r.lastDay) }}</span></p>
+    <fieldset class="field slot-field">
+      <legend class="field__label">Thời gian <span class="field__req" aria-hidden="true">*</span></legend>
+      <SlotPicker id="exit-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="exit-at-hint exit-at-err" @update:model-value="slotError.at = ''" />
+      <span id="exit-at-hint" class="field__hint">{{ SLOT_HINT }}</span>
+      <span v-if="slotError.at" id="exit-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
+    </fieldset>
+    <div class="field">
+      <label class="field__label" for="exit-place">Địa điểm hoặc link họp <span class="field__req" aria-hidden="true">*</span></label>
+      <input id="exit-place" v-model="slot.place" type="text" class="input" maxlength="300" autocomplete="off" required :aria-invalid="!!slotError.place || undefined" aria-describedby="exit-place-hint exit-place-err" @input="slotError.place = ''" />
+      <span id="exit-place-hint" class="field__hint">Người nghỉ nhận thông báo kèm thời gian và địa điểm này.</span>
+      <span v-if="slotError.place" id="exit-place-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.place }}</span>
+    </div>
+    <template #footer>
+      <button type="button" class="btn btn--primary btn--block" :disabled="scheduling" @click="saveSchedule">
+        <LoaderCircle v-if="scheduling" :size="18" class="spin" aria-hidden="true" /> Lưu lịch hẹn
+      </button>
+    </template>
+  </BottomSheet>
+
 </template>
 
 <style scoped>
@@ -321,6 +445,8 @@ const clearLine = computed(() => {
 .sig-card { margin: 0; justify-items: start; gap: 8px; }
 .sig-img { display: block; max-inline-size: 100%; max-block-size: 120px; inline-size: auto; block-size: auto; }
 .sheet-lead { margin-block-end: 16px; }
+.exit-val { overflow-wrap: anywhere; }
+.is-empty { color: var(--text-3); }
 
 .clear { inline-size: 100%; text-align: start; font: inherit; color: inherit; background: none; border: 0; }
 button.clear { cursor: pointer; }

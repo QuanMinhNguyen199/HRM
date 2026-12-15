@@ -18,6 +18,7 @@ from frappe import _
 from frappe.utils import (
     add_days,
     add_months,
+    add_years,
     cint,
     flt,
     get_datetime,
@@ -148,6 +149,21 @@ def _perms():
     return frappe.local.thg_perms
 
 
+def _perm_users(key):
+    """Tài khoản đang có quyền `key`: theo vai trò mặc định, cộng hoặc trừ ngoại lệ ghi trên Employee."""
+    by_role = {"hr": HR_ROLES, "director": DIRECTOR_ROLES, "accounts": ACCOUNTS_ROLES}
+    users = set()
+    for r in PERMS[key][1]:
+        users |= set(_role_users(by_role.get(r, ())))
+    if frappe.get_meta("Employee").has_field("thg_permission_overrides"):
+        for e in frappe.get_all("Employee", fields=["name", "user_id"],
+                                filters={"thg_permission_overrides": ["is", "set"], "user_id": ["is", "set"]}):
+            o = _overrides(e.name)
+            if key in o:
+                (users.add if o[key] else users.discard)(e.user_id)
+    return users
+
+
 def _require_perm(key, message=None):
     if key not in _perms():
         frappe.throw(message or _("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
@@ -211,10 +227,12 @@ def _leave_details(employee):
 
 
 # ---- Chính sách nghỉ phép của THG (frontend/src/lib/leavePolicy.js giải thích từng điều) ----
-# Phép năm: cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa 12 ngày/năm (Earned Leave trên Frappe HR).
+# Phép năm: cộng 1 ngày sau mỗi tháng làm việc chính thức, tối đa 12 ngày/năm (Earned Leave trên Frappe HR). Cứ đủ
+# 5 năm thâm niên thì quỹ năm thêm 1 ngày (người dùng 15/12/2026), tính từ Employee.date_of_joining.
 # Tạm ứng phép và phạt báo đột xuất muộn theo cấu hình Leave Advance Settings của Phòng Nhân sự.
 LEAVE_ADVANCE = "Leave Advance Settings"
 ANNUAL_QUOTA = 12          # "tối đa 12 ngày phép/năm" trong điều kiện làm việc bình thường
+SENIORITY_EVERY = 5        # mỗi 5 năm thâm niên cộng 1 ngày vào quỹ phép năm
 SUDDEN_DEADLINE_HOUR = 8   # nghỉ đột xuất báo chậm nhất 08:00 ngày hôm sau
 LATE_PENALTY = 1.5         # báo muộn: trừ x1,5 thời gian nghỉ
 
@@ -266,6 +284,17 @@ def _is_official(employee):
     return bool(d) and getdate(d) <= getdate(nowdate())
 
 
+def _seniority(employee):
+    """Thâm niên tính phép: số năm làm việc đủ, ngày phép cộng thêm, ngày đủ mốc kế tiếp (giống seniorityOf ở frontend)."""
+    doj = frappe.db.get_value("Employee", employee, "date_of_joining")
+    if not doj:
+        return {"years": None, "days": 0, "next": None}
+    doj, today = getdate(doj), getdate(nowdate())
+    years = max(0, today.year - doj.year - ((today.month, today.day) < (doj.month, doj.day)))
+    days = years // SENIORITY_EVERY
+    return {"years": years, "days": days, "next": str(getdate(add_years(doj, (days + 1) * SENIORITY_EVERY)))}
+
+
 def _batch_days(batch):
     """Số ngày phép năm của các kỳ nghỉ đã gửi trong cùng một lần (không tính là nợ cũ của nhau)."""
     return flt(frappe.cache().get_value(f"thg_leave_batch:{batch}")) if batch else 0
@@ -274,14 +303,17 @@ def _batch_days(batch):
 def _annual_info(employee, balances, batch=None):
     roles = _leave_roles()
     a = next((b for b in balances if roles.get(b["name"]) == "annual"), None)
+    seniority = _seniority(employee)
     if not a:
-        return {"official": _is_official(employee), "quota": ANNUAL_QUOTA, "accrued": 0, "used": 0, "pending": 0, "debt": 0,
-                "maxAdvancePerRequest": None}
-    quota = flt(frappe.db.get_value("Leave Type", a["name"], "max_leaves_allowed")) or ANNUAL_QUOTA
+        return {"official": _is_official(employee), "quota": ANNUAL_QUOTA + seniority["days"], "baseQuota": ANNUAL_QUOTA,
+                "seniority": seniority, "accrued": 0, "used": 0, "pending": 0, "debt": 0, "maxAdvancePerRequest": None}
+    # Quỹ năm = phép cơ bản (max_leaves_allowed của Leave Type, mặc định 12) + ngày thâm niên của người này.
+    base = flt(frappe.db.get_value("Leave Type", a["name"], "max_leaves_allowed")) or ANNUAL_QUOTA
     debt = max(0, a["used"] + a["pending"] - _batch_days(batch) - a["allocated"])
     max_adv = _setting("max_advance")
-    return {"official": _is_official(employee), "quota": quota, "accrued": a["allocated"], "used": a["used"],
-            "pending": a["pending"], "debt": debt, "maxAdvancePerRequest": flt(max_adv) if max_adv else None}
+    return {"official": _is_official(employee), "quota": base + seniority["days"], "baseQuota": base, "seniority": seniority,
+            "accrued": a["allocated"], "used": a["used"], "pending": a["pending"], "debt": debt,
+            "maxAdvancePerRequest": flt(max_adv) if max_adv else None}
 
 
 @frappe.whitelist()
@@ -307,7 +339,7 @@ def get_leave_balances():
     info = _annual_info(me, out)
     for b in out:
         if b["role"] == "annual":
-            b.update({"quota": info["quota"], "debt": info["debt"]})
+            b.update({"quota": info["quota"], "baseQuota": info["baseQuota"], "seniority": info["seniority"], "debt": info["debt"]})
     return out
 
 
@@ -1519,6 +1551,7 @@ def get_home():
     unread = frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})
     issues = list_issues()
     late = {k: v for k, v in get_late_allowance().items() if k != "days"}
+    res_todo = list_resignations()["todo"] if roles != ["employee"] else []
     return {
         "late": late,
         "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA)},
@@ -1537,7 +1570,14 @@ def get_home():
                                             or_filters=APP_OR_FILTERS, pluck="name")) if "applicants.manage" in _perms() else 0,
         "applicantsToReview": sum(1 for a in list_applicants() if a["canReview"]) if "manager" in roles else 0,
         "feedbackPending": len(appraisal["tasks"]),
-        "resignationsPending": len(list_resignations()["todo"]) if roles != ["employee"] else 0,
+        "resignationsPending": sum(1 for r in res_todo if r["canDecide"]),
+        # Việc sau khi duyệt (15/12/2026): mục bàn giao nghỉ việc người này phải kiểm, đề nghị tuyển dụng chờ đăng tin.
+        "clearanceMine": sum(r["myClearanceLeft"] for r in res_todo),
+        "requisitionsUnposted": sum(1 for r in list_requisitions()["processed"] if r["status"] == "approved" and not r.get("jobId"))
+                                if "jobs.manage" in _perms() else 0,
+        # Phỏng vấn nghỉ việc: Phòng Nhân sự cần hẹn lịch; người nghỉ chưa điền phiếu khảo sát.
+        "exitToSchedule": frappe.db.count(RES_DOCTYPE, {"status": RES_STATUS_VALUE["approved"], "exit_status": EXIT_STATUS_VALUE["todo"],
+                                                        "employee": ["!=", _employee(required=False) or ""]}) if "hr" in roles else 0,
         "latestIssue": issues[0] if issues else None,
         "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],
         "unread": unread,
@@ -2155,6 +2195,15 @@ def decide_requisition(name, decision, note=""):
 
             enqueue_create_notification(users, {"type": "Alert", "document_type": "Job Requisition", "document_name": d.name,
                                                 "subject": f"Đề nghị tuyển {d.designation} chờ Ban Giám đốc duyệt"})
+    elif status == "pending_director" and decision == "approved":
+        # Báo người làm bước tiếp theo (15/12/2026): Phòng Nhân sự đăng tin.
+        users = [u for u in _perm_users("jobs.manage") if u != frappe.session.user]
+        if users:
+            from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+            enqueue_create_notification(users, {"type": "Alert", "document_type": "Job Requisition", "document_name": d.name,
+                                                "subject": f"Ban Giám đốc đã duyệt đề nghị tuyển {d.designation}",
+                                                "email_content": "Việc tiếp theo: đăng tin tuyển dụng."})
     if (note or "").strip():
         d.add_comment("Comment", note.strip())
     return _requisition(d)
@@ -2274,6 +2323,10 @@ def _applicant(a, roles=None, me=None, full=False):
         "opinion": a.thg_opinion or None,
         "canScreen": hr and stage in ("new", "hold", "reviewed"),
         "canReview": bool(reviewer) and reviewer == me and stage == "shortlisted",
+        # Lịch phỏng vấn có cả trong danh sách (15/12/2026) để nhóm Lịch phỏng vấn hiện giờ và địa điểm.
+        # Giờ hệ thống của Frappe (THG đặt Asia/Ho_Chi_Minh), dạng "YYYY-MM-DDTHH:MM".
+        "interviewAt": get_datetime(a.thg_interview_at).strftime("%Y-%m-%dT%H:%M") if a.get("thg_interview_at") else None,
+        "interviewPlace": a.get("thg_interview_place") or "",
     }
     if not full:
         return out
@@ -2282,9 +2335,6 @@ def _applicant(a, roles=None, me=None, full=False):
         "cv": {"name": (a.resume_attachment or "").rsplit("/", 1)[-1],
                "url": f"/api/method/thg_mobile.api.applicant_cv?name={a.name}"} if a.resume_attachment else None,
         "history": _applicant_history(a),
-        # Giờ hệ thống của Frappe (THG đặt Asia/Ho_Chi_Minh), dạng giá trị của <input type="datetime-local">.
-        "interviewAt": get_datetime(a.thg_interview_at).strftime("%Y-%m-%dT%H:%M") if a.thg_interview_at else None,
-        "interviewPlace": a.thg_interview_place or "",
     })
     if hr:  # trưởng bộ phận không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên
         out.update({"email": a.email_id, "phone": a.phone_number or ""})
@@ -2402,6 +2452,11 @@ def _parse_interview(interview):
         frappe.throw(_("Thời gian phỏng vấn không hợp lệ."))
     if when <= now_datetime():
         frappe.throw(_("Thời gian phỏng vấn phải sau thời điểm hiện tại."))
+    # Lịch hẹn theo mốc 30 phút (người dùng 15/12/2026), dùng chung cho phỏng vấn ứng viên và phỏng vấn nghỉ việc:
+    # 08:00–17:30, bỏ giờ nghỉ trưa 12:00–13:30. Giống frontend/src/lib/slots.js.
+    hhmm = when.strftime("%H:%M")
+    if when.minute not in (0, 30) or not ("08:00" <= hhmm <= "17:30") or "12:00" <= hhmm < "13:30":
+        frappe.throw(_("Chọn giờ theo mốc 30 phút từ 08:00 đến 17:30, trừ giờ nghỉ trưa 12:00–13:30."))
     return when, place[:300]
 
 
@@ -2555,6 +2610,13 @@ CLEARANCE_OWNER = {"Phòng Nhân sự": "hr", "Kế toán": "accounts"}
 CLEARANCE_OWNER_VALUE = {v: k for k, v in CLEARANCE_OWNER.items()}
 CLEARANCE_STATUS = {"Chưa xong": "pending", "Đã xong": "done", "Không áp dụng": "na"}
 CLEARANCE_STATUS_VALUE = {v: k for k, v in CLEARANCE_STATUS.items()}
+# Phỏng vấn nghỉ việc (15/12/2026). Mở khi Ban Giám đốc duyệt, song song với bàn giao. Phòng Nhân sự hẹn và đổi lịch;
+# qua giờ hẹn thì tính là đã phỏng vấn (không có bước ghi kết quả, người dùng chốt cùng ngày để giữ đơn giản). Người nghỉ
+# chỉ xem lịch hẹn (bỏ phiếu khảo sát, người dùng chốt cùng ngày). Ban Giám đốc thấy trạng thái và lịch; trưởng bộ phận,
+# Kế toán không thấy.
+EXIT_STATUS = {"Chưa hẹn": "todo", "Đã hẹn": "scheduled"}  # "done" (Đã phỏng vấn) suy ra khi exit_at đã qua
+EXIT_STATUS_VALUE = {v: k for k, v in EXIT_STATUS.items()}
+EXIT_OPEN = ("todo", "scheduled")
 
 
 def _notice(contract, submitted, last_day):
@@ -2591,7 +2653,10 @@ def _res_can_view(d, roles, me):
     return "accounts" in roles and RES_STATUS.get(d.status) == "approved"
 
 
-def _res_can_decide(d, roles):
+def _res_can_decide(d, roles, me=None):
+    # Không ai tự duyệt đơn của mình (ví dụ người của Phòng Nhân sự tự nộp đơn).
+    if d.employee == (me if me is not None else _employee(required=False)):
+        return False
     status = RES_STATUS.get(d.status)
     if status == "pending_manager":
         return d.approver_user == frappe.session.user
@@ -2615,7 +2680,7 @@ def _resignation(d, roles=None, me=None, full=True):
         "lastDay": _d(d.last_working_day), "notice": notice, "reasonCategory": d.reason_category,
         "employee": {"id": d.employee, "name": d.employee_name, "designation": emp.get("designation") or "",
                      "department": (d.department or "").rsplit(" - ", 1)[0]},
-        "mine": d.employee == me, "canDecide": _res_can_decide(d, roles),
+        "mine": d.employee == me, "canDecide": _res_can_decide(d, roles, me),
         "canWithdraw": d.employee == me and status in RES_PENDING,
         "approver": _user_name(d.approver_user) if d.approver_user else "",
     }
@@ -2624,6 +2689,11 @@ def _resignation(d, roles=None, me=None, full=True):
                   "by": _user_name(c.checked_by) if c.checked_by else "", "at": _iso(c.checked_on) if c.checked_on else None}
                  for c in d.clearance]
     out["clearanceLeft"] = sum(1 for c in clearance if c["status"] == "pending")
+    # Mục bàn giao còn dở mà chính người xem phải kiểm (Phòng Nhân sự, Kế toán); không tính đơn của chính mình.
+    out["myClearanceLeft"] = sum(1 for c in clearance if c["status"] == "pending" and status == "approved"
+                                 and not out["mine"] and _res_can_clear(c["owner"], roles))
+    out["exit"] = _res_exit(d, roles, out["mine"], status, full)
+    out["exitOpen"] = bool(out["exit"] and out["exit"]["status"] in EXIT_OPEN and not out["mine"])
     if not full:
         return out
     # File riêng tư mở qua resignation_file: trưởng bộ phận, Ban Giám đốc, Kế toán không có quyền đọc doctype trong Desk.
@@ -2640,6 +2710,30 @@ def _resignation(d, roles=None, me=None, full=True):
     return out
 
 
+def _res_exit(d, roles, mine, status, full=True):
+    """Phần phỏng vấn nghỉ việc theo người xem; None nếu chưa mở hoặc người xem không thuộc diện thấy.
+    Người nghỉ thấy lịch hẹn và phiếu của mình; Phòng Nhân sự thấy hết; Ban Giám đốc chỉ thấy trạng thái, lịch hẹn."""
+    ex = _exit_status(d)
+    hr = "hr" in roles and not mine  # người của Phòng Nhân sự tự nghỉ thì không tự phỏng vấn mình
+    if not ex or not (mine or hr or "director" in roles):
+        return None
+    open_ = ex in EXIT_OPEN and status == "approved"
+    out = {
+        "status": ex, "at": get_datetime(d.exit_at).strftime("%Y-%m-%dT%H:%M") if d.exit_at else None,
+        "place": d.exit_place or "", "interviewer": _user_name(d.exit_interviewer) if d.exit_interviewer else "",
+        "canSchedule": hr and open_,
+    }
+    return out
+
+
+def _exit_status(d):
+    """todo, scheduled, hoặc done khi giờ hẹn đã qua; None nếu đơn chưa mở phỏng vấn nghỉ việc."""
+    ex = EXIT_STATUS.get(d.exit_status or "")
+    if ex == "scheduled" and d.exit_at and get_datetime(d.exit_at) <= now_datetime():
+        return "done"
+    return ex
+
+
 def _res_notify(users, subject, d, body=""):
     from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 
@@ -2653,19 +2747,31 @@ def _role_users(roles):
     return frappe.get_all("Has Role", filters={"role": ["in", list(roles)], "parenttype": "User"}, pluck="parent", distinct=True)
 
 
+def _res_manager_step(reports_to):
+    """Người duyệt bước trưởng bộ phận: tài khoản của người quản lý trực tiếp. Bỏ bước này (đơn tới thẳng Phòng Nhân sự)
+    khi không có người quản lý, hoặc người đó thuộc Phòng Nhân sự hay Ban Giám đốc: họ đã duyệt ở bước sau, không duyệt
+    hai lần (lỗi 15/12/2026: trưởng bộ phận báo cáo cho Ban Giám đốc thì Ban Giám đốc duyệt cả bước đầu lẫn bước cuối)."""
+    if not reports_to:
+        return None, ""
+    user, name = frappe.db.get_value("Employee", reports_to, ["user_id", "employee_name"]) or (None, "")
+    if not user or set(frappe.get_roles(user)) & (HR_ROLES | DIRECTOR_ROLES):
+        return None, ""
+    return user, name
+
+
 def _res_notify_step(d):
     status = RES_STATUS.get(d.status)
     who = {"pending_manager": [d.approver_user], "pending_hr": _role_users(HR_ROLES),
            "pending_director": _role_users(DIRECTOR_ROLES)}.get(status)
     if who:
-        _res_notify(who, f"Đơn xin nghỉ việc của {d.employee_name} chờ bạn duyệt", d)
+        _res_notify(who, f"Đơn xin nghỉ việc của {d.employee_name} chờ bạn duyệt", d, "Việc tiếp theo: duyệt hoặc từ chối đơn.")
 
 
 @frappe.whitelist()
 def get_resignation_options():
     me = _employee()
     e = frappe.db.get_value("Employee", me, ["thg_contract_type", "reports_to"], as_dict=True)
-    approver = frappe.db.get_value("Employee", e.reports_to, "employee_name") if e.reports_to else ""
+    approver = _res_manager_step(e.reports_to)[1]
     active = frappe.get_all(RES_DOCTYPE, filters={"employee": me, "status": ["in", [RES_STATUS_VALUE[s] for s in RES_PENDING + ("approved",)]]},
                             pluck="name", order_by="creation desc", limit=1)
     rule = CONTRACT_NOTICE.get(e.thg_contract_type or "")
@@ -2690,13 +2796,9 @@ def create_resignation(fields):
         frappe.throw(_("Chọn lý do nghỉ việc."))
     if f.get("reasonCategory") == "Khác" and not (f.get("reasonNote") or "").strip():
         frappe.throw(_("Ghi rõ lý do khi chọn Khác."))
-    # Ký thẳng trên app (ảnh PNG chữ ký) hoặc tải ảnh/PDF đơn đã ký: cần một trong hai.
-    letter = _own_upload(f.get("letterUrl"))
-    signature = _own_upload(f.get("signatureUrl"))
-    if not letter and not signature:
-        frappe.throw(_("Ký tên trên app hoặc đính kèm ảnh, PDF đơn đã ký."))
+    # Không ký trên app (15/12/2026): đơn trên app để báo trước; nhân viên ký đơn giấy và nộp cho Phòng Nhân sự.
     e = frappe.db.get_value("Employee", me, ["thg_contract_type", "reports_to"], as_dict=True)
-    approver_user = frappe.db.get_value("Employee", e.reports_to, "user_id") if e.reports_to else None
+    approver_user = _res_manager_step(e.reports_to)[0]
     notice = _notice(e.thg_contract_type, nowdate(), last_day)
     doc = frappe.get_doc({
         "doctype": RES_DOCTYPE, "employee": me, "approver_user": approver_user,
@@ -2707,12 +2809,8 @@ def create_resignation(fields):
         "notice_given": notice["given"] or 0, "notice_short": 1 if notice["short"] else 0,
         "reason_category": f["reasonCategory"], "reason_note": (f.get("reasonNote") or "").strip(),
         "handover_to": (f.get("handoverTo") or "").strip(), "handover_notes": (f.get("handoverNotes") or "").strip(),
-        "letter": letter.file_url if letter else None, "signature": signature.file_url if signature else None,
         "history": [{"action": "Gửi đơn", "by_user": frappe.session.user, "at": now_datetime()}],
     }).insert(ignore_permissions=True)
-    for file_doc, field in ((letter, "letter"), (signature, "signature")):
-        if file_doc and not file_doc.attached_to_doctype:
-            file_doc.db_set({"attached_to_doctype": RES_DOCTYPE, "attached_to_name": doc.name, "attached_to_field": field})
     _res_notify_step(doc)
     return _resignation(doc, me=me)
 
@@ -2728,14 +2826,25 @@ def list_resignations():
             rows.append(_resignation(d, roles, me, full=False))
     mine = [r for r in rows if r["mine"]]
     others = [r for r in rows if not r["mine"]]
+    todo = [r for r in others if _res_my_task(r)]
+    rest = [r for r in others if not _res_my_task(r)]
     return {
         "mine": mine,
-        "todo": [r for r in others if r["canDecide"]],
-        "open": [r for r in others if r["status"] in RES_PENDING and not r["canDecide"]],
-        # Đã duyệt còn mục bàn giao chưa xong: Phòng Nhân sự, Kế toán cần theo dõi.
-        "clearing": [r for r in others if r["status"] == "approved" and r["clearanceLeft"]],
-        "done": [r for r in others if r["status"] not in RES_PENDING and not (r["status"] == "approved" and r["clearanceLeft"])],
+        # Việc của bạn (15/12/2026): chờ bạn duyệt, phỏng vấn nghỉ việc bạn phải hẹn hoặc ghi kết quả, mục bàn giao bạn kiểm.
+        "todo": todo,
+        "open": [r for r in rest if r["status"] in RES_PENDING],
+        # Đã duyệt, còn bàn giao hoặc phỏng vấn nghỉ việc nhưng việc đang ở người khác.
+        "clearing": [r for r in rest if _res_clearing(r)],
+        "done": [r for r in rest if r["status"] not in RES_PENDING and not _res_clearing(r)],
     }
+
+
+def _res_my_task(r):
+    return bool(r["canDecide"] or (r["exit"] and r["exit"]["canSchedule"]) or r["myClearanceLeft"])
+
+
+def _res_clearing(r):
+    return r["status"] == "approved" and bool(r["clearanceLeft"] or r["exitOpen"])
 
 
 def _res_get(name):
@@ -2781,6 +2890,7 @@ def decide_resignation(name, decision, note=""):
         d.append("history", {"action": RES_STEP_ACTION[status], "by_user": frappe.session.user, "at": now_datetime(), "note": note})
         d.status = RES_STATUS_VALUE[RES_NEXT[status]]
         if RES_NEXT[status] == "approved":
+            d.exit_status = d.exit_status or EXIT_STATUS_VALUE["todo"]
             if not d.clearance:
                 for key, label, owner in CLEARANCE_DEFAULT:
                     d.append("clearance", {"item_key": key, "item": label, "owner_role": CLEARANCE_OWNER_VALUE[owner], "status": "Chưa xong"})
@@ -2798,7 +2908,11 @@ def decide_resignation(name, decision, note=""):
         _res_notify([user], "Đơn xin nghỉ việc của bạn bị từ chối", d, note)
     elif final == "approved":
         _res_notify([user], "Đơn xin nghỉ việc của bạn đã được duyệt", d, note)
-        _res_notify(_role_users(ACCOUNTS_ROLES), f"Đơn nghỉ việc của {d.employee_name} đã duyệt, cần kiểm bàn giao tài chính", d)
+        hr_users = set(_role_users(HR_ROLES)) - {user}
+        _res_notify(hr_users, f"Ban Giám đốc đã duyệt đơn nghỉ việc của {d.employee_name}", d,
+                    "Việc tiếp theo: hẹn phỏng vấn nghỉ việc, kiểm bàn giao.")
+        _res_notify(set(_role_users(ACCOUNTS_ROLES)) - hr_users, f"Ban Giám đốc đã duyệt đơn nghỉ việc của {d.employee_name}", d,
+                    "Việc tiếp theo: kiểm bàn giao tài chính.")
     else:
         _res_notify_step(d)
     return _resignation(d, roles)
@@ -2835,6 +2949,31 @@ def update_clearance(name, key, status, note=""):
     row.checked_by = frappe.session.user
     row.checked_on = now_datetime()
     d.save(ignore_permissions=True)
+    return _resignation(d, roles)
+
+
+def _exit_get(name, need):
+    """Đơn và phần phỏng vấn của người xem; báo lỗi nếu người xem không có quyền `need` (canSchedule)."""
+    d = _res_get(name)
+    roles = _roles()
+    ex = _res_exit(d, roles, d.employee == _employee(required=False), RES_STATUS.get(d.status))
+    if not ex or not ex[need]:
+        frappe.throw(_("Phỏng vấn nghỉ việc của đơn này đã đóng, hoặc bạn không có quyền với bước này."))
+    return d, roles
+
+
+@frappe.whitelist()
+def schedule_exit_interview(name, at, place):
+    """Phòng Nhân sự hẹn (hoặc đổi) lịch phỏng vấn nghỉ việc; người nghỉ nhận thông báo."""
+    d, roles = _exit_get(name, "canSchedule")
+    if not (at or "").strip() or not (place or "").strip():
+        frappe.throw(_("Nhập thời gian và địa điểm hoặc link họp."))
+    when, place = _parse_interview({"at": at, "place": place})
+    d.update({"exit_status": EXIT_STATUS_VALUE["scheduled"], "exit_at": when, "exit_place": place,
+              "exit_interviewer": frappe.session.user})
+    d.save(ignore_permissions=True)
+    user = frappe.db.get_value("Employee", d.employee, "user_id")
+    _res_notify([user], f"Phòng Nhân sự hẹn phỏng vấn nghỉ việc lúc {when.strftime('%H:%M, %d/%m/%Y')}", d, place)
     return _resignation(d, roles)
 
 
@@ -2995,6 +3134,8 @@ def list_notifications():
         else:
             to = {"name": "home"}
         kind = ("result" if kind else "applicant" if n.document_type == "Job Applicant"
+                else "resignation" if n.document_type == RES_DOCTYPE
+                else "job" if n.document_type in ("Job Requisition", "THG Job Post")
                 else "attendance" if n.document_type == "THG Attendance Adjustment"
                 else "reminder" if n.document_type == "Employee" else "info")
         out.append({"id": n.name, "kind": kind, "title": frappe.utils.strip_html(n.subject or ""),

@@ -10,8 +10,9 @@ export function manageTodo(d) {
   return {
     approvals: manager || can('attendance.company') ? d.approvalsPending ?? 0 : 0,
     appraisal: manager ? d.feedbackPending ?? 0 : 0,
-    hiring: allowed(HIRING_ACCESS) ? (d.requisitionsPending ?? 0) + (d.applicantsNew ?? 0) + (d.applicantsToReview ?? 0) : 0,
-    resignations: allowed(['manager', 'hr', 'director']) ? d.resignationsPending ?? 0 : 0,
+    hiring: allowed(HIRING_ACCESS) ? (d.requisitionsPending ?? 0) + (d.requisitionsUnposted ?? 0) + (d.applicantsNew ?? 0) + (d.applicantsToReview ?? 0) : 0,
+    // Đơn chờ duyệt, người nghỉ chưa được hẹn phỏng vấn, mục bàn giao người này phải kiểm (Kế toán cũng có).
+    resignations: allowed(['manager', 'hr', 'director', 'accounts']) ? (d.resignationsPending ?? 0) + (d.exitToSchedule ?? 0) + (d.clearanceMine ?? 0) : 0,
   }
 }
 // Người xem có duyệt được đề nghị tuyển dụng ở bước hiện tại không. Server trả `canDecide`; server cũ (chưa có

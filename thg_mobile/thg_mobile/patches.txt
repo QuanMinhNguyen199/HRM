@@ -8,3 +8,4 @@ thg_mobile.patches.add_applicant_position
 thg_mobile.patches.add_leave_half_day_session
 thg_mobile.patches.add_resignation_request
 thg_mobile.patches.add_director_admin
+thg_mobile.patches.fix_resignation_manager_step

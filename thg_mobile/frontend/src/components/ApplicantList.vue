@@ -10,7 +10,7 @@ import AlertText from '@/components/AlertText.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { can } from '@/stores/session.js'
-import { relativeTime } from '@/lib/dates.js'
+import { fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
 import { initials } from '@/lib/format.js'
 import { isSeen } from '@/lib/seen.js'
 import { STAGE, SOURCE, OPINION, isTodo } from '@/lib/applicants.js'
@@ -29,6 +29,17 @@ const rows = computed(() => (props.items ?? []).filter((a) => !props.job || a.jo
 const todo = isTodo
 const TODO_ORDER = { reviewed: 0, new: 1, hold: 2 }
 const unseen = (a) => todo(a) && !isSeen('applicant', a.id)
+// Lịch phỏng vấn ứng viên: sắp tới (gần nhất trước) rồi đã qua (mới nhất trước). Chỉ để xem, không có thao tác.
+const interviews = computed(() => rows.value.filter((a) => a.stage === 'interview'))
+const isUpcoming = (a) => !!a.interviewAt && isFutureLocal(a.interviewAt)
+const schedule = computed(() => {
+  const list = interviews.value
+  return [
+    { key: 'next', title: 'Sắp tới', rows: list.filter(isUpcoming).sort((a, b) => a.interviewAt.localeCompare(b.interviewAt)) },
+    { key: 'past', title: 'Đã qua', rows: list.filter((a) => !isUpcoming(a)).sort((a, b) => (b.interviewAt ?? '').localeCompare(a.interviewAt ?? '')) },
+  ].filter((g) => g.rows.length)
+})
+const placeOf = (a) => [!props.job && a.jobTitle, a.interviewPlace].filter(Boolean).join(' · ')
 const groups = computed(() => {
   const r = rows.value
   if (isHr) {
@@ -38,12 +49,16 @@ const groups = computed(() => {
       // Hồ sơ đã có ý kiến (sẵn sàng quyết định) lên trước, rồi hồ sơ mới, rồi tạm giữ.
       { key: 'todo', title: 'Cần xử lý', hint: 'Hồ sơ mới, tạm giữ và hồ sơ trưởng bộ phận đã cho ý kiến', rows: r.filter((a) => ['reviewed', 'new', 'hold'].includes(a.stage)).sort((a, b) => TODO_ORDER[a.stage] - TODO_ORDER[b.stage]), empty: 'Không có hồ sơ nào cần bạn xử lý' },
       { key: 'wait', title: 'Chờ ý kiến', hint: 'Đã gửi trưởng bộ phận, chưa có ý kiến', rows: r.filter((a) => a.stage === 'shortlisted') },
-      { key: 'done', title: 'Đã xử lý', hint: 'Đã hẹn phỏng vấn hoặc đã loại', rows: r.filter((a) => ['interview', 'rejected'].includes(a.stage)) },
+      // 15/12/2026: "Đã xử lý" tách thành Lịch phỏng vấn (chỉ để xem thông tin lịch đã gửi) và Đã loại.
+      { key: 'schedule', title: 'Lịch phỏng vấn', hint: 'Ứng viên đã được mời phỏng vấn, buổi sắp tới xếp trước', rows: interviews.value },
+      { key: 'rejected', title: 'Đã loại', rows: r.filter((a) => a.stage === 'rejected') },
     ]
   }
   return [
     { key: 'review', title: 'Cần bạn cho ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn' },
     { key: 'sent', title: 'Đã gửi ý kiến', rows: r.filter((a) => a.stage !== 'shortlisted') },
+    // Trưởng bộ phận cũng xem được lịch phỏng vấn của ứng viên trong phạm vi mình.
+    { key: 'schedule', title: 'Lịch phỏng vấn', hint: 'Ứng viên đã được mời phỏng vấn, buổi sắp tới xếp trước', rows: interviews.value },
   ]
 })
 const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length || (i === 0 && rows.value.length)))
@@ -58,7 +73,7 @@ const chipOf = (g, a) => {
   if (g.key === 'todo') return a.stage === 'reviewed' ? OPINION[a.opinion] : STAGE[a.stage]
   // Hồ sơ còn chờ Phòng Nhân sự thì ghi ở dòng meta; nhãn chỉ dành cho kết quả đã có.
   if (g.key === 'sent') return a.stage === 'reviewed' ? null : STAGE[a.stage]
-  return g.key === 'done' || a.stage === 'hold' ? STAGE[a.stage] : null
+  return a.stage === 'hold' ? STAGE[a.stage] : null
 }
 const metaOf = (g, a) => {
   if (g.key === 'wait') return `Chờ ${a.reviewer} cho ý kiến`
@@ -110,6 +125,21 @@ const summary = computed(() => {
       <section v-if="current" :key="current.key" :aria-labelledby="`ap-${current.key}`">
         <h2 :id="`ap-${current.key}`" class="visually-hidden">{{ current.title }}</h2>
         <p v-if="!current.rows.length" class="meta empty-line">{{ current.empty }}</p>
+        <!-- Lịch phỏng vấn: giờ hẹn là dòng chính, vị trí và địa điểm ở dòng phụ. -->
+        <template v-else-if="current.key === 'schedule'">
+          <section v-for="g in schedule" :key="g.key" class="sched" :aria-labelledby="`sc-${g.key}`">
+            <h3 :id="`sc-${g.key}`" class="sched__title">{{ g.title }}</h3>
+            <div class="group">
+              <RouterLink v-for="a in g.rows" :key="a.id" :to="{ name: 'applicant', params: { id: a.id } }" class="item">
+                <span class="avatar" aria-hidden="true">{{ initials(a.name) }}</span>
+                <span class="item__title">{{ a.name }}</span>
+                <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+                <span class="item__line num"><strong>{{ a.interviewAt ? fmtPlainDateTime(a.interviewAt) : 'Chưa ghi giờ' }}</strong></span>
+                <span v-if="placeOf(a)" class="item__meta place">{{ placeOf(a) }}</span>
+              </RouterLink>
+            </div>
+          </section>
+        </template>
         <div v-else class="group">
           <RouterLink
             v-for="a in current.rows"
@@ -135,5 +165,8 @@ const summary = computed(() => {
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block-end: 12px; }
 .filter span { flex: 1 1 12rem; }
 .filter__clear { display: inline-flex; align-items: center; min-block-size: var(--target-size); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sched + .sched { margin-block-start: 20px; }
+.sched__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; }
+.place { overflow-wrap: anywhere; }
 .empty-line { padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); }
 </style>
