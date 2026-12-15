@@ -11,8 +11,15 @@ import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd, relativeTime } from 
 import { fmtDuration } from '@/lib/format.js'
 import { isHalfStatus, halfOff } from '@/lib/attendance.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
+import HolidayItem from '@/components/HolidayItem.vue'
 
 const route = useRoute()
+// Nghỉ lễ sắp tới (15/12/2026): hai kỳ gần nhất, xét cả năm sau để cuối năm vẫn thấy Tết Dương lịch.
+const holidays = useAsync(async () => {
+  const y = Number(todayStr().slice(0, 4))
+  const [a, b] = await Promise.all([api.getHolidays(y), api.getHolidays(y + 1)])
+  return { today: a.today, next: [...a.periods, ...b.periods].filter((p) => p.to >= a.today).slice(0, 2) }
+})
 const { data, error, loading, run } = useAsync(() => api.getAttendance())
 // Quỹ 2 giờ mỗi tháng cho phần thiếu do vào sau 9:00 hoặc về trước khi đủ 8 tiếng (lib/attendance.js).
 const late = useAsync(() => api.getLateAllowance())
@@ -39,13 +46,15 @@ const STATUS = {
   half_am: { label: 'Nghỉ sáng', short: 'Nghỉ sáng', tone: 'neutral' },
   half_pm: { label: 'Nghỉ chiều', short: 'Nghỉ chiều', tone: 'neutral' },
   half: { label: 'Nghỉ nửa ngày', short: 'Nửa ngày', tone: 'neutral' },
+  // Ngày lễ trong Holiday List (15/12/2026): không phải ngày công, không tính vào tổng hợp 30 ngày.
+  holiday: { label: 'Nghỉ lễ', short: 'Lễ', tone: 'neutral' },
 }
 // Giờ của ngày nghỉ nửa ngày đã duyệt là giờ thực tế, không đánh giá đúng hay sai giờ nên không tô xanh/đỏ.
 const timeClass = (a, minutes) => (isHalfStatus(a.status) ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
 
 const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])))
 const summary = computed(() => {
-  const list = data.value ?? []
+  const list = (data.value ?? []).filter((a) => a.status !== 'holiday')
   return {
     days: list.length,
     short: list.filter((a) => a.shortMinutes > 0).length,
@@ -185,7 +194,8 @@ const sel = computed(() => byDate.value.get(selected.value))
             <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
             <StatusChip :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
           </div>
-          <dl v-if="sel.status !== 'wfh' && sel.status !== 'leave'" class="detail__times num">
+          <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
+          <dl v-if="sel.status !== 'wfh' && sel.status !== 'leave' && sel.status !== 'holiday'" class="detail__times num">
             <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
             <div>
               <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
@@ -199,6 +209,16 @@ const sel = computed(() => byDate.value.get(selected.value))
             <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
               <span class="num">Log máy: vào {{ sel.machine?.in ?? '—' }}, ra {{ sel.machine?.out ?? '—' }}.</span></span>
           </p>
+        </div>
+      </section>
+
+      <section v-if="holidays.data.value?.next.length" class="section" aria-labelledby="hol-title">
+        <div class="section__head">
+          <h2 id="hol-title" class="section__title">Nghỉ lễ sắp tới</h2>
+          <RouterLink :to="{ name: 'holidays' }" class="section__link">Cả năm</RouterLink>
+        </div>
+        <div class="group">
+          <HolidayItem v-for="p in holidays.data.value.next" :key="p.from" :period="p" :today="holidays.data.value.today" />
         </div>
       </section>
 
@@ -267,15 +287,18 @@ const sel = computed(() => byDate.value.get(selected.value))
 .cal__day--neutral .cal__short { color: var(--neutral-text); }
 .cal__day--none { background: transparent; color: var(--text-3); cursor: default; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .cal__day--none .cal__num { font-weight: 400; }
-/* Hôm nay: viền xanh than quanh ô (không gạch chân số). Ngày đang chọn: nền xanh than, chữ trắng;
-   nếu hôm nay đang được chọn thì thêm vòng trắng bên trong để vẫn nhận ra. */
-.cal__day.is-today { box-shadow: inset 0 0 0 2px var(--ink-block); }
-.cal__day:has(input:checked) { background: var(--ink-block); color: var(--on-ink); }
-.cal__day:has(input:checked) .cal__short { color: var(--on-ink); }
-.cal__day.is-today:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ink-block), inset 0 0 0 4px var(--on-ink); }
+/* Ngày đang chọn: viền mực 2px bên trong ô, giữ màu trạng thái để vẫn đọc được Đủ / Muộn… (người dùng 15/12/2026:
+   chọn ngày khác phải thấy rõ ô đang chọn; nền khối mực cũ gần trùng nền thẻ ở giao diện tối).
+   Hôm nay: chấm mực nhỏ ở góc trên phải; trình đọc màn hình đọc "hôm nay" trong nhãn ẩn. */
+.cal__day.is-today::after {
+  content: ''; position: absolute; inset-block-start: 5px; inset-inline-end: 5px;
+  inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--ink);
+}
+.cal__day:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ink); }
 .cal__day:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 @media (forced-colors: active) {
   .cal__day:has(input:checked) { outline: 3px solid Highlight; }
+  .cal__day.is-today::after { background: CanvasText; }
 }
 @media (prefers-reduced-motion: reduce) { .cal__day { transition: none; } }
 /* Chữ phóng to: bỏ nhãn ngắn trong ô; trạng thái vẫn đọc được ở chú giải, phần chi tiết và nhãn cho trình đọc màn hình. */
@@ -285,6 +308,7 @@ const sel = computed(() => byDate.value.get(selected.value))
 }
 
 
+.detail__holiday { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; }
 .detail { margin-block-start: 16px; background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }
 .detail__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .detail__date { font-weight: 600; font-size: var(--fs-row); line-height: var(--lh-row); }

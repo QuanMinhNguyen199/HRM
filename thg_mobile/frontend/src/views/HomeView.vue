@@ -152,6 +152,18 @@ async function toggleLunch(e) {
         </p>
       </section>
 
+      <!-- Việc cần làm đứng trước Cơm trưa (người dùng 15/12/2026). -->
+      <section v-if="tasks.length" class="section" aria-labelledby="task-title">
+        <div class="section__head"><h2 id="task-title" class="section__title">Việc cần làm</h2></div>
+        <div class="group">
+          <RouterLink v-for="t in tasks" :key="t.title" :to="t.to" class="row row--has-icon row--task">
+            <span class="row__icon" aria-hidden="true"><component :is="t.icon" :size="20" /></span>
+            <span class="row__body"><span class="row__title"><b class="num">{{ t.count }}</b> {{ t.title }}</span></span>
+            <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+          </RouterLink>
+        </div>
+      </section>
+
       <!-- Cơm trưa hôm nay: mặc định có ăn, tắt trước 10:20 nếu không ăn. -->
       <section v-if="lunch" class="section" aria-labelledby="lunch-title">
         <div class="section__head">
@@ -168,17 +180,6 @@ async function toggleLunch(e) {
             <input v-if="!lunch.reason" id="lunch-today" type="checkbox" switch role="switch" class="toggle-switch" :checked="lunch.eat"
                    :disabled="lunch.locked || lunchBusy" @change="toggleLunch" />
           </div>
-        </div>
-      </section>
-
-      <section v-if="tasks.length" class="section" aria-labelledby="task-title">
-        <div class="section__head"><h2 id="task-title" class="section__title">Việc cần làm</h2></div>
-        <div class="group">
-          <RouterLink v-for="t in tasks" :key="t.title" :to="t.to" class="row row--has-icon row--task">
-            <span class="row__icon" aria-hidden="true"><component :is="t.icon" :size="20" /></span>
-            <span class="row__body"><span class="row__title"><b class="num">{{ t.count }}</b> {{ t.title }}</span></span>
-            <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
-          </RouterLink>
         </div>
       </section>
 

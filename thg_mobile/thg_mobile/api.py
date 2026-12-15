@@ -1230,12 +1230,52 @@ def _attendance_rows(me, start, end):
     return _rows_by_employee([me], start, end).get(me, [])
 
 
+def _holiday_names(emp, start, end):
+    """{ngày: tên ngày lễ} trong Holiday List của người đó (hoặc của công ty), chỉ ngày lễ: bỏ dòng nghỉ hằng tuần."""
+    info = frappe.db.get_value("Employee", emp, ["holiday_list", "company"], as_dict=True) or {}
+    hl = info.get("holiday_list") or (frappe.get_cached_value("Company", info.get("company"), "default_holiday_list")
+                                      if info.get("company") else None)
+    if not hl:
+        return {}
+    return {str(h.holiday_date): (frappe.utils.strip_html(h.description or "").strip() or "Ngày lễ")
+            for h in frappe.get_all("Holiday", fields=["holiday_date", "description"], limit_page_length=0,
+                                    filters={"parent": hl, "holiday_date": ["between", [start, end]], "weekly_off": 0})}
+
+
+@frappe.whitelist()
+def get_holidays(year=None):
+    """Lịch nghỉ lễ của tôi trong một năm (Holiday List của hồ sơ, không có thì của công ty; bỏ dòng nghỉ hằng tuần).
+    Ngày liền nhau cùng tên gộp thành một kỳ (Tết nghỉ nhiều ngày), cách nhau tối đa 3 ngày để qua được cuối tuần.
+    App chỉ đọc; Phòng Nhân sự nhập ngày lễ trong Frappe HR."""
+    year = cint(year) or getdate(nowdate()).year
+    names = _holiday_names(_employee(), f"{year}-01-01", f"{year}-12-31")
+    periods = []
+    for ds in sorted(names):
+        last = periods[-1] if periods else None
+        if last and last["name"] == names[ds] and (getdate(ds) - getdate(last["to"])).days <= 3:
+            last["to"] = ds
+            last["days"] += 1
+        else:
+            periods.append({"from": ds, "to": ds, "name": names[ds], "days": 1})
+    return {"year": year, "today": nowdate(), "periods": periods}
+
+
 @frappe.whitelist()
 def get_attendance():
+    """Bảng công 30 ngày của tôi. Ngày lễ rơi vào T2–T6 (Holiday List) trả thêm một dòng status "holiday" kèm tên,
+    để lịch ghi "Lễ" thay vì ô trống; dòng này không phải ngày công (các tổng hợp khác không dùng hàm này)."""
     me = _employee()
     if me in _untracked([me]):
         return []
-    return _attendance_rows(me, add_days(nowdate(), -29), nowdate())
+    start, end = add_days(nowdate(), -29), nowdate()
+    rows = _attendance_rows(me, start, end)
+    have = {r["date"] for r in rows}
+    for ds, name in _holiday_names(me, start, end).items():
+        if ds not in have and getdate(ds).weekday() < 5:
+            rows.append({"date": ds, "status": "holiday", "holiday": name, "in": None, "out": None,
+                         "machine": {"in": None, "out": None}, "adjusted": None, "pendingFix": None,
+                         "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None})
+    return sorted(rows, key=lambda r: r["date"], reverse=True)
 
 
 @frappe.whitelist()

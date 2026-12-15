@@ -14,7 +14,7 @@ import { FEATURES } from '@/lib/features.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT, EXIT_OPEN } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 
-const KEY = 'thg-demo-v27' // v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v28' // v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -175,7 +175,13 @@ export async function getFormOptions() {
 }
 const isFemale = () => ['female', 'nữ'].includes((state.me.gender ?? '').toLowerCase())
 // Ngày lễ minh họa (Holiday List trên Frappe HR). Chỉ ghi ngày cố định, không đoán lịch nghỉ Tết của THG.
-const DEMO_HOLIDAYS = ['2027-01-01']
+// Ngày lễ minh họa: chỉ các ngày lễ dương lịch cố định trong Bộ luật Lao động. Tết Nguyên đán, Giỗ Tổ Hùng Vương (âm lịch)
+// và ngày nghỉ liền kề Quốc khánh do Nhà nước công bố từng năm nên không tự điền; trên Frappe thật lấy từ Holiday List.
+const DEMO_HOLIDAY_NAMES = {
+  '2026-01-01': 'Tết Dương lịch', '2026-04-30': 'Ngày Chiến thắng', '2026-05-01': 'Ngày Quốc tế Lao động', '2026-09-02': 'Quốc khánh',
+  '2027-01-01': 'Tết Dương lịch', '2027-04-30': 'Ngày Chiến thắng', '2027-05-01': 'Ngày Quốc tế Lao động', '2027-09-02': 'Quốc khánh',
+}
+const DEMO_HOLIDAYS = Object.keys(DEMO_HOLIDAY_NAMES)
 const offDay = (d) => isWeekend(d) || DEMO_HOLIDAYS.includes(d)
 // Bản minh họa dùng chung một bộ "đơn của tôi"; người không chấm công (Ban Giám đốc) không có đơn ghi vào bảng công.
 const myRequestsList = () => (tracked() ? state.myRequests : state.myRequests.filter((r) => r.kind === 'leave'))
@@ -425,10 +431,30 @@ export async function getLateAllowance() {
   if (!tracked()) return { month: todayStr().slice(0, 7), allowance: 0, total: 0, used: 0, over: 0, days: [] }
   return clone(lateAllowance())
 }
+// Như get_holidays trong api.py: ngày lễ trong năm, ngày liền nhau cùng tên gộp thành một kỳ.
+export async function getHolidays(year) {
+  await delay()
+  year = Number(year) || Number(todayStr().slice(0, 4))
+  const periods = []
+  for (const d of DEMO_HOLIDAYS.filter((x) => x.startsWith(`${year}-`)).sort()) {
+    const name = DEMO_HOLIDAY_NAMES[d]
+    const last = periods.at(-1)
+    if (last && last.name === name && pd(last.to).until(pd(d)).days <= 3) { last.to = d; last.days += 1 }
+    else periods.push({ from: d, to: d, name, days: 1 })
+  }
+  return clone({ year, today: todayStr(), periods })
+}
 export async function getAttendance() {
   await delay()
   if (!tracked()) return []
-  return clone(state.attendance.map((a) => dayOut(withAdjustment(state.me.id, a))))
+  // Như api.py: ngày lễ T2–T6 trong 30 ngày thêm một dòng "holiday" kèm tên.
+  const start = addDays(todayStr(), -29)
+  const hol = DEMO_HOLIDAYS.filter((d) => d >= start && d <= todayStr() && pd(d).dayOfWeek <= 5)
+    .map((d) => ({ date: d, status: 'holiday', holiday: DEMO_HOLIDAY_NAMES[d] ?? 'Ngày lễ', in: null, out: null, machine: { in: null, out: null },
+      adjusted: null, pendingFix: null, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }))
+  // Server bỏ ngày lễ khỏi bảng công (_rows_by_employee), nên log minh họa rơi vào ngày lễ cũng bỏ.
+  const rows = state.attendance.filter((a) => !DEMO_HOLIDAYS.includes(a.date)).map((a) => dayOut(withAdjustment(state.me.id, a)))
+  return clone([...rows, ...hol].sort((a, b) => (a.date < b.date ? 1 : -1)))
 }
 
 // ---------- Cơm trưa ----------

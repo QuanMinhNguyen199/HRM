@@ -67,6 +67,7 @@ const routes = [
   { path: '/ca-nhan', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: tab('profile') },
   { path: '/ca-nhan/ho-so', name: 'employee', component: () => import('@/views/EmployeeView.vue') },
   { path: '/ca-nhan/cham-cong', name: 'attendance', component: () => import('@/views/AttendanceView.vue'), meta: { tracked: true } },
+  { path: '/ca-nhan/nghi-le', name: 'holidays', component: () => import('@/views/HolidaysView.vue') },
   { path: '/ca-nhan/luong', name: 'pay', component: () => import('@/views/PayView.vue') },
   { path: '/ca-nhan/luong/:id', name: 'payslip', component: () => import('@/views/PayslipView.vue') },
   // Cơm trưa (15/12/2026): mọi tài khoản đăng ký; Phòng Nhân sự, Kế toán xem số suất.

@@ -122,6 +122,7 @@ export const getTeam = () => call('get_team')
 
 export const getEmployee = () => call('get_employee')
 export const getAttendance = () => call('get_attendance')
+export const getHolidays = (year) => call('get_holidays', year ? { year } : {})
 export const getLateAllowance = () => call('get_late_allowance')
 // Chấm công bộ phận (trưởng bộ phận) và toàn công ty (Phòng Nhân sự). Phòng Nhân sự sửa giờ bằng bản ghi điều chỉnh.
 export const getAttendanceRow = (employee, date) => call('get_attendance_row', { employee, date })
