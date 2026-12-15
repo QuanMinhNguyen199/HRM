@@ -13,6 +13,8 @@ import { REQUEST_KINDS, STATUS, requestParts, upcomingLeaveParts } from '@/lib/r
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import { reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { FEATURES } from '@/lib/features.js'
+import OutingPanel from '@/components/OutingPanel.vue'
+import { requiredOutLabel } from '@/lib/attendance.js'
 
 import logoLight from '@/assets/thg-logo.png'
 // Nền tối: chữ THE HE của logo đổi từ xanh than sang trắng ấm để đọc được, phần đỏ giữ nguyên.
@@ -20,6 +22,16 @@ import logoDark from '@/assets/thg-logo-on-dark.png'
 import { resolvedScheme } from '@/lib/theme.js'
 
 const { data, error, loading, run } = useAsync(() => api.getHome())
+function updateAttendance(day) {
+  if (!data.value?.today || data.value.today.date !== day.date) return
+  const difference = day.shortMinutes - data.value.today.shortMinutes
+  let late = data.value.late
+  if (late && difference) {
+    const total = Math.max(0, late.total + difference)
+    late = { ...late, total, used: Math.min(total, late.allowance), over: Math.max(0, total - late.allowance) }
+  }
+  data.value = { ...data.value, today: day, late }
+}
 
 const tasks = computed(() => {
   const d = data.value
@@ -196,7 +208,7 @@ async function toggleLunch(e) {
             </template>
             <template v-else-if="data.today.requiredOut">
               <dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt>
-              <dd class="time--forecast">{{ data.today.requiredOut }}</dd>
+              <dd class="time--forecast">{{ requiredOutLabel(data.today) }}</dd>
             </template>
             <template v-else>
               <dt><ClockOut :size="16" aria-hidden="true" />Ra</dt>
@@ -205,12 +217,15 @@ async function toggleLunch(e) {
           </div>
           </dl>
           <DayLeaveNote :day="data.today" today />
+          <p v-if="data.today.personalOutingMinutes && data.today.requiredOut" class="att__note meta">Việc riêng hôm nay {{ fmtDuration(data.today.personalOutingMinutes) }} · Đã cộng giờ bù</p>
           <p v-if="data.late" class="att__note meta">
             <template v-if="data.late.over">Vượt quỹ đi muộn <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong></template>
             <template v-else>Quỹ đi muộn còn <strong>{{ fmtDuration(data.late.allowance - data.late.total) }}</strong></template>
           </p>
         </div>
       </section>
+
+      <OutingPanel v-if="(data.attendanceTracked ?? attendanceTracked()) !== false" compact :attendance="data.today" @attendance="updateAttendance" />
 
       <section v-if="data.myOpen.length && filesRequests()" class="section" aria-labelledby="mine-title">
         <div class="section__head">

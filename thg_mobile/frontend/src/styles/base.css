@@ -681,6 +681,8 @@ fieldset.form-card > legend + * { clear: both; }
 .radio-dot:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 
 /* Bộ chọn phân đoạn */
+.segmented-field { margin-block-end: 16px; }
+.form-card > .segmented-field, .field > .segmented-field { margin-block-end: 0; }
 .segmented {
   /* Mọi mục luôn hiện đủ trong khung hình (người dùng chốt 11/12/2026): không cuộn ngang, nhãn một dòng.
      Đủ chỗ thì một hàng, các mục giãn đều; không đủ (chữ phóng to) thì xuống hàng thứ hai. Bo 28px = nửa chiều cao
@@ -723,7 +725,8 @@ fieldset.form-card > legend + * { clear: both; }
 }
 /* Chip lọc (FilterChips.vue): chọn nhóm của danh sách bên dưới. Viền trong suốt 4px nới vùng chạm lên 48px,
    phần nhìn thấy là viên thuốc 40px. Đang chọn: nền đỏ nhạt, chữ đỏ đậm, đậm hơn (không chỉ dựa vào màu). */
-.chips-field { margin-block-end: 4px; }
+.chips-field { margin-block-end: 16px; }
+.form-card > .chips-field, .field > .chips-field { margin-block-end: 0; }
 .chips {
   /* Hiện đủ mọi chip: thiếu chỗ thì xuống hàng, không cuộn ngang. */
   display: flex; flex-wrap: wrap; gap: 0 4px;

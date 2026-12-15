@@ -14,7 +14,7 @@ const name = useId()
 
 <template>
   <!-- Phần đang mở đã hiện nội dung cần xử lý, nên chỉ đánh dấu cảnh báo trên các phần chưa mở. -->
-  <fieldset>
+  <fieldset class="segmented-field">
     <legend class="visually-hidden">{{ legend }}</legend>
     <div class="segmented">
       <label v-for="o in options" :key="o.value">

@@ -48,6 +48,12 @@ async function request(path, { method = 'POST', body, form } = {}) {
 }
 
 const call = (fn, args) => request(`/api/method/thg_mobile.api.${fn}`, { body: args ?? {} })
+const outingCall = (fn, args) => request(`/api/method/thg_mobile.outings.${fn}`, { body: args ?? {} })
+export const listOutings = (manage = false) => outingCall('list_outings', { manage: manage ? 1 : 0 })
+export const startOuting = (fields) => outingCall('start_outing', { fields })
+export const finishOuting = (id, reason) => outingCall('finish_outing', { name: id, reason })
+export const proposeOuting = (fields, id) => outingCall('propose_outing', { fields, name: id })
+export const reviewOuting = (id, decision, note, modified) => outingCall('review_outing', { name: id, decision, note, modified })
 
 export async function getSession() {
   try { return await call('get_session') } catch (e) { if (e.auth) return null; throw e }
@@ -119,6 +125,7 @@ export const decideRequests = (ids, decision, note) => call('decide_requests', {
 export const decideRequest = (id, decision, note, times = null) =>
   call('decide_request', { name: id, decision, note, ...(times ? { times: JSON.stringify(times) } : {}) })
 export const getTeam = () => call('get_team')
+export const getTeamLeaveOutlook = () => call('get_team_leave_outlook')
 
 export const getEmployee = () => call('get_employee')
 export const getAttendance = () => call('get_attendance')

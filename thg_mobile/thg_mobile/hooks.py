@@ -24,6 +24,8 @@ doc_events = {
 # thg_attendance_reminder trong site_config chưa bật (mặc định tắt, chờ IT xác nhận tốc độ đồng bộ log).
 scheduler_events = {
     "cron": {
+        # Nhắc cơm trưa trước giờ khóa 20 phút; hàm tự bỏ ngày nghỉ và chống gửi trùng.
+        "* * * * 1-5": ["thg_mobile.lunch_reminders.run"],
         "*/5 8-20 * * 1-5": ["thg_mobile.reminders.run"],
         # Phiếu xác nhận ngày công: từ ngày 25 tự phát hành kỳ vừa kết thúc (15/12/2026).
         "30 0 * * *": ["thg_mobile.api.auto_publish_workdays"],

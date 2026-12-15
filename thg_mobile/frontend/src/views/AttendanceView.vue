@@ -9,7 +9,7 @@ import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd, relativeTime } from '@/lib/dates.js'
 import { fmtDuration } from '@/lib/format.js'
-import { isHalfStatus, halfOff } from '@/lib/attendance.js'
+import { isHalfStatus, halfOff, requiredOutLabel } from '@/lib/attendance.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import HolidayItem from '@/components/HolidayItem.vue'
 
@@ -200,11 +200,12 @@ const sel = computed(() => byDate.value.get(selected.value))
             <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
             <div>
               <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
-              <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt><dd class="time--forecast">{{ sel.requiredOut }}</dd></template>
+              <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt><dd class="time--forecast">{{ requiredOutLabel(sel) }}</dd></template>
               <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
             </div>
           </dl>
           <DayLeaveNote :day="sel" />
+          <p v-if="sel.personalOutingMinutes && sel.requiredOut" class="meta num">Việc riêng {{ fmtDuration(sel.personalOutingMinutes) }} · Giờ đủ công {{ requiredOutLabel(sel) }}</p>
           <p v-if="sel.adjusted" class="notice notice--info detail__adj">
             <Info :size="18" aria-hidden="true" />
             <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}

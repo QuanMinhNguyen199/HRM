@@ -50,7 +50,7 @@ def _due(row, now_min):
     if not row["in"]:
         return "in" if REMIND_IN_FROM <= now_min < REMIND_IN_UNTIL else None
     if not row["out"] and row["requiredOut"]:
-        end = _mins(row["requiredOut"])
+        end = _mins(row["requiredOut"]) + 1440 * row.get("requiredOutDayOffset", 0)
         return "out" if end <= now_min < end + REMIND_OUT_WINDOW else None
     return None
 

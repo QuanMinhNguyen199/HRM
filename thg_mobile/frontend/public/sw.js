@@ -60,6 +60,8 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data?.json() ?? {} } catch { data = { body: event.data?.text() ?? '' } }
+  // Time-limited reminders (lunch cutoff) must not surface after the action is locked.
+  if (data.expiresAt && Date.now() >= Date.parse(data.expiresAt)) return
   const icon = data.icon || `${shellUrl}icons/icon-192.png`
   event.waitUntil(
     self.registration.showNotification(data.title || 'THG Nội bộ', {

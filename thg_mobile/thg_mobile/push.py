@@ -1,4 +1,4 @@
-"""Gửi Web Push tới các thiết bị đã bật Nhắc chấm công (doctype THG Push Subscription).
+"""Gửi Web Push tới các thiết bị đã đăng ký nhận thông báo (doctype THG Push Subscription).
 
 Cần cấu hình trong site_config.json (IT tạo cặp khóa VAPID, ví dụ bằng `vapid --gen` của py-vapid):
 - thg_vapid_public_key: khóa công khai (base64url), app dùng khi đăng ký nhận thông báo;
@@ -15,7 +15,7 @@ import frappe
 ICON = "/assets/thg_mobile/frontend/icons/icon-192.png"
 
 
-def send(user, title, body, url="/thg/ca-nhan/cham-cong", tag="thg-reminder"):
+def send(user, title, body, url="/thg/ca-nhan/cham-cong", tag="thg-reminder", ttl=3600, expires_at=None):
     """Trả số thiết bị đã gửi được. Đăng ký hết hạn (404, 410) bị xóa."""
     try:
         from pywebpush import WebPushException, webpush
@@ -26,12 +26,13 @@ def send(user, title, body, url="/thg/ca-nhan/cham-cong", tag="thg-reminder"):
     if not private_key or not subject:
         return 0
     subs = frappe.get_all("THG Push Subscription", filters={"user": user}, fields=["name", "endpoint", "p256dh", "auth"])
-    payload = json.dumps({"title": title, "body": body, "url": url, "tag": tag, "icon": ICON}, ensure_ascii=False)
+    payload = json.dumps({"title": title, "body": body, "url": url, "tag": tag, "icon": ICON,
+                          **({"expiresAt": expires_at} if expires_at else {})}, ensure_ascii=False)
     sent = 0
     for s in subs:
         try:
             webpush({"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}}, payload,
-                    vapid_private_key=private_key, vapid_claims={"sub": subject}, ttl=3600)
+                    vapid_private_key=private_key, vapid_claims={"sub": subject}, ttl=ttl)
             sent += 1
         except WebPushException as e:
             status = getattr(getattr(e, "response", None), "status_code", None)

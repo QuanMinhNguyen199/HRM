@@ -14,6 +14,7 @@ from html import unescape as html_unescape
 from zoneinfo import ZoneInfo
 
 import frappe
+from thg_mobile.attendance_outings import personal_outing_time, load_personal_outings
 from frappe import _
 from frappe.utils import (
     add_days,
@@ -1012,11 +1013,48 @@ def get_team():
     return {"today": today_rows, "leave": leave_rows}
 
 
+@frappe.whitelist()
+def get_team_leave_outlook():
+    """Ba ngày T2–T6 từ hôm nay; chỉ đơn đã duyệt của nhân viên báo cáo trực tiếp."""
+    _require("manager")
+    team = frappe.get_all("Employee", filters={"reports_to": _employee(), "status": "Active"},
+                          fields=["name", "employee_name", "department"], limit_page_length=0)
+    dates, cursor = [], getdate(nowdate())
+    while len(dates) < 3:
+        if cursor.weekday() < 5:
+            dates.append(str(cursor))
+        cursor = getdate(add_days(cursor, 1))
+    days = [{"date": ds, "people": []} for ds in dates]
+    if not team:
+        return {"days": days}
+    fields = ["employee", "leave_type", "from_date", "to_date", "half_day", "half_day_date"]
+    if _has_half_session():
+        fields.append(HALF_SESSION_FIELD)
+    requests = frappe.get_all("Leave Application", filters={
+        "employee": ["in", [e.name for e in team]], "status": "Approved", "docstatus": 1,
+        "from_date": ["<=", dates[-1]], "to_date": [">=", dates[0]],
+    }, fields=fields, limit_page_length=0)
+    employees = {e.name: e for e in team}
+    for day in days:
+        people = {}
+        for req in requests:
+            if str(req.from_date) <= day["date"] <= str(req.to_date):
+                emp = employees[req.employee]
+                person = people.setdefault(emp.name, {"id": emp.name, "name": emp.employee_name,
+                    "department": (emp.department or "").rsplit(" - ", 1)[0], "leaves": []})
+                half = bool(req.half_day and day["date"] == str(req.half_day_date or req.from_date))
+                person["leaves"].append({"leaveType": req.leave_type, "half": half,
+                    "session": HALF_SESSION.get(req.get(HALF_SESSION_FIELD) or "") if half else None})
+        day["people"] = sorted(people.values(), key=lambda p: p["name"])
+    return {"days": days}
+
+
 # ---------------------------------------------------------------- chấm công
 # Quy tắc giờ công THG (chốt ngày 11/12/2026), giống lib/attendance.js ở frontend:
 # - Làm 8 tiếng, nghỉ trưa 1,5 tiếng (tự trừ, không cần chấm): cần có mặt 9,5 tiếng kể từ giờ vào.
 # - Giờ vào tính sớm nhất từ 08:00. Vào 08:00 đủ công lúc 17:30, vào 09:00 đủ công lúc 18:30.
 # - Vào sau 09:00 là chấm công muộn; giờ ra cần có muộn nhất là 18:30. Làm thêm không được cộng.
+#   Ngoại lệ làm bù việc riêng (15/12): cộng dồn thời gian đã dùng vào mốc đủ công, không cắt ở 18:30.
 # - Quỹ 2 giờ mỗi tháng trừ phần thiếu do vào muộn và về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu sau đó
 #   bị phạt theo quy định công ty (app chỉ báo, không tự tính tiền phạt).
 # Áp chung cho mọi người, không đọc Shift Type. Ngày nghỉ phép, nửa ngày, làm từ xa không tính.
@@ -1031,11 +1069,11 @@ def _hhmm(minutes):
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def _work_day(in_min, out_min):
+def _work_day(in_min, out_min, personal_minutes=0):
     """(giờ cần ra, phút vào muộn, phút về sớm). out_min None khi chưa chấm ra."""
     start = max(in_min, DAY_START_MIN)
     late = max(0, start - LATE_AFTER_MIN)
-    required_end = min(start, LATE_AFTER_MIN) + WORK_MIN + LUNCH_MIN
+    required_end = min(start, LATE_AFTER_MIN) + WORK_MIN + LUNCH_MIN + max(0, personal_minutes)
     early = max(0, required_end - out_min) if out_min is not None else 0
     return _hhmm(required_end), late, early
 
@@ -1129,6 +1167,7 @@ def _rows_by_employee(employees, start, end):
         mark_range(ar.employee, ar.from_date, ar.to_date, "wfh" if ar.reason == "Work From Home" else "duty")
     holidays = _holidays(employees, start, end)
     adjustments = _latest_adjustments(employees, start, end)
+    personal_outings = load_personal_outings(employees, start, end)
     # Đơn sửa giờ vào – ra đang chờ: ghi chú trên bảng công để Phòng Nhân sự duyệt đơn thay vì sửa tay lần nữa.
     pending_fix = {(c.employee, str(c.date)): c.name for c in frappe.get_all(
         "THG Checkin Correction", filters={"employee": ["in", employees], "status": "Open", "docstatus": 0,
@@ -1157,14 +1196,14 @@ def _rows_by_employee(employees, start, end):
             ds = str(d)
             if d.weekday() < 5 and ds not in off_days:
                 item = _day_item(ds, days.get((emp, ds)), marks.get((emp, ds)), excused.get((emp, ds)),
-                                 adjustments.get((emp, ds)), today, leaves.get((emp, ds)))
+                                 adjustments.get((emp, ds)), today, leaves.get((emp, ds)), personal_outings.get(emp, []))
                 item["pendingFix"] = pending_fix.get((emp, ds))
                 rows.append(item)
             d = getdate(add_days(d, -1))
     return out
 
 
-def _day_item(ds, raw, mark, excused, adj, today, leave=None):
+def _day_item(ds, raw, mark, excused, adj, today, leave=None, outings=None):
     """Một ngày trên bảng công. Giống classifyDay trong frontend/src/lib/attendance.js.
     - Chỉ đơn nghỉ ĐÃ DUYỆT mới miễn giờ. Nghỉ nửa ngày đã duyệt: hiện giờ thực tế, không tính muộn, sớm, không
       trừ quỹ (cách tính giờ của buổi còn lại chưa được THG chốt, app không tự đặt quy tắc).
@@ -1186,7 +1225,8 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None):
                         "out": _hhmm(raw["out"]) if raw["out"] is not None else None},
             "adjusted": adjusted, "excused": excused, "half": None, "halfMark": False, "halfGap": None,
             "pendingLeave": {"kind": pending["kind"], "session": pending.get("session")} if pending else None,
-            "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None}
+            "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None, "requiredOutDayOffset": 0,
+            "personalOutingMinutes": 0, "personalOutingSeconds": 0}
     status = mark.status if mark else None
     is_half = bool(approved and approved["kind"] == "half")
     if status == "Work From Home" or excused == "wfh":
@@ -1208,8 +1248,12 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None):
         if tin is None:
             item["status"] = "present" if status == "Present" else "absent"
         else:
-            required, late, early = _work_day(tin, tout)
-            item.update({"requiredOut": required, "lateMinutes": late, "earlyMinutes": early, "shortMinutes": late + early})
+            makeup = personal_outing_time(ds, item["in"], item["out"], outings, now_datetime())
+            item.update({"personalOutingMinutes": makeup["minutes"], "personalOutingSeconds": makeup["seconds"]})
+            required, late, early = _work_day(tin, tout, makeup["minutes"])
+            required_min = _mins(required)
+            item.update({"requiredOut": _hhmm(required_min % 1440), "requiredOutDayOffset": required_min // 1440,
+                         "lateMinutes": late, "earlyMinutes": early, "shortMinutes": late + early})
             if late:
                 item["status"] = "late"
             elif early:
@@ -1359,7 +1403,7 @@ def _board_row(person, date, rows):
         group = "short"
     elif not d["out"] and d["requiredOut"]:
         # Hôm nay chưa chấm ra: chỉ đưa vào danh sách khi đã qua giờ đủ công.
-        group = "short" if not is_today or now_min >= _mins(d["requiredOut"]) else "ok"
+        group = "short" if not is_today or now_min >= _mins(d["requiredOut"]) + 1440 * d.get("requiredOutDayOffset", 0) else "ok"
     else:
         group = "ok"
     return {"employee": person, **d, "group": group, "monthShort": month_short}
@@ -1771,22 +1815,27 @@ def _lunch_can_view():
 
 @frappe.whitelist()
 def get_lunch_day(date=None):
-    """Phòng Nhân sự, Kế toán: số suất một ngày (để đặt cơm), người ăn theo bộ phận, và đã chốt chưa."""
+    """Phòng Nhân sự, Kế toán: số suất một ngày (để đặt cơm), người ăn và người không ăn theo bộ phận, đã chốt chưa.
+    Người không ăn kèm lý do: "skip" là tự bỏ ăn, còn lại là lý do tự tính (holiday, leave, wfh, duty, before)."""
     if not _lunch_can_view():
         frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
     ds = str(getdate(date or nowdate()))
     emps = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], limit_page_length=0)
     days = _lunch_days([e.name for e in emps], ds, ds)
-    eaters, skip = [], 0
+    eaters, skippers = [], []
     for e in emps:
         r = (days.get(e.name) or [None])[0]
-        if r and r["eat"]:
-            eaters.append({"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0]})
-        elif r:
-            skip += 1
+        if not r:
+            continue
+        person = {"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0]}
+        if r["eat"]:
+            eaters.append(person)
+        else:
+            skippers.append({**person, "reason": r["reason"] or "skip"})
     eaters.sort(key=lambda x: (x["department"], x["name"]))
+    skippers.sort(key=lambda x: (x["department"], x["name"]))
     return {"date": ds, "workday": getdate(ds).weekday() < 5, "locked": _lunch_locked(ds), "cutoff": LUNCH_CUTOFF.strftime("%H:%M"),
-            "count": len(eaters), "skip": skip, "eaters": eaters}
+            "count": len(eaters), "skip": len(skippers), "eaters": eaters, "skippers": skippers}
 
 
 @frappe.whitelist()
@@ -3884,6 +3933,8 @@ def list_notifications():
         elif n.document_type == "THG Attendance Adjustment":
             date = frappe.db.get_value("THG Attendance Adjustment", n.document_name, "date")
             to = {"name": "attendance", "query": {"ngay": str(date)}} if date else {"name": "attendance"}
+        elif n.document_type == LUNCH_DOCTYPE:
+            to = {"name": "lunch"}
         elif n.document_type == "Employee":  # nhắc chấm công (reminders.py)
             to = {"name": "attendance"}
         else:
@@ -3891,6 +3942,7 @@ def list_notifications():
         kind = ("result" if kind else "applicant" if n.document_type == "Job Applicant"
                 else "resignation" if n.document_type == RES_DOCTYPE
                 else "workday" if n.document_type == WD_DOCTYPE
+                else "lunch" if n.document_type == LUNCH_DOCTYPE
                 else "job" if n.document_type in ("Job Requisition", "THG Job Post")
                 else "attendance" if n.document_type == "THG Attendance Adjustment"
                 else "reminder" if n.document_type == "Employee" else "info")

@@ -14,6 +14,9 @@ import { FEATURES } from '@/lib/features.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT, EXIT_OPEN } from '@/lib/resignation.js'
 import { APP_ROLES, PERMS, permsFor } from '@/lib/permissions.js'
 import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
+import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
+import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
+import { outingDuration, outingInstant, outingNow, validateOutingTimes, outingSeconds, OUTING_LIMIT_SECONDS, personalOutingTime } from '@/lib/outings.js'
 
 const KEY = 'thg-demo-v28' // v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
@@ -104,8 +107,11 @@ const canSeeJobs = () => can('hr') || can('manager') || can('director') || perm(
 // Thông báo có `recipient` chỉ gửi cho đúng người đó (ví dụ trưởng bộ phận xem hồ sơ ứng tuyển).
 // Ban Giám đốc tạm thời không gửi đơn, không chấm công: không nhận kết quả đơn của mình hay nhắc chấm công.
 const OWN_KINDS = new Set(['result', 'reminder', 'attendance'])
-const myNotifications = () => state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs()))
-  && !(can('director') && OWN_KINDS.has(n.kind)))
+const myNotifications = () => {
+  maybeLunchReminder()
+  return state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs()))
+    && !(can('director') && OWN_KINDS.has(n.kind)))
+}
 function requireRole(role, message = 'Bạn không có quyền thực hiện thao tác này.') {
   if (!can(role)) throw new Error(message)
 }
@@ -379,6 +385,12 @@ export async function getTeam() {
   // Người chưa ký hợp đồng chính thức không có phép năm (remaining = null).
   return clone({ today: state.teamToday, leave: state.teamLeave.map((m) => ({ ...m, remaining: m.official === false ? null : m.allocated - m.used - m.pending })) })
 }
+export async function getTeamLeaveOutlook() {
+  await delay()
+  if (!can('manager') && !hasReportsOf(state.me.id)) throw new Error('Bạn không có quyền xem nghỉ phép của nhóm.')
+  const employees = (state.directory ?? []).filter((e) => e.reportsTo === state.me.id)
+  return { days: teamLeaveDays(nextThreeWeekdays(), employees, allRequests()) }
+}
 
 // ---------- Cá nhân ----------
 export async function getEmployee() {
@@ -411,7 +423,8 @@ function leaveOn(id, date) {
 }
 // Trạng thái một ngày theo quy tắc giờ công và đơn nghỉ (lib/attendance.js, classifyDay).
 function dayOut(a, id = state.me.id) {
-  return classifyDay(a, leaveOn(id, a.date), todayStr())
+  const makeup = personalOutingTime(a.date, a.in, a.out, (state.outings ?? []).filter((r) => r.employee.id === id), nowIso())
+  return classifyDay({ ...a, personalOutingMinutes: makeup.minutes, personalOutingSeconds: makeup.seconds }, leaveOn(id, a.date), todayStr())
 }
 function lateAllowance() {
   const month = todayStr().slice(0, 7)
@@ -482,6 +495,16 @@ function lunchToday() {
   const r = lunchDays(state.me.id, todayStr(), todayStr())[0]
   return r ? { ...r, cutoff: LUNCH.cutoff } : null
 }
+// Demo: generate when opened/refreshed during the reminder window. Frappe runs this on its scheduler.
+function maybeLunchReminder() {
+  const date = todayStr()
+  if (!lunchReminderDue(date, nowMinutes(), LUNCH.cutoff, lunchReason(state.me.id, date))) return
+  const id = `lunch-reminder:${state.me.id}:${date}`
+  if (state.notifications.some((n) => n.id === id)) return
+  state.notifications.unshift({ id, kind: 'lunch', recipient: state.me.name, read: false, at: nowIso(),
+    title: LUNCH_REMINDER_TITLE, body: lunchReminderBody(LUNCH.cutoff), to: { name: 'lunch' } })
+  save()
+}
 const lunchCount = (id, start, end) => lunchDays(id, start, end).filter((r) => r.eat && r.locked).length
 const currentPeriod = () => wdPeriod(currentPayMonth())
 function lunchOut(month) {
@@ -523,14 +546,18 @@ export async function getLunchDay(date = todayStr()) {
   await delay()
   if (!lunchCanView()) throw new Error('Bạn không có quyền thực hiện thao tác này.')
   const eaters = []
-  let skip = 0
+  const skippers = []
   for (const p of state.roster ?? []) {
     const r = lunchDays(p.id, date, date)[0]
-    if (r?.eat) eaters.push({ id: p.id, name: p.name, department: p.department ?? '' })
-    else if (r) skip++
+    if (!r) continue
+    const person = { id: p.id, name: p.name, department: p.department ?? '' }
+    if (r.eat) eaters.push(person)
+    else skippers.push({ ...person, reason: r.reason ?? 'skip' })
   }
-  eaters.sort((a, b) => a.department.localeCompare(b.department, 'vi') || a.name.localeCompare(b.name, 'vi'))
-  return clone({ date, workday: pd(date).dayOfWeek <= 5, locked: lunchLocked(date), cutoff: LUNCH.cutoff, count: eaters.length, skip, eaters })
+  const byDept = (a, b) => a.department.localeCompare(b.department, 'vi') || a.name.localeCompare(b.name, 'vi')
+  eaters.sort(byDept)
+  skippers.sort(byDept)
+  return clone({ date, workday: pd(date).dayOfWeek <= 5, locked: lunchLocked(date), cutoff: LUNCH.cutoff, count: eaters.length, skip: skippers.length, eaters, skippers })
 }
 export async function getLunchPeriod(month) {
   await delay()
@@ -734,7 +761,7 @@ function boardRow(p, date) {
   else if (d.lateMinutes) group = 'late'
   else if (d.earlyMinutes) group = 'short'
   // Hôm nay chưa chấm ra: chỉ đưa vào danh sách khi đã qua giờ đủ công.
-  else if (!d.out) group = !isToday || (d.requiredOut && nowMinutes() >= hhmmToMin(d.requiredOut)) ? 'short' : 'ok'
+  else if (!d.out) group = !isToday || (d.requiredOut && nowMinutes() >= hhmmToMin(d.requiredOut) + 1440 * (d.requiredOutDayOffset ?? 0)) ? 'short' : 'ok'
   else group = 'ok'
   const monthShort = monthDays(p.id, date.slice(0, 7)).reduce((n, x) => n + x.shortMinutes, 0)
   return { employee: p, ...d, group, monthShort, pendingFix: pendingFixOf(p.id, date) }
@@ -1780,3 +1807,91 @@ export async function markAllRead() {
 }
 
 export const isDemo = true
+
+
+// Ra ngoài: cùng hợp đồng API với thg_mobile.outings; dữ liệu minh họa lưu theo nhân viên.
+function outingRows() {
+  if (!state.outings) {
+    const emp = state.directory.find((e) => e.id === state.personas.staff.id)
+    const day = addDays(todayStr(), -1)
+    const seed = (id, kind, detail, start, end, reason) => ({ id, employee: { id: emp.id, name: emp.name, department: emp.department }, kind, detail,
+      start: `${day} ${start}:00`, end: `${day} ${end}:00`, reason, review: 'pending', modified: nowIso(), proposal: null })
+    state.outings = [
+      seed('OUT-DEMO-1', 'business', 'Họp với đối tác tại văn phòng khách hàng', '09:30', '11:00', ''),
+      seed('OUT-DEMO-2', 'personal', 'Giải quyết việc cá nhân', '14:00', '14:28', 'Quên ghi nhận giờ quay lại, bổ sung sau khi kiểm tra.'),
+    ]
+    save()
+  }
+  return state.outings
+}
+const outingCanManage = (r) => r.employee.id !== state.me.id && (perm('attendance.company') || dirOf(r.employee.id)?.reportsTo === state.me.id)
+const outingOut = (r) => ({ ...clone(r), mine: r.employee.id === state.me.id, minutes: outingDuration(r), over: r.kind === 'personal' ? Math.max(0, outingDuration(r) - 20) : 0 })
+function ownOuting(id) {
+  const r = outingRows().find((r) => r.id === id)
+  if (!r || r.employee.id !== state.me.id) throw new Error('Bạn không có quyền sửa lượt ra ngoài này.')
+  return r
+}
+function outingFields(fields) {
+  if (!['personal', 'business'].includes(fields.kind)) throw new Error('Chọn mục đích ra ngoài.')
+  if (!fields.detail?.trim() || fields.detail.length > 500 || (fields.reason?.length ?? 0) > 500) throw new Error('Nhập nội dung ngắn, tối đa 500 ký tự mỗi ô.')
+  return { kind: fields.kind, detail: fields.detail.trim(), reason: (fields.reason ?? '').trim() }
+}
+function outingTimes(fields, exclude, employee = state.me.id) {
+  validateOutingTimes(fields.start, fields.end)
+  const a = outingInstant(fields.start).epochMilliseconds, b = outingInstant(fields.end).epochMilliseconds
+  if (outingRows().some((r) => r.employee.id === employee && r.id !== exclude && r.review !== 'rejected' && a < outingInstant(r.end || outingNow()).epochMilliseconds && b > outingInstant(r.start).epochMilliseconds)) throw new Error('Khoảng giờ trùng với lượt ra ngoài khác. Kiểm tra lại lịch sử.')
+}
+export async function listOutings(manage = false) {
+  await delay()
+  if (manage && !can('manager') && !can('director') && !perm('attendance.company')) throw new Error('Bạn không có quyền xem lượt ra ngoài của người khác.')
+  return { rows: outingRows().filter((r) => manage ? outingCanManage(r) : r.employee.id === state.me.id).map(outingOut).sort((a, b) => b.start.localeCompare(a.start)), now: nowIso(), limit: 20 }
+}
+export async function startOuting(fields) {
+  await delay()
+  const values = outingFields(fields)
+  if (outingRows().some((r) => r.employee.id === state.me.id && !r.end)) throw new Error('Bạn đang có lượt ra ngoài chưa ghi nhận giờ quay lại.')
+  const r = { id: `OUT-${Date.now()}`, employee: { id: state.me.id, name: state.me.name, department: state.me.department }, ...values,
+    start: nowIso(), end: null, source: 'live', review: fields.kind === 'business' ? 'pending' : 'recorded', proposal: null, modified: nowIso() }
+  state.outings.unshift(r); save(); return outingOut(r)
+}
+export async function finishOuting(id, reason = '') {
+  await delay()
+  const r = ownOuting(id)
+  if (r.proposal) throw new Error('Giờ bổ sung đang chờ xác nhận. Hãy đợi quản lý xử lý trước khi đổi giờ quay lại.')
+  if (!r.end) {
+    r.end = nowIso(); r.reason = reason.trim(); r.modified = nowIso()
+    if (r.kind === 'business' || outingSeconds(r, r.end) > OUTING_LIMIT_SECONDS) r.review = 'pending'
+    save()
+  } else if (reason.trim()) {
+    if (r.review !== 'pending') throw new Error('Lượt đã được xác nhận. Dùng Đề nghị sửa để thay đổi thông tin.')
+    if (reason.trim().length > 500) throw new Error('Giải trình tối đa 500 ký tự.')
+    r.reason = reason.trim(); r.modified = nowIso(); save()
+  }
+  return outingOut(r)
+}
+export async function proposeOuting(fields, id) {
+  await delay()
+  const values = outingFields(fields)
+  if (!values.reason) throw new Error('Ghi lý do bổ sung hoặc sửa giờ để quản lý kiểm tra.')
+  outingTimes(fields, id)
+  if (id) {
+    const r = ownOuting(id)
+    r.proposal = { ...values, start: fields.start, end: fields.end }; r.modified = nowIso(); save(); return outingOut(r)
+  }
+  const r = { id: `OUT-${Date.now()}`, employee: { id: state.me.id, name: state.me.name, department: state.me.department }, ...values,
+    start: fields.start, end: fields.end, source: 'manual', review: 'pending', proposal: null, modified: nowIso() }
+  state.outings.unshift(r); save(); return outingOut(r)
+}
+export async function reviewOuting(id, decision, note, modified) {
+  await delay()
+  const r = outingRows().find((r) => r.id === id)
+  if (!r || !outingCanManage(r)) throw new Error('Bạn không có quyền xác nhận lượt này.')
+  if (!['approved', 'rejected'].includes(decision)) throw new Error('Kết quả xác nhận không hợp lệ.')
+  if (r.modified !== modified || (!r.proposal && (!r.end || !['pending', 'recorded'].includes(r.review)))) throw new Error('Lượt ra ngoài đã thay đổi. Tải lại danh sách trước khi xác nhận.')
+  if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do chưa xác nhận để nhân viên biết cần sửa gì.')
+  if (r.proposal) {
+    if (decision === 'approved') { outingTimes(r.proposal, r.id, r.employee.id); Object.assign(r, r.proposal); r.review = 'approved' }
+    r.proposal = null
+  } else r.review = decision
+  r.reviewNote = note.trim(); r.reviewedBy = state.me.name; r.reviewedAt = nowIso(); r.modified = nowIso(); save(); return outingOut(r)
+}

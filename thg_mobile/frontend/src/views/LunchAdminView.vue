@@ -1,20 +1,23 @@
 <script setup>
 // Quản lý → Cơm trưa (15/12/2026): Phòng Nhân sự, Kế toán.
-// - Theo ngày: số suất để đặt cơm (chốt lúc 10:20), người ăn theo bộ phận.
-// - Theo kỳ lương: số suất và tiền trừ lương từng người (25 tháng trước – 24 tháng này). Ngày 25 server tự ghi thành
-//   Additional Salary cùng lúc phát hành phiếu ngày công.
+// - Theo ngày: số suất để đặt cơm (chốt lúc 10:20), người ăn theo bộ phận; chip "Không ăn" xem người không ăn kèm lý do.
+// - Theo kỳ lương: số suất và tiền trừ lương từng người (25 tháng trước – 24 tháng này), nút Excel trên thanh tiêu đề.
+//   Ngày 25 server tự ghi thành Additional Salary cùng lúc phát hành phiếu ngày công.
 import { computed, ref, watch } from 'vue'
-import { ForkKnife } from '@/lib/icons.js'
+import { FileXls, ForkKnife, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import Segmented from '@/components/Segmented.vue'
 import DateInput from '@/components/DateInput.vue'
+import FilterChips from '@/components/FilterChips.vue'
 import { api } from '@/api/index.js'
+import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { fmtDate, fmtDateLong, todayStr, addDays } from '@/lib/dates.js'
 import { fmtMoney, initials } from '@/lib/format.js'
 import { currentPayMonth, monthLabel, shiftMonth } from '@/lib/workdays.js'
+import { reasonLabel } from '@/lib/lunch.js'
 
 const view = useQueryState('xem', ['day', 'period'], 'day')
 const options = [{ value: 'day', label: 'Theo ngày' }, { value: 'period', label: 'Theo kỳ lương' }]
@@ -23,11 +26,16 @@ const options = [{ value: 'day', label: 'Theo ngày' }, { value: 'period', label
 const dayDate = ref(todayStr())
 const { data: dayData, error: dayError, loading: dayLoading, run: loadDay } = useAsync(() => api.getLunchDay(dayDate.value), { immediate: false })
 watch([view, dayDate], ([v]) => v === 'day' && loadDay(), { immediate: true })
+// Xem người ăn (để đặt cơm) hoặc người không ăn (tự bỏ ăn, hay tự tính không ăn vì nghỉ, làm từ xa…).
+const who = useQueryState('ai', ['eat', 'skip'], 'eat')
+const whoOptions = [{ value: 'eat', label: 'Có ăn' }, { value: 'skip', label: 'Không ăn' }]
+const people = computed(() => (who.value === 'eat' ? dayData.value?.eaters : dayData.value?.skippers) ?? [])
 const groups = computed(() => {
   const map = {}
-  for (const e of dayData.value?.eaters ?? []) (map[e.department || 'Chưa có bộ phận'] ??= []).push(e)
-  return Object.entries(map).map(([name, people]) => ({ name, people }))
+  for (const e of people.value) (map[e.department || 'Chưa có bộ phận'] ??= []).push(e)
+  return Object.entries(map).map(([name, list]) => ({ name, people: list }))
 })
+const skipWhy = (p) => (p.reason === 'skip' ? 'Tự bỏ ăn' : reasonLabel(p.reason))
 
 // ----- Theo kỳ lương: kỳ đang chạy và 5 kỳ trước -----
 const current = currentPayMonth()
@@ -36,10 +44,38 @@ const month = useQueryState('ky', months, current)
 const { data: periodData, error: periodError, loading: periodLoading, run: loadPeriod } = useAsync(() => api.getLunchPeriod(month.value), { immediate: false })
 watch([view, month], ([v]) => v === 'period' && loadPeriod(), { immediate: true })
 const eaters = computed(() => (periodData.value?.rows ?? []).filter((r) => r.count))
+
+// Xuất Excel cả kỳ cho Kế toán (mỗi nhân viên một dòng, kể cả 0 suất). Tạo file ngay trên máy, không qua server.
+const exporting = ref(false)
+const exportLabel = computed(() => (exporting.value ? 'Đang tạo file Excel' : `Tải Excel tiền ăn trưa kỳ lương tháng ${monthLabel(month.value)}`))
+async function exportPeriod() {
+  const selected = periodData.value
+  if (exporting.value || periodLoading.value || periodError.value || selected?.month !== month.value) return
+  exporting.value = true
+  try {
+    // Tải phần dựng file khi cần, không làm nặng màn.
+    const { downloadLunchExport, lunchFileName } = await import('@/lib/lunchExport.js')
+    const how = await downloadLunchExport(selected)
+    if (how !== 'cancelled') toast(`Đã tạo file ${lunchFileName(selected)}.`, 'success')
+  } catch (e) {
+    toast(`Chưa tạo được file. ${e.message ?? ''}`.trim(), 'error')
+  } finally {
+    exporting.value = false
+  }
+}
 </script>
 
 <template>
-  <AppBar title="Cơm trưa" :back="{ name: 'manage' }" />
+  <AppBar title="Cơm trưa" :back="{ name: 'manage' }">
+    <!-- Xuất Excel ở thanh trên như màn Chấm công công ty; chỉ có ở Theo kỳ lương. -->
+    <template v-if="view === 'period' && periodData" #actions>
+      <button type="button" class="bar-action bar-action--excel" :disabled="exporting || periodLoading || !!periodError || periodData.month !== month" :aria-busy="exporting"
+        :aria-label="exportLabel" :title="exportLabel" @click="exportPeriod">
+        <LoaderCircle v-if="exporting" :size="24" class="spin" aria-hidden="true" />
+        <FileXls v-else :size="24" aria-hidden="true" />
+      </button>
+    </template>
+  </AppBar>
   <main id="main" class="page">
     <Segmented v-model="view" :options="options" legend="Cách xem" class="switch" />
 
@@ -62,12 +98,17 @@ const eaters = computed(() => (periodData.value?.rows ?? []).filter((r) => r.cou
               {{ dayData.skip }} người không ăn.
             </p>
           </section>
+          <FilterChips v-model="who" :options="whoOptions" legend="Xem danh sách" class="who" />
+          <States v-if="!groups.length" :icon="ForkKnife" :title="who === 'eat' ? 'Chưa có ai ăn ngày này' : 'Ngày này mọi người đều ăn'" />
           <section v-for="g in groups" :key="g.name" class="grp" :aria-label="g.name">
-            <h2 class="grp__title">{{ g.name }} <span class="meta num">{{ g.people.length }} suất</span></h2>
+            <h2 class="grp__title">{{ g.name }} <span class="meta num">{{ g.people.length }} {{ who === 'eat' ? 'suất' : 'người' }}</span></h2>
             <ul class="group people">
               <li v-for="p in g.people" :key="p.id" class="row">
                 <span class="avatar" aria-hidden="true">{{ initials(p.name) }}</span>
-                <span class="row__body"><span class="row__title">{{ p.name }}</span></span>
+                <span class="row__body">
+                  <span class="row__title">{{ p.name }}</span>
+                  <span v-if="who === 'skip'" class="row__sub">{{ skipWhy(p) }}</span>
+                </span>
               </li>
             </ul>
           </section>
@@ -90,8 +131,7 @@ const eaters = computed(() => (periodData.value?.rows ?? []).filter((r) => r.cou
           <h2 id="p-title" class="meta">Tổng kỳ lương tháng {{ monthLabel(periodData.month) }}</h2>
           <p class="sum__value num"><strong>{{ periodData.total }}</strong> suất</p>
           <p class="meta num">
-            Nhân viên trả {{ fmtMoney(periodData.total * periodData.price.employee) }} (trừ lương) ·
-            công ty hỗ trợ {{ fmtMoney(periodData.total * periodData.price.company) }}
+            Công ty hỗ trợ {{ fmtMoney(periodData.total * periodData.price.company) }}
           </p>
           <p v-if="!periodData.billing" class="notice notice--info">Chưa đặt ngày bắt đầu tính tiền ăn ("thg_lunch_start" trong site_config), nên chưa tính suất nào.</p>
         </section>
@@ -114,6 +154,7 @@ const eaters = computed(() => (periodData.value?.rows ?? []).filter((r) => r.cou
 <style scoped>
 .switch { margin-block-end: 16px; }
 .pick { margin-block-end: 12px; }
+.who { margin-block-end: 12px; }
 .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
 .sum { padding: 16px; display: grid; gap: 4px; margin-block-end: 16px; }
 .sum__value { font-size: var(--fs-group); line-height: var(--lh-group); }

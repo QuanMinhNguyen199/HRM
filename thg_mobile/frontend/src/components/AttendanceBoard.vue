@@ -13,7 +13,7 @@ import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { todayStr, fmtDate, fmtDateLong, fmtMonth, prevWorkingDay, nextWorkingDay, isWeekend } from '@/lib/dates.js'
 import { fmtDuration, initials } from '@/lib/format.js'
-import { isHalfStatus, halfOff, halfFrame } from '@/lib/attendance.js'
+import { isHalfStatus, halfOff, halfFrame, requiredOutLabel } from '@/lib/attendance.js'
 
 const props = defineProps({
   scope: { type: String, default: 'team' }, // 'team' | 'company'
@@ -71,6 +71,7 @@ function line(r) {
   // holiday: ngày nghỉ trong lịch nghỉ của công ty (Holiday List trên Frappe). Bản minh họa không có ngày này.
   if (r.group === 'off') return r.status === 'wfh' ? 'Làm từ xa' : r.status === 'holiday' ? 'Ngày nghỉ theo lịch công ty' : 'Nghỉ phép'
   const parts = []
+  if (r.personalOutingMinutes && r.requiredOut) parts.push(`việc riêng ${fmtDuration(r.personalOutingMinutes)}${r.out ? `, đủ công ${requiredOutLabel(r)}` : ''}`)
   // Nghỉ nửa ngày đã duyệt: ghi buổi nghỉ và giờ thực tế, không ghi số phút muộn, sớm.
   if (isHalfStatus(r.status)) {
     parts.push(r.half?.session ? `${halfOff(r.half.session)} ${halfFrame(r.half.session)}` : 'Nghỉ nửa ngày, chưa xác định buổi')
@@ -86,7 +87,7 @@ function line(r) {
     if (r.out) parts.push(`Ra ${r.out}`)
     if (r.lateMinutes) parts.push(`muộn ${r.lateMinutes} phút`)
     if (r.earlyMinutes) parts.push(`về sớm ${r.earlyMinutes} phút`)
-    if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công ${r.requiredOut}` : `đủ công lúc ${r.requiredOut}`) : 'thiếu giờ ra')
+    if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công ${requiredOutLabel(r)}` : `đủ công lúc ${requiredOutLabel(r)}`) : 'thiếu giờ ra')
   }
   // Đơn đang chờ không miễn giờ, chỉ ghi chú để người xem biết.
   if (r.pendingFix) parts.push('đơn sửa giờ chờ duyệt')

@@ -7,6 +7,7 @@ import { ChevronRight, Inbox, UsersThree, Award, Clock, UserPlus, DoorOpen, User
 import { FEATURES } from '@/lib/features.js'
 import AppBar from '@/components/AppBar.vue'
 import AlertText from '@/components/AlertText.vue'
+import TeamLeaveOutlook from '@/components/TeamLeaveOutlook.vue'
 import { api } from '@/api/index.js'
 import { hasRole, hasAnyRole, can, allowed } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -30,6 +31,7 @@ const items = computed(() => {
     list.push({ to: 'manage-appraisal', icon: Award, title: 'Đánh giá', todo: t.appraisal, sub: 'Kỳ đánh giá của nhóm' })
   }
   if (can('attendance.company')) list.push({ to: 'manage-attendance', icon: Clock, title: 'Chấm công công ty', sub: 'Đi muộn, thiếu giờ, sửa giờ chấm công' })
+  if (allowed(['manager', 'director', 'attendance.company'])) list.push({ to: 'manage-outings', icon: DoorOpen, title: 'Ra ngoài', sub: 'Lượt ra ngoài, bổ sung giờ, xác nhận việc công ty' })
   if (allowed(HIRING_ACCESS)) list.push({ to: 'manage-hiring', icon: UserPlus, title: 'Tuyển dụng', todo: t.hiring, sub: 'Đề nghị tuyển dụng, hồ sơ ứng tuyển' })
   // Cơm trưa: số suất theo ngày để đặt cơm, tổng theo kỳ lương (Phòng Nhân sự, Kế toán).
   if (allowed(['hr', 'accounts'])) list.push({ to: 'manage-lunch', icon: ForkKnife, title: 'Cơm trưa', sub: 'Số suất theo ngày, trừ lương theo kỳ' })
@@ -51,6 +53,7 @@ const items = computed(() => {
 <template>
   <AppBar title="Quản lý" large />
   <main id="main" class="page page--with-tabs">
+    <TeamLeaveOutlook v-if="isManager" />
     <nav aria-label="Mục quản lý">
       <div class="group">
         <RouterLink v-for="it in items" :key="it.to" :to="{ name: it.to }" class="row row--has-icon">
