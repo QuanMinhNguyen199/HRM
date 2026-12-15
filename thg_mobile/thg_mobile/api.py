@@ -1578,6 +1578,205 @@ def get_payslip(name):
     }
 
 
+# ---------------------------------------------------------------- cơm trưa
+# Đăng ký cơm trưa (người dùng chốt 15/12/2026): mỗi suất 50.000 đ, công ty hỗ trợ 35.000 đ, nhân viên trả 15.000 đ.
+# Mặc định có ăn mọi ngày làm việc (thứ Hai – thứ Sáu); nhân viên bỏ tích ngày không ăn, đổi được tới 10:20 cùng ngày.
+# Tự tính là không ăn: ngày lễ, ngày nghỉ cả ngày đã duyệt, ngày làm từ xa hoặc công tác đã duyệt. Cuối kỳ lương
+# (ngày 25, cùng phiếu ngày công) số suất × 15.000 đ ghi thành Additional Salary (khấu trừ) trên Frappe Payroll.
+# GIẢ ĐỊNH, chờ Kế toán xác nhận: ngày vắng không có đơn vẫn tính suất (cơm đã đặt lúc 10:20); tên thành phần lương.
+LUNCH_DOCTYPE = "THG Lunch Choice"
+LUNCH_PRICE, LUNCH_COMPANY, LUNCH_EMPLOYEE = 50000, 35000, 15000
+LUNCH_CUTOFF = time(10, 20)
+LUNCH_COMPONENT = "Tiền ăn trưa"  # Salary Component dạng Deduction, Kế toán tạo trên Frappe Payroll
+
+
+def _lunch_start():
+    """Ngày bắt đầu tính tiền ăn (site_config: "thg_lunch_start": "YYYY-MM-DD"). Mặc định có ăn nên ngày trước khi áp dụng
+    không được tính; chưa đặt thì app chưa trừ tiền ai (vẫn cho đăng ký)."""
+    v = frappe.conf.get("thg_lunch_start")
+    try:
+        return getdate(v) if v else None
+    except Exception:
+        return None
+
+
+def _lunch_locked(ds):
+    """Ngày đã qua, hoặc hôm nay sau 10:20, thì không đổi được."""
+    now = now_datetime()
+    d = getdate(ds)
+    return d < now.date() or (d == now.date() and now.time() >= LUNCH_CUTOFF)
+
+
+def _lunch_days(employees, start, end):
+    """{employee: [{date, eat, reason, locked}]} cho các ngày thứ Hai – thứ Sáu từ start tới end.
+    reason: holiday, leave, wfh, duty (tự tính không ăn) hoặc None."""
+    employees = list(employees)
+    if not employees:
+        return {}
+    public = _public_holidays(employees, start, end)
+    off = {}
+    for la in frappe.get_all("Leave Application", fields=["employee", "from_date", "to_date", "half_day", "half_day_date"],
+                             limit_page_length=0,
+                             filters={"employee": ["in", employees], "status": "Approved", "docstatus": 1,
+                                      "from_date": ["<=", end], "to_date": [">=", start]}):
+        d, last = max(getdate(la.from_date), getdate(start)), min(getdate(la.to_date), getdate(end))
+        half = str(la.half_day_date or la.from_date) if la.half_day else None
+        while d <= last:
+            if str(d) != half:  # nghỉ nửa ngày vẫn có thể ăn trưa, để nhân viên tự bỏ tích
+                off[(la.employee, str(d))] = "leave"
+            d = getdate(add_days(d, 1))
+    for ar in frappe.get_all("Attendance Request", fields=["employee", "from_date", "to_date", "reason"], limit_page_length=0,
+                             filters={"employee": ["in", employees], "docstatus": 1, "from_date": ["<=", end], "to_date": [">=", start]}):
+        d, last = max(getdate(ar.from_date), getdate(start)), min(getdate(ar.to_date), getdate(end))
+        while d <= last:
+            off.setdefault((ar.employee, str(d)), "wfh" if ar.reason == "Work From Home" else "duty")
+            d = getdate(add_days(d, 1))
+    choice = {(c.employee, str(c.date)): bool(c.eat) for c in frappe.get_all(
+        LUNCH_DOCTYPE, fields=["employee", "date", "eat"], limit_page_length=0,
+        filters={"employee": ["in", employees], "date": ["between", [start, end]]})} if frappe.db.table_exists(LUNCH_DOCTYPE) else {}
+    out = {}
+    for emp in employees:
+        rows = out.setdefault(emp, [])
+        d = getdate(start)
+        while d <= getdate(end):
+            ds = str(d)
+            if d.weekday() < 5:
+                start_on = _lunch_start()
+                reason = ("before" if start_on and d < start_on else "holiday" if ds in public.get(emp, set()) else off.get((emp, ds)))
+                eat = False if reason else choice.get((emp, ds), True)
+                rows.append({"date": ds, "eat": eat, "reason": reason, "locked": _lunch_locked(ds)})
+            d = getdate(add_days(d, 1))
+    return out
+
+
+def _lunch_count(employees, start, end):
+    """{employee: số suất} của các ngày đã chốt trong khoảng (ngày tới hết kỳ chưa đến thì chưa tính).
+    Chưa đặt ngày bắt đầu tính tiền (thg_lunch_start) thì không tính suất nào."""
+    if not _lunch_start():
+        return {}
+    return {emp: sum(1 for r in rows if r["eat"] and r["locked"]) for emp, rows in _lunch_days(employees, start, end).items()}
+
+
+def _current_period():
+    today = getdate(nowdate())
+    end = today if today.day <= 24 else getdate(add_months(today, 1))
+    return _wd_period(str(end)[:7])
+
+
+def _next_month(month):
+    return str(add_months(getdate(f"{month}-01"), 1))[:7]
+
+
+@frappe.whitelist()
+def get_lunch(month=None):
+    """Cơm trưa của tôi theo kỳ lương (25 tháng trước – 24 tháng này; month = "YYYY-MM" là tháng kết thúc kỳ).
+    Mặc định kỳ đang chạy; xem được các kỳ trước và kỳ kế tiếp. Trả từng ngày thứ Hai – thứ Sáu cùng số suất, tiền trừ lương."""
+    me = _employee()
+    current = str(_current_period()[1])[:7]
+    month = month or current
+    try:
+        start, end = _wd_period(month)
+    except Exception:
+        frappe.throw(_("Kỳ lương không hợp lệ."))
+    if month > _next_month(current):
+        frappe.throw(_("Chỉ đăng ký được tới kỳ lương kế tiếp."))
+    days = _lunch_days([me], start, end).get(me, [])
+    billing = bool(_lunch_start())
+    start_on = _lunch_start()
+    return {
+        "month": month, "current": current, "last": _next_month(current), "from": start, "to": end, "days": days,
+        "today": nowdate(), "cutoff": LUNCH_CUTOFF.strftime("%H:%M"), "billing": billing,
+        "start": str(start_on) if start_on else None,
+        "price": {"meal": LUNCH_PRICE, "company": LUNCH_COMPANY, "employee": LUNCH_EMPLOYEE},
+        "done": sum(1 for r in days if r["eat"] and r["locked"]) if billing else 0,
+        "planned": sum(1 for r in days if r["eat"] and not r["locked"]),
+    }
+
+
+@frappe.whitelist()
+def set_lunch_days(dates, eat, month=None):
+    """Tích (có ăn) hoặc bỏ tích một hay nhiều ngày của tôi. Ngày đã chốt hoặc tự tính không ăn thì bỏ qua và báo lại."""
+    me = _employee()
+    dates = frappe.parse_json(dates) if isinstance(dates, str) else dates
+    eat = 1 if cint(eat) else 0
+    if not dates:
+        frappe.throw(_("Chọn ngày."))
+    rows = {r["date"]: r for r in _lunch_days([me], min(dates), max(dates)).get(me, [])}
+    changed, skipped = [], []
+    for ds in dates:
+        r = rows.get(ds)
+        if not r or r["locked"] or r["reason"]:
+            skipped.append(ds)
+            continue
+        name = frappe.db.get_value(LUNCH_DOCTYPE, {"employee": me, "date": ds})
+        if eat:  # về mặc định (có ăn): xóa bản ghi bỏ tích
+            if name:
+                frappe.delete_doc(LUNCH_DOCTYPE, name, ignore_permissions=True)
+        elif not name:
+            frappe.get_doc({"doctype": LUNCH_DOCTYPE, "employee": me, "date": ds, "eat": 0, "set_by": frappe.session.user,
+                            "set_on": now_datetime()}).insert(ignore_permissions=True)
+        changed.append(ds)
+    return {"changed": changed, "skipped": skipped, **get_lunch(month)}
+
+
+def _lunch_can_view():
+    return "hr" in _roles() or "accounts" in _roles()
+
+
+@frappe.whitelist()
+def get_lunch_day(date=None):
+    """Phòng Nhân sự, Kế toán: số suất một ngày (để đặt cơm), người ăn theo bộ phận, và đã chốt chưa."""
+    if not _lunch_can_view():
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+    ds = str(getdate(date or nowdate()))
+    emps = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], limit_page_length=0)
+    days = _lunch_days([e.name for e in emps], ds, ds)
+    eaters, skip = [], 0
+    for e in emps:
+        r = (days.get(e.name) or [None])[0]
+        if r and r["eat"]:
+            eaters.append({"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0]})
+        elif r:
+            skip += 1
+    eaters.sort(key=lambda x: (x["department"], x["name"]))
+    return {"date": ds, "workday": getdate(ds).weekday() < 5, "locked": _lunch_locked(ds), "cutoff": LUNCH_CUTOFF.strftime("%H:%M"),
+            "count": len(eaters), "skip": skip, "eaters": eaters}
+
+
+@frappe.whitelist()
+def get_lunch_period(month=None):
+    """Phòng Nhân sự, Kế toán: số suất và tiền trừ lương từng người trong một kỳ lương (25 tháng trước – 24 tháng này)."""
+    if not _lunch_can_view():
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+    start, end = _wd_period(month) if month else _current_period()
+    emps = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], limit_page_length=0)
+    counts = _lunch_count([e.name for e in emps], start, end)
+    rows = [{"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0],
+             "count": counts.get(e.name, 0), "amount": counts.get(e.name, 0) * LUNCH_EMPLOYEE} for e in emps]
+    rows.sort(key=lambda x: (-x["count"], x["name"]))
+    return {"month": str(end)[:7], "from": start, "to": end, "closed": getdate(end) < getdate(nowdate()), "billing": bool(_lunch_start()),
+            "rows": rows, "total": sum(r["count"] for r in rows), "price": {"meal": LUNCH_PRICE, "company": LUNCH_COMPANY, "employee": LUNCH_EMPLOYEE}}
+
+
+def _lunch_salary(employee, end, amount):
+    """Ghi tiền ăn của kỳ thành Additional Salary (khấu trừ) cho Salary Slip của kỳ. Tổng hợp lại thì hủy bản cũ, tạo bản
+    mới. Chưa có thành phần lương LUNCH_COMPONENT thì bỏ qua và ghi log để Kế toán tạo."""
+    if not frappe.db.exists("Salary Component", LUNCH_COMPONENT):
+        frappe.log_error(title="THG: thiếu thành phần lương " + LUNCH_COMPONENT)
+        return
+    for name in frappe.get_all("Additional Salary", pluck="name",
+                               filters={"employee": employee, "salary_component": LUNCH_COMPONENT, "payroll_date": end, "docstatus": 1}):
+        frappe.get_doc("Additional Salary", name).cancel()
+    if amount <= 0:
+        return
+    company = frappe.db.get_value("Employee", employee, "company")
+    doc = frappe.get_doc({"doctype": "Additional Salary", "employee": employee, "company": company,
+                          "salary_component": LUNCH_COMPONENT, "amount": amount, "payroll_date": end,
+                          "overwrite_salary_structure_amount": 1})
+    doc.insert(ignore_permissions=True)
+    doc.submit()
+
+
 # ---------------------------------------------------------------- xác nhận ngày công
 # Phiếu xác nhận ngày công theo kỳ lương (người dùng chốt 15/12/2026): app tự tổng hợp từ bảng công (Attendance,
 # Employee Checkin, đơn nghỉ đã duyệt) và TỰ PHÁT HÀNH khi kỳ kết thúc (job hằng ngày auto_publish_workdays, từ ngày 25);
@@ -1593,7 +1792,7 @@ WD_STATUS = {"Chờ xác nhận": "pending", "Đã xác nhận": "confirmed", "B
 WD_STATUS_VALUE = {v: k for k, v in WD_STATUS.items()}
 WD_FIELDS = ["name", "employee", "employee_name", "department", "period_start", "period_end", "status", "published_by",
              "published_on", "responded_on", "standard_days", "worked_days", "leave_days", "paid_leave_days",
-             "unpaid_leave_days", "absent_days", "advance_days", "note"]
+             "unpaid_leave_days", "absent_days", "advance_days", "lunch_count", "lunch_amount", "note"]
 
 
 def _wd_period(month):
@@ -1691,7 +1890,8 @@ def _wd_out(d, full=False):
         "publishedOn": _iso(d.published_on), "respondedOn": _iso(d.responded_on) if d.responded_on else None,
         "standard": flt(d.standard_days), "worked": flt(d.worked_days), "leave": flt(d.leave_days),
         "paidLeave": flt(d.paid_leave_days), "unpaidLeave": flt(d.unpaid_leave_days), "absent": flt(d.absent_days),
-        "advance": flt(d.advance_days), "note": d.note or "",
+        "advance": flt(d.advance_days), "lunchCount": cint(d.get("lunch_count")), "lunchAmount": flt(d.get("lunch_amount")),
+        "note": d.note or "",
     }
     if full:
         out["details"] = frappe.parse_json(d.leave_details) if d.get("leave_details") else []
@@ -1816,6 +2016,7 @@ def _wd_publish(month, employee=None, by=None):
         have = set(frappe.get_all(WD_DOCTYPE, filters={"period_end": end}, pluck="employee", limit_page_length=0))
         employees = [e for e in employees if e not in have]
     summaries = _wd_summaries(employees, start, end) if employees else {}
+    lunches = _lunch_count(employees, start, end) if employees else {}
     created = 0
     label = f"{month[5:7]}/{month[:4]}"
     for emp, s in summaries.items():
@@ -1825,6 +2026,7 @@ def _wd_publish(month, employee=None, by=None):
             "standard_days": s["standard"], "worked_days": s["worked"], "leave_days": s["paid"] + s["unpaid"] + s["absent"],
             "paid_leave_days": s["paid"], "unpaid_leave_days": s["unpaid"], "absent_days": s["absent"],
             "advance_days": s["advance"], "leave_details": json.dumps(s["details"], ensure_ascii=False),
+            "lunch_count": lunches.get(emp, 0), "lunch_amount": lunches.get(emp, 0) * LUNCH_EMPLOYEE,
         }
         name = frappe.db.get_value(WD_DOCTYPE, {"employee": emp, "period_end": end})
         if name:
@@ -1832,6 +2034,10 @@ def _wd_publish(month, employee=None, by=None):
         else:
             name = frappe.get_doc({"doctype": WD_DOCTYPE, "employee": emp, **values}).insert(ignore_permissions=True).name
         created += 1
+        try:
+            _lunch_salary(emp, end, lunches.get(emp, 0) * LUNCH_EMPLOYEE)
+        except Exception:
+            frappe.log_error(title=f"THG: ghi tiền ăn trưa {emp} {end}")
         user = frappe.db.get_value("Employee", emp, "user_id")
         _wd_notify([user], f"Phiếu ngày công kỳ {label} đã có", name, "Việc tiếp theo: kiểm tra và xác nhận ngày công.")
     return {"count": created}
@@ -1889,6 +2095,10 @@ def get_home():
                            if frappe.db.table_exists(WD_DOCTYPE) else 0,
         "workdaysDisputed": frappe.db.count(WD_DOCTYPE, {"status": WD_STATUS_VALUE["disputed"]})
                             if frappe.db.table_exists(WD_DOCTYPE) and _wd_can_publish() else 0,
+        # Cơm trưa hôm nay của tôi (Trang chủ): có ăn không, đã chốt chưa, vì sao không ăn.
+        # Cơm trưa hôm nay (T2–T6). Qua 10:20 vẫn hiện hôm nay ở trạng thái đã chốt; không chuyển sang ngày mai.
+        "lunchToday": (_lunch_days([_employee()], nowdate(), nowdate()).get(_employee()) or [None])[0]
+                      if frappe.db.table_exists(LUNCH_DOCTYPE) and _employee() else None,
         "latestIssue": issues[0] if issues else None,
         "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],
         "unread": unread,

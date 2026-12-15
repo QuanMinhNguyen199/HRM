@@ -13,7 +13,7 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtDateShort, fmtDateTime, instantToDate } from '@/lib/dates.js'
-import { fmtNumber } from '@/lib/format.js'
+import { fmtMoney, fmtNumber } from '@/lib/format.js'
 import { WD_STATUS, WD_KIND, periodTitle, monthLabel } from '@/lib/workdays.js'
 
 const route = useRoute()
@@ -38,6 +38,8 @@ const rows = computed(() => {
     ['Nghỉ không lương', x.unpaidLeave],
     ['Nghỉ không phép', x.absent],
     ['Nghỉ tạm ứng', x.advance],
+    // Cơm trưa (15/12/2026): số suất của kỳ, tiền trừ lương in ở dòng dưới bảng.
+    ['Suất ăn trưa', x.lunchCount ?? 0],
   ]
 })
 const detailText = (d) => [WD_KIND[d.kind], d.type && d.kind !== 'absent' && d.type !== WD_KIND[d.kind] ? d.type : ''].filter(Boolean).join(' · ')
@@ -120,7 +122,7 @@ async function recompute() {
             </template>
           </dl>
         </div>
-        <p class="meta num chips-meta foot">Chi tiết công: <strong>{{ fmtNumber(w.worked) }}/{{ fmtNumber(w.standard) }}</strong></p>
+        <p class="meta num chips-meta foot">Chi tiết công: <strong>{{ fmtNumber(w.worked) }}/{{ fmtNumber(w.standard) }}</strong><template v-if="w.lunchCount"> · Tiền ăn trưa trừ lương: <strong>{{ fmtMoney(w.lunchAmount) }}</strong> ({{ w.lunchCount }} × 15.000 ₫)</template></p>
       </section>
 
       <section class="section" aria-labelledby="det-title">

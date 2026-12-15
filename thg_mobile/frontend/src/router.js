@@ -69,6 +69,9 @@ const routes = [
   { path: '/ca-nhan/cham-cong', name: 'attendance', component: () => import('@/views/AttendanceView.vue'), meta: { tracked: true } },
   { path: '/ca-nhan/luong', name: 'pay', component: () => import('@/views/PayView.vue') },
   { path: '/ca-nhan/luong/:id', name: 'payslip', component: () => import('@/views/PayslipView.vue') },
+  // Cơm trưa (15/12/2026): mọi tài khoản đăng ký; Phòng Nhân sự, Kế toán xem số suất.
+  { path: '/com-trua', name: 'lunch', component: () => import('@/views/LunchView.vue') },
+  { path: '/quan-ly/com-trua', name: 'manage-lunch', component: () => import('@/views/LunchAdminView.vue'), meta: { role: ['hr', 'accounts'] } },
   // Phiếu xác nhận ngày công (15/12/2026): người có phiếu, và Kế toán (server kiểm quyền).
   { path: '/ngay-cong/:id', name: 'workday', component: () => import('@/views/WorkdayView.vue') },
   { path: '/quan-ly/ngay-cong', name: 'manage-workdays', component: () => import('@/views/WorkdayAdminView.vue'), meta: { role: ['attendance.company', 'accounts'] } },

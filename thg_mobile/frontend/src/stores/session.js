@@ -25,15 +25,36 @@ export const filesRequests = () => !hasRole('director')
 // Danh sách vai trò hoặc quyền: chuỗi có dấu chấm là quyền. Dùng cho route.meta.role và chỗ mở cho nhiều nhóm.
 export const allowed = (list) => [].concat(list).some((x) => (x.includes('.') ? can(x) : hasRole(x)))
 
+// Thông báo nổi. Chống bấm liên tục (15/12/2026): thông báo cùng `key` (mặc định: cùng nội dung và loại) thay chỗ
+// thông báo cũ và tính lại giờ tắt, không chồng thêm; cùng lúc hiện tối đa TOAST_MAX cái, bỏ cái cũ nhất.
+// `action` ({ label, run }): một nút lối tắt (vd. Hoàn tác) cho việc vẫn làm được ở chỗ khác trên màn. Thông báo có nút
+// hiện lâu hơn (`duration`) và không tự ẩn khi đang được chạm, rê chuột hoặc giữ focus (ToastHost gọi pause/resume).
 export const toasts = ref([])
-export function toast(message, tone = 'info') {
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-  toasts.value = [...toasts.value, { id, message, tone }]
-  setTimeout(() => dismissToast(id), 4000)
+const TOAST_MAX = 2
+const TOAST_MS = 4000
+const TOAST_ACTION_MS = 10000
+const toastTimers = new Map()
+const arm = (t) => {
+  clearTimeout(toastTimers.get(t.id))
+  toastTimers.set(t.id, setTimeout(() => dismissToast(t.id), t.duration))
+}
+export function toast(message, tone = 'info', { key, action, duration } = {}) {
+  key ??= `${tone}:${message}`
+  const old = toasts.value.find((t) => t.key === key)
+  const id = old?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  const item = { id, key, message, tone, action: action ?? null, duration: duration ?? (action ? TOAST_ACTION_MS : TOAST_MS) }
+  const next = old ? toasts.value.map((t) => (t.id === id ? item : t)) : [...toasts.value, item]
+  next.slice(0, -TOAST_MAX).forEach((t) => { clearTimeout(toastTimers.get(t.id)); toastTimers.delete(t.id) })
+  toasts.value = next.slice(-TOAST_MAX)
+  arm(item)
 }
 export function dismissToast(id) {
+  clearTimeout(toastTimers.get(id))
+  toastTimers.delete(id)
   toasts.value = toasts.value.filter((t) => t.id !== id)
 }
+export function pauseToast(id) { clearTimeout(toastTimers.get(id)) }
+export function resumeToast(id) { const t = toasts.value.find((x) => x.id === id); if (t) arm(t) }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => (session.online = true))

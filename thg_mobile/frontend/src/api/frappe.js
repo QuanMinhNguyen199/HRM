@@ -76,6 +76,12 @@ export async function uploadAttachment(file) {
 }
 
 export const listApprovals = () => call('list_approvals')
+// Cơm trưa: mặc định có ăn, đổi trước 10:20 cùng ngày; Phòng Nhân sự, Kế toán xem số suất theo ngày và theo kỳ.
+export const getLunch = (month) => call('get_lunch', month ? { month } : {})
+export const setLunchDays = (dates, eat, month) => call('set_lunch_days', { dates, eat: eat ? 1 : 0, ...(month ? { month } : {}) })
+export const getLunchDay = (date) => call('get_lunch_day', { date })
+export const getLunchPeriod = (month) => call('get_lunch_period', { month })
+
 // Mục tiêu (Goal của Frappe HR): trưởng bộ phận giao theo KRA, hai phía cập nhật tiến độ.
 export const getMemberAppraisal = (employee) => call('get_member_appraisal', { employee })
 export const saveGoal = (fields) => call('save_goal', { fields })

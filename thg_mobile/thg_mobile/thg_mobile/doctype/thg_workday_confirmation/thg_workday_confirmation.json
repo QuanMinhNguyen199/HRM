@@ -32,6 +32,8 @@
   "unpaid_leave_days",
   "absent_days",
   "advance_days",
+  "lunch_count",
+  "lunch_amount",
   "leave_details",
   "section_response",
   "note"
@@ -167,6 +169,19 @@
    "fieldtype": "Float",
    "label": "Nghỉ tạm ứng",
    "read_only": 1
+  },
+  {
+   "fieldname": "lunch_count",
+   "fieldtype": "Int",
+   "label": "Suất ăn trưa",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lunch_amount",
+   "fieldtype": "Currency",
+   "label": "Tiền ăn trừ lương",
+   "read_only": 1,
+   "description": "Số suất × 15.000 đ (phần nhân viên trả), ghi thành Additional Salary của kỳ."
   },
   {
    "fieldname": "leave_details",

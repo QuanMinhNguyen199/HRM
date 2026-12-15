@@ -1,15 +1,17 @@
 <script setup>
-import { computed } from 'vue'
-import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList, ClipboardCheck } from '@/lib/icons.js'
+import { computed, ref, watch } from 'vue'
+import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList, ClipboardCheck, ForkKnife } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
-import { session, hasRole, attendanceTracked, filesRequests } from '@/stores/session.js'
+import { session, hasRole, attendanceTracked, filesRequests, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
+import { useRefreshOnReturn } from '@/composables/useRefreshOnReturn.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
 import { REQUEST_KINDS, STATUS, requestParts, upcomingLeaveParts } from '@/lib/requests.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
+import { LUNCH_REASON } from '@/lib/lunch.js'
 import { FEATURES } from '@/lib/features.js'
 
 import logoLight from '@/assets/thg-logo.png'
@@ -52,6 +54,45 @@ const bar = computed(() => {
 })
 
 
+
+// Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước 10:20 bật/tắt được;
+// qua 10:20 hiện "Đã chốt lúc 10:20", công tắc khóa. Ngày nghỉ, làm từ xa, công tác, lễ: ghi lý do, không có công tắc.
+// Cuối tuần không có khối này. Cả kỳ ở màn Cơm trưa.
+const LUNCH_CUTOFF = '10:20'
+const lunch = ref(null)
+const lunchBusy = ref(false)
+watch(() => data.value?.lunchToday, (v) => { lunch.value = v ?? null }, { immediate: true })
+// Mở lại app sau khi để nền, hoặc tới 10:20 khi màn còn mở: tải lại để công tắc khóa đúng giờ.
+const { arm } = useRefreshOnReturn(() => run())
+watch(lunch, (l) => arm(l && !l.locked && !l.reason ? LUNCH_CUTOFF : null), { immediate: true })
+const lunchTitle = computed(() => {
+  const l = lunch.value
+  if (!l) return ''
+  if (l.reason) return `Hôm nay: ${LUNCH_REASON[l.reason] ?? 'không áp dụng'}`
+  return `Hôm nay ${l.eat ? 'có ăn' : 'không ăn'}`
+})
+const lunchHint = computed(() => {
+  const l = lunch.value
+  if (!l) return ''
+  if (l.reason) return 'Không tính suất ăn'
+  return l.locked ? `Đã chốt lúc ${LUNCH_CUTOFF}` : `Đổi trước ${LUNCH_CUTOFF} hôm nay`
+})
+async function toggleLunch(e) {
+  const el = e.target
+  const eat = el.checked
+  if (!session.online) { el.checked = !eat; toast('Không có mạng, chưa lưu. Thử lại khi có mạng.', 'error', { key: 'lunch' }); return }
+  lunchBusy.value = true
+  try {
+    const res = await api.setLunchDays([lunch.value.date], eat)
+    if (res.changed.includes(lunch.value.date)) lunch.value = { ...lunch.value, eat }
+    else { lunch.value = { ...lunch.value, locked: true }; toast(`Đã qua giờ chốt ${LUNCH_CUTOFF}, không đổi được nữa.`, 'error', { key: 'lunch' }); run() }
+  } catch (err) {
+    toast(session.online ? err.message : 'Không có mạng, chưa lưu. Thử lại khi có mạng.', 'error', { key: 'lunch' })
+  } finally {
+    el.checked = !!lunch.value?.eat
+    lunchBusy.value = false
+  }
+}
 </script>
 
 <template>
@@ -109,6 +150,25 @@ const bar = computed(() => {
           <span class="leave__next-line">Sắp nghỉ: <span class="num">{{ upcoming.when }}</span>&nbsp;· {{ STATUS[data.upcomingLeave.status]?.label ?? data.upcomingLeave.status }}</span>
           <span class="leave__next-line num"><template v-if="upcoming.time"><span class="nowrap">{{ upcoming.time }}</span>&nbsp;· </template>{{ upcoming.days }}<template v-if="upcoming.half">&nbsp;· {{ upcoming.half }}</template></span>
         </p>
+      </section>
+
+      <!-- Cơm trưa hôm nay: mặc định có ăn, tắt trước 10:20 nếu không ăn. -->
+      <section v-if="lunch" class="section" aria-labelledby="lunch-title">
+        <div class="section__head">
+          <h2 id="lunch-title" class="section__title">Cơm trưa</h2>
+          <RouterLink :to="{ name: 'lunch' }" class="section__link">Cả tháng</RouterLink>
+        </div>
+        <div class="group">
+          <div class="row row--has-icon">
+            <span class="row__icon" aria-hidden="true"><ForkKnife :size="20" /></span>
+            <label class="row__body" for="lunch-today">
+              <span class="row__title num">{{ lunchTitle }}</span>
+              <span class="row__sub num">{{ lunchHint }}</span>
+            </label>
+            <input v-if="!lunch.reason" id="lunch-today" type="checkbox" switch role="switch" class="toggle-switch" :checked="lunch.eat"
+                   :disabled="lunch.locked || lunchBusy" @change="toggleLunch" />
+          </div>
+        </div>
       </section>
 
       <section v-if="tasks.length" class="section" aria-labelledby="task-title">

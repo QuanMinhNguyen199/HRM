@@ -10,7 +10,7 @@ function manifestPlugin(routerBase) {
     id: routerBase,
     name: 'THG Nội bộ',
     short_name: 'THG',
-    description: 'Nghỉ phép, đơn từ, duyệt đơn, đánh giá, bản tin và tin tuyển dụng của THG.',
+    description: 'Nghỉ phép, đơn từ, chấm công, cơm trưa, ngày công và lương, duyệt đơn, đánh giá, bản tin của THG.',
     lang: 'vi',
     dir: 'ltr',
     start_url: routerBase,
@@ -25,9 +25,12 @@ function manifestPlugin(routerBase) {
       { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
       { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
+    // Lối tắt khi nhấn giữ icon app (Android; iOS không hỗ trợ). Giống nhau cho mọi người: ai không có quyền
+    // vào màn đó thì router đưa về Trang chủ. Cơm trưa đứng đầu vì mọi người (kể cả Ban Giám đốc) dùng hằng ngày.
     shortcuts: [
+      { name: 'Cơm trưa', short_name: 'Cơm trưa', url: `${routerBase}com-trua`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
       { name: 'Tạo đơn nghỉ phép', short_name: 'Nghỉ phép', url: `${routerBase}don-tu/nghi-phep/moi`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-      { name: 'Duyệt đơn', short_name: 'Duyệt đơn', url: `${routerBase}quan-ly`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+      { name: 'Duyệt đơn', short_name: 'Duyệt đơn', url: `${routerBase}quan-ly/duyet-don`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
     ],
   }
   const json = JSON.stringify(manifest, null, 2)
