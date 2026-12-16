@@ -31,7 +31,7 @@ const items = computed(() => {
     list.push({ to: 'manage-appraisal', icon: Award, title: 'Đánh giá', todo: t.appraisal, sub: 'Kỳ đánh giá của nhóm' })
   }
   if (can('attendance.company')) list.push({ to: 'manage-attendance', icon: Clock, title: 'Chấm công công ty', sub: 'Đi muộn, thiếu giờ, sửa giờ chấm công' })
-  if (allowed(['manager', 'director', 'attendance.company'])) list.push({ to: 'manage-outings', icon: DoorOpen, title: 'Ra ngoài', sub: 'Lượt ra ngoài, bổ sung giờ, xác nhận việc công ty' })
+  if (allowed(['manager', 'director'])) list.push({ to: 'manage-outings', icon: DoorOpen, title: 'Ra ngoài', sub: 'Lượt ra ngoài, bổ sung giờ, xác nhận việc công ty' })
   if (allowed(HIRING_ACCESS)) list.push({ to: 'manage-hiring', icon: UserPlus, title: 'Tuyển dụng', todo: t.hiring, sub: 'Đề nghị tuyển dụng, hồ sơ ứng tuyển' })
   // Cơm trưa: số suất theo ngày để đặt cơm, tổng theo kỳ lương (Phòng Nhân sự, Kế toán).
   if (allowed(['hr', 'accounts'])) list.push({ to: 'manage-lunch', icon: ForkKnife, title: 'Cơm trưa', sub: 'Số suất theo ngày, trừ lương theo kỳ' })

@@ -16,11 +16,14 @@ const name = useId()
   <!-- Phần đang mở đã hiện nội dung cần xử lý, nên chỉ đánh dấu cảnh báo trên các phần chưa mở. -->
   <fieldset class="chips-field">
     <legend class="visually-hidden">{{ legend }}</legend>
-    <div class="chips">
-      <label v-for="o in options" :key="o.value" class="fchip">
-        <input v-model="model" type="radio" :name="name" :value="o.value" />
-        <span><AlertText :text="o.label" :alert="o.value === model ? undefined : o.alert" /></span>
-      </label>
+    <!-- Từ 3 chip có thể xuống hàng: chips--balance để chip lẻ ở hàng cuối không giãn hết chiều ngang. -->
+    <div class="chips-box">
+      <div class="chips" :class="{ 'chips--balance': options.length >= 3 }">
+        <label v-for="o in options" :key="o.value" class="fchip">
+          <input v-model="model" type="radio" :name="name" :value="o.value" />
+          <span><AlertText :text="o.label" :alert="o.value === model ? undefined : o.alert" /></span>
+        </label>
+      </div>
     </div>
   </fieldset>
 </template>

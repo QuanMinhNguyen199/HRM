@@ -2,7 +2,7 @@
 import { clearDrafts } from '@/composables/useFormGuard.js'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, IdCard, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle, ForkKnife, Flag } from '@/lib/icons.js'
+import { ChevronRight, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle, ForkKnife, Flag } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ReminderSetting from '@/components/ReminderSetting.vue'
@@ -11,6 +11,7 @@ import { colorScheme, systemScheme, setColorScheme } from '@/lib/theme.js'
 import { api } from '@/api/index.js'
 import { session, toast, attendanceTracked } from '@/stores/session.js'
 import { initials } from '@/lib/format.js'
+import { ROLE_LABEL } from '@/lib/permissions.js'
 
 const router = useRouter()
 const me = computed(() => session.me)
@@ -28,7 +29,10 @@ const schemeHint = computed(() => (scheme.value === 'system'
   ? `Đổi theo cài đặt sáng/tối của điện thoại, hiện là ${systemScheme.value === 'dark' ? 'Tối' : 'Sáng'}.`
   : 'Chỉ áp dụng trên máy này.'))
 
-const ROLE_LABEL = { employee: 'Nhân viên', manager: 'Trưởng bộ phận', hr: 'Phòng Nhân sự' }
+// Nhãn vai trò dùng chung (lib/permissions.js) cộng vai trò mặc định Nhân viên. Vai trò không có nhãn thì bỏ qua,
+// để dòng vai trò không có dấu phẩy thừa.
+const ROLE_TEXT = { employee: 'Nhân viên', ...ROLE_LABEL }
+const roleLine = computed(() => (me.value?.roles ?? []).map((r) => ROLE_TEXT[r]).filter(Boolean).join(', '))
 
 async function logout() {
   loggingOut.value = true
@@ -54,23 +58,21 @@ async function resetDemo() {
 <template>
   <AppBar title="Cá nhân" large />
   <main id="main" class="page page--with-tabs">
-    <section v-if="me" class="me" aria-label="Thông tin của bạn">
+    <!-- Thẻ của bạn là lối vào Hồ sơ nhân viên (16/12/2026): thay cho dòng "Hồ sơ nhân viên" lặp lại tên, chức danh. -->
+    <RouterLink v-if="me" :to="{ name: 'employee' }" class="me">
       <span class="avatar avatar--xl" aria-hidden="true">{{ initials(me.name) }}</span>
-      <div class="me__body">
-        <h2 class="me__name">{{ me.name }}</h2>
-        <p class="me__sub">{{ me.designation }}</p>
-        <p class="me__dept">{{ me.department }}</p>
-        <p class="meta num">{{ me.id }} · {{ me.roles.map((r) => ROLE_LABEL[r]).join(', ') }}</p>
-      </div>
-    </section>
+      <span class="me__body">
+        <span class="me__name">{{ me.name }}</span>
+        <span class="me__sub">{{ me.designation }}</span>
+        <span class="me__dept">{{ me.department }}</span>
+        <span class="meta num">{{ me.id }}<template v-if="roleLine"> · {{ roleLine }}</template></span>
+        <span class="visually-hidden">. Xem hồ sơ nhân viên</span>
+      </span>
+      <ChevronRight :size="20" class="row__chev me__chev" aria-hidden="true" />
+    </RouterLink>
 
     <section class="section" aria-label="Thông tin">
       <div class="group">
-        <RouterLink :to="{ name: 'employee' }" class="row row--has-icon">
-          <span class="row__icon" aria-hidden="true"><IdCard :size="20" /></span>
-          <span class="row__body"><span class="row__title">Hồ sơ nhân viên</span></span>
-          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
-        </RouterLink>
         <!-- Chấm công và Số dư phép đã có ở Trang chủ và tab Đơn từ nên không lặp lại ở đây. -->
         <RouterLink :to="{ name: 'appraisal' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><Award :size="20" /></span>
@@ -95,10 +97,10 @@ async function resetDemo() {
       </div>
     </section>
 
-    <!-- Nhắc chấm công không áp dụng cho người không chấm công (Ban Giám đốc). -->
-    <section v-if="attendanceTracked()" class="section" aria-labelledby="noti-h">
+    <!-- Nhắc cơm trưa cho mọi người; nhắc chấm công không có với người không chấm công (Ban Giám đốc). -->
+    <section class="section" aria-labelledby="noti-h">
       <h2 id="noti-h" class="section__title">Thông báo</h2>
-      <ReminderSetting :standalone="standalone" @install="installSheet.open()" />
+      <ReminderSetting :standalone="standalone" :attendance="attendanceTracked()" @install="installSheet.open()" />
     </section>
 
     <section class="section" aria-labelledby="theme-h">
@@ -144,8 +146,15 @@ async function resetDemo() {
 
 <style scoped>
 /* Khối thông tin: avatar chữ cái cỡ vừa, tên và công việc đọc ngay; không dùng ảnh chân dung lớn. */
-.me { display: flex; gap: 16px; align-items: center; padding: 20px; background: var(--surface); border-radius: var(--r-lg); }
-.me__body { min-inline-size: 0; display: grid; gap: 2px; }
+.me {
+  display: flex; gap: 16px; align-items: center; padding: 20px 16px 20px 20px;
+  background: var(--surface); border-radius: var(--r-lg); color: inherit; text-decoration: none;
+  transition: background-color var(--dur) var(--ease-out);
+}
+@media (hover: hover) { .me:hover { background: var(--interactive-hover); } }
+.me:active { background: var(--interactive-pressed); }
+.me__body { min-inline-size: 0; display: grid; gap: 2px; flex: 1; }
+.me__chev { flex: none; }
 .me__name { font-size: var(--fs-entity); font-weight: 600; line-height: var(--lh-entity); }
 .me__sub { font-weight: 500; }
 .me__dept { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }

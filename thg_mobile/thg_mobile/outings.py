@@ -17,10 +17,10 @@ def _me():
 
 
 def _scope():
-    from thg_mobile.api import _perms, _roles
+    # Chỉ trưởng bộ phận và Ban Giám đốc xem, xác nhận lượt ra ngoài của người báo cáo trực tiếp cho mình.
+    # Phòng Nhân sự (quyền chấm công toàn công ty) không xem, không duyệt (người dùng chốt 16/12/2026).
+    from thg_mobile.api import _roles
     me = _me()
-    if "attendance.company" in _perms():
-        return frappe.get_all("Employee", filters={"status": "Active"}, pluck="name")
     if "manager" not in _roles() and "director" not in _roles():
         frappe.throw("Bạn không có quyền xem lượt ra ngoài của người khác.", frappe.PermissionError)
     return frappe.get_all("Employee", filters={"reports_to": me, "status": "Active"}, pluck="name")

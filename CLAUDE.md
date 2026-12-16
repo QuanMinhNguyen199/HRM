@@ -22,6 +22,14 @@ File này bổ sung cho `c:\Users\admin\Desktop\CLAUDE.md` (quy trình UX/UI và
 
 **Cổng trước khi viết code UI:** chưa có `PRODUCT.md` và `DESIGN.md` (bản nháp v0 đã được người dùng duyệt) thì không dựng màn hình hay viết component. Trong lúc chờ, chỉ được phân tích, làm wireframe hoặc đặt câu hỏi.
 
+**Đề xuất luôn phải hợp với app mobile** (người dùng yêu cầu ngày 16/12/2026). FrappeMob là app dùng trên điện thoại, không phải web desktop. Mọi đề xuất UI/UX (phương án bố cục, lọc, điều hướng, thao tác) phải được cân theo cách dùng trên điện thoại trước khi đưa ra, và nói rõ vì sao hợp với mobile:
+
+- Màn hẹp 360–412px và chữ hệ thống phóng to: không cuộn ngang; nội dung xuống hàng không làm vỡ hay giãn lệch bố cục.
+- Vùng chạm 48px. Thao tác hay dùng nằm trong tầm ngón cái hoặc ở chỗ luôn thấy; không giấu lối vào quan trọng ở cuối danh sách dài.
+- Theo mẫu quen thuộc của iOS và Android (thanh tab tối đa 5 mục, chip lọc, bottom sheet, snackbar có Hoàn tác, vuốt quay lại), không mang mẫu chỉ hợp với chuột và màn rộng (hover, bảng nhiều cột, menu chuột phải).
+- Tính tới điều kiện dùng thật: một tay, mạng chập chờn, app để nền rồi mở lại, thông báo đẩy trên iPhone chỉ có khi đã cài app.
+- Đưa nhiều phương án thì nêu cái giá trên mobile của từng phương án và chỗ cần thử trên máy thật.
+
 `PRODUCT.md` là bản ghi chính về người dùng, phạm vi và các quyết định còn mở. Đọc file đó trước, mục 1 bên dưới chỉ tóm tắt app tham chiếu.
 
 ## 1. Bối cảnh

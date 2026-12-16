@@ -4,6 +4,7 @@
 // Xem theo kỳ lương (25 tháng trước – 24 tháng này, gọi theo tháng kết thúc) để số trên lịch khớp số tiền bị trừ
 // (người dùng chốt 15/12/2026). Ngày lễ, nghỉ cả ngày, làm từ xa, công tác tự tính là không ăn.
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -19,7 +20,9 @@ import { ChevronLeft, ChevronRight, Clock } from '@/lib/icons.js'
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6']
 const HISTORY = 12 // số kỳ cũ xem lại được khi chưa có ngày bắt đầu áp dụng
 
-const month = ref(null)
+// ?ky=YYYY-MM: mở đúng kỳ (từ phiếu ngày công "Xem từng ngày"); không có thì kỳ đang chạy.
+const route = useRoute()
+const month = ref(/^\d{4}-\d{2}$/.test(route.query.ky ?? '') ? route.query.ky : null)
 const { data: l, error, loading, run } = useAsync(() => api.getLunch(month.value))
 const busy = ref(new Set())
 // Hôm nay còn mở: tới giờ chốt (kể cả khi app quay lại sau giờ chốt) thì tải lại để ô hôm nay khóa.

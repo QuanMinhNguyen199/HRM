@@ -315,8 +315,11 @@ html, * { scrollbar-width: none; }
   padding-block: 8px 32px;
   padding-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right));
 }
-.page--with-tabs { padding-block-end: calc(var(--tabbar-space, calc(var(--tabbar-h) + var(--safe-bottom))) + 24px); }
-.page--with-action { padding-block-end: calc(var(--action-space, calc(72px + var(--safe-bottom))) + 24px); }
+/* Thanh tab / thanh hành động nổi ở đáy: chừa đúng chiều cao thanh (đo bằng v-bar-height, đã gồm khoảng hở với đáy màn)
+   cộng 8px. Khoảng cộng thêm này là phần trang cuộn được dù nội dung đã nằm trọn phía trên thanh, nên giữ nhỏ
+   (người dùng 16/12/2026: màn vừa đủ mà vẫn cuộn được; trước đây cộng 24px). */
+.page--with-tabs { padding-block-end: calc(var(--tabbar-space, calc(var(--tabbar-h) + var(--safe-bottom))) + 8px); }
+.page--with-action { padding-block-end: calc(var(--action-space, calc(72px + var(--safe-bottom))) + 8px); }
 
 .section { margin-block-start: 28px; }
 .section:first-child { margin-block-start: 8px; }
@@ -328,7 +331,7 @@ html, * { scrollbar-width: none; }
   margin-block-end: 8px; padding-inline: 4px;
 }
 .section__title { font-size: var(--fs-section); font-weight: 600; line-height: var(--lh-section); letter-spacing: -0.01em; margin-block-end: 10px; padding-inline: 4px; }
-.section__head .section__title { margin: 0; padding: 0; }
+.section__head .section__title { min-inline-size: 0; overflow-wrap: anywhere; margin: 0; padding: 0; }
 /* Nút "đi tới" ở đầu mục (Bảng công, Tất cả…): icon mũi tên trong ô tròn như ảnh Inspire, tên đầy đủ ở aria-label. */
 .section__go {
   flex: none; display: grid; place-items: center;
@@ -389,8 +392,10 @@ html, * { scrollbar-width: none; }
 .stats > div:first-child { border-inline-start: 0; padding-inline-start: 0; }
 .time--forecast { color: var(--text-3); font-weight: 500; }
 .section__link {
+  gap: 2px;
   font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--brand-red-dark); text-decoration: none;
   display: inline-flex; align-items: center; min-block-size: var(--target-size); padding-inline: 8px; margin-inline-end: -8px;
+  flex-shrink: 0; white-space: nowrap;
   border-radius: var(--r-pill);
 }
 @media (hover: hover) { .section__link:hover { background: var(--brand-red-tint); } }
@@ -467,6 +472,7 @@ a.item:active { background: var(--interactive-hover); }
 .item > .chip, .item__end { grid-column: 3; grid-row: 1; justify-self: end; }
 .item__line { grid-column: 2 / -1; font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); color: var(--text-2); }
 .item__meta { grid-column: 2 / -1; font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); }
+.reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--ink); }
 .item__line strong { color: var(--ink); font-weight: 600; }
 .item:not(:has(> .row__icon, > .avatar)) { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; }
 .item:not(:has(> .row__icon, > .avatar)) > .chip, .item:not(:has(> .row__icon, > .avatar)) > .item__end { margin-inline-start: 12px; }
@@ -743,6 +749,18 @@ fieldset.form-card > legend + * { clear: both; }
   transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .fchip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+/* Chip lẻ một mình ở hàng cuối không giãn hết chiều ngang (16/12/2026: "Đã loại", "Đã xử lý" thành một nút dài).
+   Ô giữ chỗ vô hình ở cuối: hàng cuối còn chỗ thì chip lẻ chia hàng với nó (rộng khoảng nửa hàng); các chip vừa một
+   hàng thì ô giữ chỗ rơi xuống dòng riêng cao 0px, chip vẫn lấp đầy hàng như cũ. */
+.chips--balance::after { content: ''; flex: 1 1 9em; }
+/* Chữ to (vùng chip hẹp hơn 20em, tức phóng chữ từ khoảng 110% ở màn 360px): lưới 2 cột đều nhau, nhãn dài xuống
+   dòng trong chip, nên không chip nào giãn hết hàng. em ở đây tính theo cỡ chữ của khung chip. */
+.chips-box { container: chips / inline-size; } /* fieldset không làm khung đo container query được */
+@container chips (inline-size < 20em) {
+  .chips--balance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chips--balance::after { content: none; }
+  .chips--balance .fchip { white-space: normal; text-wrap: balance; }
+}
 .fchip:has(input:checked) { background-color: var(--brand-red-tint); color: var(--brand-red-dark); font-weight: 600; box-shadow: inset 0 0 0 1px var(--chip-ring); }
 @media (hover: hover) { .fchip:not(:has(input:checked)):hover { background-color: var(--interactive-hover); color: var(--ink); } }
 .fchip:not(:has(input:checked)):active { background-color: var(--interactive-pressed); color: var(--ink); }
@@ -750,6 +768,7 @@ fieldset.form-card > legend + * { clear: both; }
 @media (forced-colors: active) { .fchip { border-color: Canvas; } .fchip:has(input:checked) { outline: 2px solid CanvasText; outline-offset: -4px; } }
 /* Dòng meta ngay dưới chip: số mục của nhóm đang chọn và câu tóm tắt. */
 .chips-meta { padding: 4px 4px 10px; }
+button.section__link { border: 0; background: none; font-family: inherit; cursor: pointer; }
 
 /* ---------- Trạng thái ---------- */
 /* Trạng thái: chấm màu + chữ. Chữ mang nghĩa, màu chỉ giúp quét nhanh. */

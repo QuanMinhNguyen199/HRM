@@ -31,7 +31,11 @@ def run():
         return
     enabled = set(frappe.get_all("User", filters={"name": ["in", [p.user_id for p in people]], "enabled": 1},
                                  pluck="name", limit_page_length=0))
-    people = [p for p in people if p.user_id in enabled]
+    # Người đã tự tắt nhắc cơm trưa ở Cá nhân → Thông báo (mặc định bật, nên chỉ cần lọc người ghi "0").
+    off = set(frappe.get_all("DefaultValue", filters={"parent": ["in", list(enabled) or [""]],
+                                                      "defkey": "thg_lunch_reminder", "defvalue": "0"},
+                             pluck="parent", limit_page_length=0))
+    people = [p for p in people if p.user_id in enabled and p.user_id not in off]
     date = str(now.date())
     choices = _lunch_days([p.name for p in people], date, date)
     for person in people:

@@ -45,6 +45,14 @@ const rows = computed(() => {
 const detailText = (d) => [WD_KIND[d.kind], d.type && d.kind !== 'absent' && d.type !== WD_KIND[d.kind] ? d.type : ''].filter(Boolean).join(' · ')
 
 // ----- Xác nhận / báo sai (nhân viên) -----
+function noteLunch() {
+  const prefix = 'Sai số suất ăn: ngày '
+  if (!note.value.startsWith(prefix)) note.value = prefix + note.value
+  noteError.value = ''
+  const el = document.getElementById('wd-note')
+  el?.focus()
+  el?.setSelectionRange(prefix.length, prefix.length)
+}
 const busy = ref(false)
 async function confirm() {
   busy.value = true
@@ -122,7 +130,7 @@ async function recompute() {
             </template>
           </dl>
         </div>
-        <p class="meta num chips-meta foot">Chi tiết công: <strong>{{ fmtNumber(w.worked) }}/{{ fmtNumber(w.standard) }}</strong><template v-if="w.lunchCount"> · Tiền ăn trưa trừ lương: <strong>{{ fmtMoney(w.lunchAmount) }}</strong> ({{ w.lunchCount }} × {{ fmtMoney(w.lunchAmount / w.lunchCount) }})</template></p>
+        <p class="meta num chips-meta foot">Chi tiết công: <strong>{{ fmtNumber(w.worked) }}/{{ fmtNumber(w.standard) }}</strong><template v-if="w.lunchCount"> · Tiền ăn trưa trừ lương: <strong>{{ fmtMoney(w.lunchAmount) }}</strong> ({{ w.lunchCount }} × {{ fmtMoney(w.lunchAmount / w.lunchCount) }})<template v-if="w.mine"> · <RouterLink :to="{ name: 'lunch', query: { ky: w.to.slice(0, 7) } }" class="lunch-link">Xem từng ngày</RouterLink></template></template></p>
       </section>
 
       <section class="section" aria-labelledby="det-title">
@@ -181,6 +189,8 @@ async function recompute() {
       <label class="field__label" for="wd-note">Chỗ chưa đúng <span class="field__req" aria-hidden="true">*</span></label>
       <textarea id="wd-note" v-model="note" class="textarea" rows="4" maxlength="1000" required :aria-invalid="!!noteError || undefined" aria-describedby="wd-note-hint wd-note-err" @input="noteError = ''" />
       <span id="wd-note-hint" class="field__hint">Ví dụ: ngày 05/11 có đi làm nhưng ghi nghỉ không phép.</span>
+      <!-- Sai số suất ăn (16/12/2026): điền sẵn đầu câu để Kế toán biết sửa ở Cơm trưa. -->
+      <button v-if="w?.lunchCount != null" type="button" class="btn btn--secondary btn--sm quick" @click="noteLunch">Sai số suất ăn</button>
       <span v-if="noteError" id="wd-note-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
     <template #footer>
@@ -204,6 +214,8 @@ async function recompute() {
 </template>
 
 <style scoped>
+.lunch-link { color: var(--brand-red-dark); font-weight: 600; }
+.quick { justify-self: start; margin-block-start: 4px; }
 .card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); }
 .head { padding: 16px; margin-block-end: 8px; display: grid; gap: 8px; justify-items: start; }
 .head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }

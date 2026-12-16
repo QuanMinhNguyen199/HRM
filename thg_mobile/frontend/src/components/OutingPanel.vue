@@ -9,6 +9,7 @@ import { classifyDay } from '@/lib/attendance.js'
 import OutingTimer from '@/components/OutingTimer.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import Segmented from '@/components/Segmented.vue'
+import { ChevronRight } from '@/lib/icons.js'
 import States from '@/components/States.vue'
 
 const props = defineProps({ compact: Boolean, manage: Boolean, attendance: { type: Object, default: null } })
@@ -32,7 +33,8 @@ onUnmounted(() => { clearInterval(timer); document.removeEventListener('visibili
 const rows = computed(() => data.value?.rows ?? [])
 const active = computed(() => rows.value.find((r) => !r.end))
 const filter = ref('pending')
-const filters = [{ value: 'pending', label: 'Cần xem xét' }, { value: 'active', label: 'Đang ra ngoài' }, { value: 'history', label: 'Lịch sử' }]
+// Lịch sử (16/12/2026): nhóm lưu trữ, mở bằng link "Lịch sử" cạnh tiêu đề nhóm thay vì mục thứ ba của thanh chọn.
+const filters = [{ value: 'pending', label: 'Cần xem xét' }, { value: 'active', label: 'Đang ra ngoài' }]
 const canReview = (r) => !!r.proposal || (!!r.end && ['pending', 'recorded'].includes(r.review))
 const emptyManager = computed(() => ({
   pending: 'Không có lượt cần xem xét', active: 'Không có nhân viên đang ra ngoài', history: 'Chưa có lượt nào được duyệt',
@@ -127,7 +129,15 @@ async function submit() {
       <p>{{ error.message }}</p><button type="button" class="btn btn--ghost" :disabled="loading" @click="run">Thử lại</button>
     </div>
     <template v-if="data">
-      <Segmented v-if="manage" v-model="filter" :options="filters" legend="Nhóm lượt ra ngoài" class="outing__filters" />
+      <template v-if="manage">
+        <Segmented v-model="filter" :options="filters" legend="Nhóm lượt ra ngoài" class="outing__filters" />
+        <div class="section__head">
+          <h2 class="section__title">{{ filter === 'history' ? 'Lịch sử' : filter === 'active' ? 'Đang ra ngoài' : 'Cần xem xét' }}</h2>
+          <button v-if="filter !== 'history'" type="button" class="section__link" @click="filter = 'history'">
+            Lịch sử<ChevronRight :size="16" aria-hidden="true" />
+          </button>
+        </div>
+      </template>
 
       <p v-if="!compact && !active && !manage" class="meta outing__limit">Việc riêng · Tối đa 20 phút mỗi lượt</p>
       <div v-if="!manage && (compact || active)" class="group outing__current">
@@ -227,7 +237,7 @@ async function submit() {
 .outing__idle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .outing__supplement { justify-self: start; margin-inline-start: -12px; }
 .outing__limit { margin-block-end: 16px; }
-.outing__filters { margin-block-end: 20px; }
+.outing__filters { margin-block-end: 8px; }
 .outing__empty { padding: 28px 12px; text-align: center; }
 .outing__row--manage { gap: 6px; }
 .outing__review { justify-self: end; margin-block-start: 4px; }

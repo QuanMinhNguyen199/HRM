@@ -21,9 +21,7 @@ const resign = useAsync(() => api.listResignations().catch(() => null), { immedi
 const myResign = computed(() => resign.data.value?.mine ?? [])
 // Nhóm đang chọn lưu ở ?nhom= để mở một đơn rồi quay lại vẫn đúng nhóm.
 const filter = useQueryState('nhom', ['all', 'open', 'done'], 'all')
-const openCount = computed(() => (data.value ?? []).filter((r) => r.status === 'open').length)
 const filtered = computed(() => (data.value ?? []).filter((r) => filter.value === 'all' || (filter.value === 'open' ? r.status === 'open' : r.status !== 'open')))
-const shown = computed(() => filtered.value.length)
 // Vẽ dần khi cuộn (useProgressiveList), rồi mới chia theo tháng.
 const { shown: visible, more, sentinel, supported, loadMore } = useProgressiveList(filtered, { resetOn: filter })
 const groups = computed(() => {
@@ -41,13 +39,6 @@ const options = computed(() => [
   { value: 'open', label: 'Chờ duyệt' },
   { value: 'done', label: 'Đã xử lý' },
 ])
-// Dòng meta: phần cần chú ý (đơn đang chờ duyệt) in đậm màu mực, phần còn lại xám.
-const metaLine = computed(() => {
-  if (!shown.value) return null
-  if (filter.value === 'open') return { key: `${shown.value} đơn đang chờ duyệt`, rest: ', mới nhất ở trên' }
-  if (filter.value === 'done') return { lead: `${shown.value} đơn đã duyệt, từ chối hoặc đã hủy` }
-  return { lead: `${shown.value} đơn, mới nhất ở trên`, key: openCount.value ? `${openCount.value} đơn đang chờ duyệt` : '', sep: true }
-})
 </script>
 
 <template>
@@ -80,7 +71,6 @@ const metaLine = computed(() => {
       <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
       <template v-else-if="data">
         <Segmented v-model="filter" :options="options" legend="Lọc đơn theo trạng thái" class="switch" />
-        <p v-if="metaLine" class="meta num chips-meta">{{ metaLine.lead }}<template v-if="metaLine.key"><template v-if="metaLine.sep"> · </template><strong>{{ metaLine.key }}</strong></template>{{ metaLine.rest }}</p>
         <States
           v-if="!groups.length"
           :icon="FileText"
@@ -93,9 +83,10 @@ const metaLine = computed(() => {
             <RouterLink v-for="r in items" :key="r.id" :to="{ name: 'request', params: { id: r.id } }" class="item">
               <span class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
               <span class="item__title">{{ REQUEST_KINDS[r.kind].label }}</span>
-              <!-- Đang lọc "Chờ duyệt" thì trạng thái giống nhau ở mọi dòng, đã nói ở dòng meta: không gắn chip. -->
+              <!-- Đang lọc "Chờ duyệt" thì trạng thái giống nhau ở mọi dòng, đã nói ở tab: không gắn chip. -->
               <StatusChip v-if="filter !== 'open'" :status="r.status" />
               <span class="item__line num">{{ requestParts(r).when }}</span>
+              <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
               <span class="item__meta">{{ [requestParts(r).detail, `Gửi ${relativeTime(r.createdAt)}`].filter(Boolean).join(' · ') }}</span>
             </RouterLink>
           </div>

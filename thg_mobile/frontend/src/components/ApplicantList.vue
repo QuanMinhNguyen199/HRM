@@ -47,18 +47,21 @@ const groups = computed(() => {
       // Ba nhóm, vừa một hàng ở 360px (14/12/2026: gộp "Sàng lọc" và "Có ý kiến" vì đều là việc của Phòng Nhân sự,
       // và "Có ý kiến" với "Chờ ý kiến" gần như trùng chữ). Chip trên từng dòng phân biệt Mới, Tạm giữ, ý kiến.
       // Hồ sơ đã có ý kiến (sẵn sàng quyết định) lên trước, rồi hồ sơ mới, rồi tạm giữ.
-      { key: 'todo', title: 'Cần xử lý', hint: 'Hồ sơ mới, tạm giữ và hồ sơ trưởng bộ phận đã cho ý kiến', rows: r.filter((a) => ['reviewed', 'new', 'hold'].includes(a.stage)).sort((a, b) => TODO_ORDER[a.stage] - TODO_ORDER[b.stage]), empty: 'Không có hồ sơ nào cần bạn xử lý' },
-      { key: 'wait', title: 'Chờ ý kiến', hint: 'Đã gửi trưởng bộ phận, chưa có ý kiến', rows: r.filter((a) => a.stage === 'shortlisted') },
+      { key: 'todo', title: 'Cần xử lý', rows: r.filter((a) => ['reviewed', 'new', 'hold'].includes(a.stage)).sort((a, b) => TODO_ORDER[a.stage] - TODO_ORDER[b.stage]),
+        empty: 'Không có hồ sơ cần xử lý (hồ sơ mới, tạm giữ, hoặc trưởng bộ phận đã cho ý kiến).' },
+      { key: 'wait', title: 'Chờ ý kiến', rows: r.filter((a) => a.stage === 'shortlisted'),
+        empty: 'Không có hồ sơ nào đang chờ trưởng bộ phận cho ý kiến.' },
       // 15/12/2026: "Đã xử lý" tách thành Lịch phỏng vấn (chỉ để xem thông tin lịch đã gửi) và Đã loại.
-      { key: 'schedule', title: 'Lịch phỏng vấn', hint: 'Ứng viên đã được mời phỏng vấn, buổi sắp tới xếp trước', rows: interviews.value },
-      { key: 'rejected', title: 'Đã loại', rows: r.filter((a) => a.stage === 'rejected') },
+      { key: 'schedule', title: 'Lịch phỏng vấn', rows: interviews.value, empty: 'Chưa mời ứng viên nào phỏng vấn.' },
+      // 16/12/2026: Đã loại không nằm trong hàng chip (ít khi mở); mở bằng link "Đã loại" bên phải tiêu đề nhóm.
+      { key: 'rejected', title: 'Đã loại', rows: r.filter((a) => a.stage === 'rejected'), archive: true },
     ]
   }
   return [
-    { key: 'review', title: 'Cần bạn cho ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn' },
-    { key: 'sent', title: 'Đã gửi ý kiến', rows: r.filter((a) => a.stage !== 'shortlisted') },
+    { key: 'review', title: 'Cần bạn cho ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn.' },
+    { key: 'sent', title: 'Đã gửi ý kiến', rows: r.filter((a) => a.stage !== 'shortlisted'), },
     // Trưởng bộ phận cũng xem được lịch phỏng vấn của ứng viên trong phạm vi mình.
-    { key: 'schedule', title: 'Lịch phỏng vấn', hint: 'Ứng viên đã được mời phỏng vấn, buổi sắp tới xếp trước', rows: interviews.value },
+    { key: 'schedule', title: 'Lịch phỏng vấn', rows: interviews.value, empty: 'Chưa có ứng viên nào được mời phỏng vấn.' },
   ]
 })
 const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length || (i === 0 && rows.value.length)))
@@ -66,7 +69,8 @@ const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length
 // (FilterChips ẩn chấm của mục đang chọn), nên chỉ còn chấm ở nhóm khác có việc.
 const view = useQueryState('nhom', () => visibleGroups.value.map((g) => g.key), () => (visibleGroups.value.find((g) => g.rows.some(todo)) ?? visibleGroups.value[0])?.key ?? '')
 const current = computed(() => visibleGroups.value.find((g) => g.key === view.value))
-const chipOptions = computed(() => visibleGroups.value.map((g) => ({ value: g.key, label: g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
+const chipOptions = computed(() => visibleGroups.value.filter((g) => !g.archive).map((g) => ({ value: g.key, label: g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
+const archive = computed(() => visibleGroups.value.find((g) => g.archive && g.rows.length))
 // Nhãn trên dòng: ở "Cần xử lý" nói hồ sơ đang ở đâu (Mới, Tạm giữ, hoặc ý kiến của trưởng bộ phận); ở nhóm khác chỉ
 // gắn cho kết quả đã có.
 const chipOf = (g, a) => {
@@ -82,18 +86,6 @@ const metaOf = (g, a) => {
   return `${SOURCE[a.source] ?? SOURCE.other} · nộp ${relativeTime(a.appliedAt)}`
 }
 const jobTitle = computed(() => rows.value[0]?.jobTitle)
-// Nhóm đang xem đúng bằng các hồ sơ cần xử lý thì không lặp lại số.
-const groupLine = computed(() => {
-  const list = current.value?.rows ?? []
-  return list.length > 0 && list.length !== rows.value.filter(todo).length
-})
-const todoCount = computed(() => rows.value.filter(todo).length)
-const summary = computed(() => {
-  const n = rows.value.filter(todo).length
-  if (!rows.value.length) return ''
-  if (isHr) return n ? `${n} hồ sơ cần bạn xử lý` : 'Không có hồ sơ cần xử lý'
-  return n ? `${n} ứng viên chờ bạn cho ý kiến` : 'Bạn đã gửi ý kiến cho tất cả ứng viên'
-})
 </script>
 
 <template>
@@ -117,13 +109,13 @@ const summary = computed(() => {
     />
     <template v-else>
       <FilterChips v-if="chipOptions.length > 1" v-model="view" :options="chipOptions" legend="Nhóm hồ sơ" />
-      <p class="meta num chips-meta">
-        <strong v-if="todoCount">{{ summary }}</strong><template v-else>{{ summary }}</template>
-        <template v-if="current?.hint"><br />{{ current.hint }}<template v-if="groupLine"> · {{ current.rows.length }} hồ sơ</template></template>
-        <template v-else-if="groupLine"> · nhóm này có {{ current.rows.length }} hồ sơ</template>
-      </p>
+      <div v-if="current" class="section__head">
+        <h2 :id="`ap-${current.key}`" class="section__title">{{ current.title }}</h2>
+        <RouterLink v-if="archive && view !== archive.key" :to="{ query: { ...$route.query, nhom: archive.key } }" class="section__link">
+          {{ archive.title }}<ChevronRight :size="16" aria-hidden="true" />
+        </RouterLink>
+      </div>
       <section v-if="current" :key="current.key" :aria-labelledby="`ap-${current.key}`">
-        <h2 :id="`ap-${current.key}`" class="visually-hidden">{{ current.title }}</h2>
         <p v-if="!current.rows.length" class="meta empty-line">{{ current.empty }}</p>
         <!-- Lịch phỏng vấn: giờ hẹn là dòng chính, vị trí và địa điểm ở dòng phụ. -->
         <template v-else-if="current.key === 'schedule'">

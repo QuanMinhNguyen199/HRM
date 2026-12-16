@@ -9,7 +9,7 @@ Trước khi dùng cần kiểm tra trên bản dev:
 
 import json
 import re
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from html import unescape as html_unescape
 from zoneinfo import ZoneInfo
 
@@ -1558,41 +1558,84 @@ def _apply_adjustment(employee, date, time_in, time_out, reason, correction=None
     return _board_row(_person(emp), date, rows)
 
 
+LUNCH_REMINDER_DEFAULT = "thg_lunch_reminder"
+
+
+def _lunch_reminder_on(user=None):
+    """Nhắc cơm trưa của một người: mặc định bật (chưa chọn gì thì vẫn nhận), tắt khi người đó chọn tắt."""
+    v = frappe.defaults.get_user_default(LUNCH_REMINDER_DEFAULT, user=user)
+    return v in (None, "") or bool(cint(v))
+
+
 @frappe.whitelist()
 def get_reminder_settings():
-    """enabled: lựa chọn của người dùng. companyEnabled: công tắc chung trong site_config (thg_attendance_reminder),
-    mặc định tắt cho tới khi IT xác nhận máy chấm công đẩy log về Frappe đủ nhanh."""
+    """Cài đặt nhắc của người dùng.
+    - enabled / companyEnabled: nhắc chấm công; công tắc chung thg_attendance_reminder trong site_config, mặc định tắt cho tới
+      khi IT xác nhận máy chấm công đẩy log về Frappe đủ nhanh.
+    - lunch: nhắc cơm trưa trước giờ chốt (thg_mobile.lunch_reminders); công tắc chung thg_lunch_reminder, mặc định bật."""
+    from thg_mobile.lunch_reminders import LEAD_MINUTES
+    at = datetime.combine(getdate(nowdate()), LUNCH_CUTOFF) - timedelta(minutes=LEAD_MINUTES)
     return {"enabled": bool(cint(frappe.defaults.get_user_default(REMINDER_DEFAULT))),
             "companyEnabled": bool(cint(frappe.conf.get("thg_attendance_reminder"))),
+            "lunch": {"enabled": _lunch_reminder_on(),
+                      "companyEnabled": str(frappe.conf.get("thg_lunch_reminder", 1)).lower() not in ("0", "false"),
+                      "time": at.strftime("%H:%M"), "cutoff": LUNCH_CUTOFF.strftime("%H:%M")},
             "vapidPublicKey": frappe.conf.get("thg_vapid_public_key")}
+
+
+def _save_push_subscription(user, subscription):
+    """Lưu thiết bị nhận thông báo đẩy (một thiết bị dùng chung cho nhắc chấm công và nhắc cơm trưa)."""
+    import hashlib
+
+    if isinstance(subscription, str) and subscription:
+        subscription = json.loads(subscription)
+    if not (subscription and subscription.get("endpoint")):
+        return
+    endpoint = subscription["endpoint"]
+    keys = subscription.get("keys") or {}
+    h = hashlib.sha256(endpoint.encode()).hexdigest()
+    name = frappe.db.get_value("THG Push Subscription", {"endpoint_hash": h})
+    data = {"user": user, "endpoint": endpoint, "p256dh": keys.get("p256dh"), "auth": keys.get("auth"),
+            "user_agent": (frappe.get_request_header("User-Agent") or "")[:140]}
+    if name:
+        frappe.db.set_value("THG Push Subscription", name, data)
+    elif data["p256dh"] and data["auth"]:
+        frappe.get_doc({"doctype": "THG Push Subscription", "endpoint_hash": h, **data}).insert(ignore_permissions=True)
+
+
+def _drop_push_if_unused(user):
+    """Tắt hết các loại nhắc thì bỏ mọi thiết bị đã đăng ký nhận thông báo đẩy của người này.
+    Còn một loại đang bật thì giữ (tắt nhắc chấm công không làm mất nhắc cơm trưa)."""
+    if cint(frappe.defaults.get_user_default(REMINDER_DEFAULT)) or _lunch_reminder_on(user):
+        return
+    for name in frappe.get_all("THG Push Subscription", filters={"user": user}, pluck="name"):
+        frappe.delete_doc("THG Push Subscription", name, ignore_permissions=True)
 
 
 @frappe.whitelist(methods=["POST"])
 def set_reminder(enabled, subscription=None):
-    import hashlib
-
+    """Bật/tắt nhắc chấm công của tôi."""
     enabled = cint(enabled)
     user = frappe.session.user
     frappe.defaults.set_user_default(REMINDER_DEFAULT, enabled)
-    if not enabled:
-        # Tắt nhắc thì bỏ mọi thiết bị đã đăng ký nhận thông báo đẩy của người này.
-        for name in frappe.get_all("THG Push Subscription", filters={"user": user}, pluck="name"):
-            frappe.delete_doc("THG Push Subscription", name, ignore_permissions=True)
-        return {"enabled": False}
-    if isinstance(subscription, str) and subscription:
-        subscription = json.loads(subscription)
-    if subscription and subscription.get("endpoint"):
-        endpoint = subscription["endpoint"]
-        keys = subscription.get("keys") or {}
-        h = hashlib.sha256(endpoint.encode()).hexdigest()
-        name = frappe.db.get_value("THG Push Subscription", {"endpoint_hash": h})
-        data = {"user": user, "endpoint": endpoint, "p256dh": keys.get("p256dh"), "auth": keys.get("auth"),
-                "user_agent": (frappe.get_request_header("User-Agent") or "")[:140]}
-        if name:
-            frappe.db.set_value("THG Push Subscription", name, data)
-        elif data["p256dh"] and data["auth"]:
-            frappe.get_doc({"doctype": "THG Push Subscription", "endpoint_hash": h, **data}).insert(ignore_permissions=True)
-    return {"enabled": True}
+    if enabled:
+        _save_push_subscription(user, subscription)
+    else:
+        _drop_push_if_unused(user)
+    return {"enabled": bool(enabled)}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_lunch_reminder(enabled, subscription=None):
+    """Bật/tắt nhắc cơm trưa của tôi (mặc định bật)."""
+    enabled = cint(enabled)
+    user = frappe.session.user
+    frappe.defaults.set_user_default(LUNCH_REMINDER_DEFAULT, enabled)
+    if enabled:
+        _save_push_subscription(user, subscription)
+    else:
+        _drop_push_if_unused(user)
+    return {"enabled": bool(enabled)}
 
 
 # ---------------------------------------------------------------- phiếu lương
@@ -1822,12 +1865,14 @@ def get_lunch_day(date=None):
     ds = str(getdate(date or nowdate()))
     emps = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], limit_page_length=0)
     days = _lunch_days([e.name for e in emps], ds, ds)
+    edits = _lunch_edits([e.name for e in emps], ds)
     eaters, skippers = [], []
     for e in emps:
         r = (days.get(e.name) or [None])[0]
         if not r:
             continue
-        person = {"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0]}
+        person = {"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0],
+                  "edited": edits.get(e.name)}
         if r["eat"]:
             eaters.append(person)
         else:
@@ -1838,6 +1883,60 @@ def get_lunch_day(date=None):
             "count": len(eaters), "skip": len(skippers), "eaters": eaters, "skippers": skippers}
 
 
+def _lunch_edits(employees, ds):
+    """{employee: {by, on}} cho ngày ds mà Phòng Nhân sự / Kế toán đã sửa thay nhân viên (set_by khác User của người đó)."""
+    if not employees or not frappe.db.table_exists(LUNCH_DOCTYPE):
+        return {}
+    users = dict(frappe.get_all("Employee", filters={"name": ["in", employees]}, fields=["name", "user_id"], as_list=True))
+    out = {}
+    for c in frappe.get_all(LUNCH_DOCTYPE, filters={"employee": ["in", employees], "date": ds}, fields=["employee", "set_by", "set_on"]):
+        if c.set_by and c.set_by != users.get(c.employee):
+            out[c.employee] = {"by": _user_name(c.set_by), "on": _iso(c.set_on) if c.set_on else None}
+    return out
+
+
+@frappe.whitelist(methods=["POST"])
+def set_lunch_for(employee, date, eat):
+    """Phòng Nhân sự, Kế toán sửa ngày ăn của một nhân viên (sửa sai trước khi trả lương, 16/12/2026). Sửa được cả ngày đã
+    chốt; không sửa ngày tự tính không ăn (lễ, nghỉ, làm từ xa, công tác, trước ngày áp dụng). Luôn lưu bản ghi kèm người
+    sửa và thời điểm. Kỳ đã phát hành phiếu ngày công thì cập nhật luôn số suất trên phiếu và khoản trừ lương."""
+    if not _lunch_can_view():
+        frappe.throw(_("Bạn không có quyền thực hiện thao tác này."), frappe.PermissionError)
+    ds, eat = str(getdate(date)), 1 if cint(eat) else 0
+    row = (_lunch_days([employee], ds, ds).get(employee) or [None])[0]
+    if not row:
+        frappe.throw(_("Chỉ sửa được ngày làm việc (thứ Hai – thứ Sáu)."))
+    if row["reason"]:
+        frappe.throw(_("Ngày này tự tính không ăn (lễ, nghỉ, làm từ xa, công tác). Sửa đơn hoặc lịch nghỉ lễ thay vì sửa cơm trưa."))
+    name = frappe.db.get_value(LUNCH_DOCTYPE, {"employee": employee, "date": ds})
+    values = {"eat": eat, "set_by": frappe.session.user, "set_on": now_datetime()}
+    if name:
+        frappe.db.set_value(LUNCH_DOCTYPE, name, values)
+    else:
+        frappe.get_doc({"doctype": LUNCH_DOCTYPE, "employee": employee, "date": ds, **values}).insert(ignore_permissions=True)
+    # Kỳ lương chứa ngày này (25 tháng trước – 24 tháng này).
+    d = getdate(ds)
+    start, end = _wd_period(str(d)[:7] if d.day <= 24 else str(add_months(d, 1))[:7])
+    synced = False
+    wd = frappe.db.get_value(WD_DOCTYPE, {"employee": employee, "period_end": end})
+    if wd:
+        count = _lunch_count([employee], start, end).get(employee, 0)
+        frappe.db.set_value(WD_DOCTYPE, wd, {"lunch_count": count, "lunch_amount": count * LUNCH_EMPLOYEE})
+        try:
+            _lunch_salary(employee, end, count * LUNCH_EMPLOYEE)
+            synced = True
+        except Exception:
+            frappe.log_error(title=f"THG: cập nhật tiền ăn trưa {employee} {end}")
+    user = frappe.db.get_value("Employee", employee, "user_id")
+    if user and user != frappe.session.user:
+        from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+        enqueue_create_notification([user], {"type": "Alert", "document_type": LUNCH_DOCTYPE,
+            "subject": f"Cơm trưa ngày {d.strftime('%d/%m')} đã được sửa thành {'có ăn' if eat else 'không ăn'}",
+            "email_content": f"{frappe.db.get_value('User', frappe.session.user, 'full_name') or frappe.session.user} sửa giúp bạn."})
+    return {"employee": employee, "date": ds, "eat": bool(eat), "published": bool(wd), "synced": synced,
+            **get_lunch_day(ds)}
+
+
 @frappe.whitelist()
 def get_lunch_period(month=None):
     """Phòng Nhân sự, Kế toán: số suất và tiền trừ lương từng người trong một kỳ lương (25 tháng trước – 24 tháng này)."""
@@ -1846,11 +1945,24 @@ def get_lunch_period(month=None):
     start, end = _wd_period(month) if month else _current_period()
     emps = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], limit_page_length=0)
     counts = _lunch_count([e.name for e in emps], start, end)
+    billing = bool(_lunch_start())
+    # Dấu từng ngày (T2–T6) cho file Excel Quỹ cơm (người dùng chốt 16/12/2026): 1 = có ăn, 0 = không ăn với mọi lý do
+    # (tự bỏ, làm từ xa, nghỉ, lễ, công tác, trước ngày áp dụng); trống = chưa tới giờ chốt nên chưa biết. Cộng các ô
+    # 1 ra đúng số suất đã tính. Chưa áp dụng tính tiền (không có thg_lunch_start) thì để trống hết.
+    def mark(r):
+        if not billing:
+            return ""
+        if r["reason"]:
+            return 0
+        return (1 if r["eat"] else 0) if r["locked"] else ""
+    by_emp = _lunch_days([e.name for e in emps], start, end)
+    holidays = sorted({r["date"] for rows_ in by_emp.values() for r in rows_ if r["reason"] == "holiday"})
     rows = [{"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0],
-             "count": counts.get(e.name, 0), "amount": counts.get(e.name, 0) * LUNCH_EMPLOYEE} for e in emps]
+             "count": counts.get(e.name, 0), "amount": counts.get(e.name, 0) * LUNCH_EMPLOYEE,
+             "marks": {r["date"]: mark(r) for r in by_emp.get(e.name, [])}} for e in emps]
     rows.sort(key=lambda x: (-x["count"], x["name"]))
     return {"month": str(end)[:7], "from": start, "to": end, "closed": getdate(end) < getdate(nowdate()), "billing": bool(_lunch_start()),
-            "rows": rows, "total": sum(r["count"] for r in rows), "price": {"meal": LUNCH_PRICE, "company": LUNCH_COMPANY, "employee": LUNCH_EMPLOYEE}}
+            "holidays": holidays, "rows": rows, "total": sum(r["count"] for r in rows), "price": {"meal": LUNCH_PRICE, "company": LUNCH_COMPANY, "employee": LUNCH_EMPLOYEE}}
 
 
 def _lunch_salary(employee, end, amount):
@@ -3478,6 +3590,7 @@ def _resignation(d, roles=None, me=None, full=True):
     out = {
         "id": d.name, "status": status, "createdAt": _iso(d.creation), "submittedOn": _d(d.submitted_on),
         "lastDay": _d(d.last_working_day), "notice": notice, "reasonCategory": d.reason_category,
+        "reasonNote": d.reason_note or "",
         "employee": {"id": d.employee, "name": d.employee_name, "designation": emp.get("designation") or "",
                      "department": (d.department or "").rsplit(" - ", 1)[0]},
         "mine": d.employee == me, "canDecide": _res_can_decide(d, roles, me),
@@ -3501,7 +3614,7 @@ def _resignation(d, roles=None, me=None, full=True):
     letter = {"name": d.letter.rsplit("/", 1)[-1], "url": file_url("letter")} if d.letter else None
     signature = {"url": file_url("signature")} if d.signature else None
     out.update({
-        "reasonNote": d.reason_note or "", "handoverTo": d.handover_to or "", "handoverNotes": d.handover_notes or "",
+        "handoverTo": d.handover_to or "", "handoverNotes": d.handover_notes or "",
         "letter": letter, "signature": signature,
         "history": [{"action": RES_ACTION.get(h.action, "submitted"), "by": _user_name(h.by_user), "at": _iso(h.at),
                      "note": h.note or None} for h in d.history],

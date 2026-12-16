@@ -87,6 +87,7 @@ export const getLunch = (month) => call('get_lunch', month ? { month } : {})
 export const setLunchDays = (dates, eat, month) => call('set_lunch_days', { dates, eat: eat ? 1 : 0, ...(month ? { month } : {}) })
 export const getLunchDay = (date) => call('get_lunch_day', { date })
 export const getLunchPeriod = (month) => call('get_lunch_period', { month })
+export const setLunchFor = (employee, date, eat) => call('set_lunch_for', { employee, date, eat: eat ? 1 : 0 })
 
 // Mục tiêu (Goal của Frappe HR): trưởng bộ phận giao theo KRA, hai phía cập nhật tiến độ.
 export const getMemberAppraisal = (employee) => call('get_member_appraisal', { employee })
@@ -142,6 +143,7 @@ export const adjustAttendance = ({ employee, date, in: tin, out: tout, reason })
 // Nhắc chấm công: lựa chọn của từng người, công tắc chung của công ty và khóa VAPID công khai cho thông báo đẩy.
 export const getReminderSettings = () => call('get_reminder_settings')
 export const setReminder = ({ enabled, subscription = null }) => call('set_reminder', { enabled: enabled ? 1 : 0, subscription })
+export const setLunchReminder = ({ enabled, subscription = null }) => call('set_lunch_reminder', { enabled: enabled ? 1 : 0, subscription })
 export const listPayslips = () => call('list_payslips')
 export const getPayslip = (id) => call('get_payslip', { name: id })
 

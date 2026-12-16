@@ -2,31 +2,40 @@
 // .xlsx là một file zip chứa vài file XML (Office Open XML). Ở đây zip ở chế độ "store" (không nén): file lớn hơn
 // một chút nhưng mã ngắn, đủ cho bảng vài nghìn dòng.
 //
-// Ô nhận: chuỗi, số, null/'' (ô trống), hoặc { v, t, s }:
+// Ô nhận: chuỗi, số, null/'' (ô trống), hoặc { v, t, s, f }:
+//   f: công thức không có dấu '=' (vd. 'SUM(D4:AG4)'); v là giá trị tính sẵn để file mở ra đã có số;
 //   t: 'date' (v = 'YYYY-MM-DD'), 'time' (v = 'HH:MM'), 'duration' (v = số phút, hiện "41 phút" hoặc "1 giờ 05 phút");
 //   s: kiểu ô trong STYLE.
 // Sheet: { name, cols: [độ rộng…], rows: [[ô…]…], header: số dòng tiêu đề bảng (1-based, để cố định và lọc),
-//          heights: { số dòng: chiều cao pt } }. In ra A4 ngang, vừa một trang theo chiều ngang.
+//          footer: số dòng cuối không nằm trong vùng lọc (dòng tổng), heights: { số dòng: chiều cao pt },
+//          merges: ['A1:A2', …] ô gộp, freeze: { rows, cols } cố định dòng/cột đầu (dùng thay header khi không cần lọc) }. In ra A4 ngang, vừa một trang theo chiều ngang.
 
 // money: số tiền có dấu phân cách hàng nghìn (165.000 theo cài đặt máy); moneyBold: dòng tổng.
-export const STYLE = { normal: 0, header: 1, date: 2, time: 3, title: 4, meta: 5, bold: 6, duration: 7, alert: 8, headerEnd: 9, money: 10, moneyBold: 11 }
+// Kiểu có viền bốn cạnh (bảng kẻ ô như mẫu Quỹ cơm của Kế toán): box*, khóa off = cột cuối tuần tô xám.
+export const STYLE = {
+  normal: 0, header: 1, date: 2, time: 3, title: 4, meta: 5, bold: 6, duration: 7, alert: 8, headerEnd: 9, money: 10, moneyBold: 11,
+  boxHeader: 12, box: 13, boxCenter: 14, boxOff: 15, boxMoney: 16, boxMoneyRed: 17, boxTotal: 18, boxHeaderOff: 19,
+}
 
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="4"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="[&lt;0.0416666][m]&quot; phút&quot;;[h]&quot; giờ &quot;mm&quot; phút&quot;"/><numFmt numFmtId="167" formatCode="#,##0"/></numFmts>
-<fonts count="5">
+<fonts count="6">
 <font><sz val="11"/><name val="Calibri"/><family val="2"/></font>
 <font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>
 <font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font>
 <font><sz val="11"/><color rgb="FF555555"/><name val="Calibri"/><family val="2"/></font>
 <font><b/><sz val="11"/><color rgb="FF9A1023"/><name val="Calibri"/><family val="2"/></font>
+<font><b/><sz val="11"/><color rgb="FFFF0000"/><name val="Calibri"/><family val="2"/></font>
 </fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FFF2F1EF"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>
-<border><left/><right/><top/><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFF2F1EF"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>
+<border><left/><right/><top/><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>
+<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="12">
+<cellXfs count="20">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -39,6 +48,14 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 <xf numFmtId="167" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="2" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="167" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+<xf numFmtId="167" fontId="5" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
@@ -48,7 +65,7 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-function colName(i) { // 0 → A, 26 → AA
+export function colName(i) { // 0 → A, 26 → AA
   let s = ''
   for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s
   return s
@@ -60,28 +77,32 @@ const timeSerial = (hhmm) => (+hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5)) / 1440
 function cellXml(ref, cell) {
   if (cell == null || cell === '') return ''
   const c = typeof cell === 'object' ? cell : { v: cell }
-  if (c.v == null || c.v === '') return c.s ? `<c r="${ref}" s="${c.s}"/>` : ''
+  if ((c.v == null || c.v === '') && !c.f) return c.s ? `<c r="${ref}" s="${c.s}"/>` : ''
   let s = c.s ?? 0
   let v = c.v
   if (c.t === 'date') { v = dateSerial(v); s = c.s ?? STYLE.date }
   else if (c.t === 'time') { v = timeSerial(v); s = c.s ?? STYLE.time }
   else if (c.t === 'duration') { v = v / 1440; s = c.s ?? STYLE.duration }
   const sAttr = s ? ` s="${s}"` : ''
+  if (c.f) return `<c r="${ref}"${sAttr}><f>${esc(c.f)}</f>${typeof v === 'number' && Number.isFinite(v) ? `<v>${v}</v>` : ''}</c>`
   if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"${sAttr}><v>${v}</v></c>`
   return `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`
 }
 
-function sheetXml({ cols = [], rows, header, heights = {} }) {
+function paneXml(rowsN, colsN) {
+  const tl = `${colName(colsN)}${rowsN + 1}`
+  const pane = colsN && rowsN ? 'bottomRight' : rowsN ? 'bottomLeft' : 'topRight'
+  return `<sheetViews><sheetView workbookViewId="0"><pane${colsN ? ` xSplit="${colsN}"` : ''}${rowsN ? ` ySplit="${rowsN}"` : ''} topLeftCell="${tl}" activePane="${pane}" state="frozen"/><selection pane="${pane}" activeCell="${tl}" sqref="${tl}"/></sheetView></sheetViews>`
+}
+function sheetXml({ cols = [], rows, header, footer = 0, heights = {}, merges = [], freeze }) {
   const width = Math.max(cols.length, ...rows.map((r) => r.length))
-  const view = header
-    ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${header}" topLeftCell="A${header + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${header + 1}" sqref="A${header + 1}"/></sheetView></sheetViews>`
-    : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+  const view = freeze ? paneXml(freeze.rows ?? 0, freeze.cols ?? 0) : header ? paneXml(header, 0) : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
   const colsXml = cols.length
     ? `<cols>${cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : ''
   const data = rows.map((r, i) => `<row r="${i + 1}"${heights[i + 1] ? ` ht="${heights[i + 1]}" customHeight="1"` : ''}>${r.map((c, j) => cellXml(`${colName(j)}${i + 1}`, c)).join('')}</row>`).join('')
-  const filter = header && rows.length > header ? `<autoFilter ref="${filterRef(header, rows.length, width)}"/>` : ''
+  const filter = header && rows.length - footer > header ? `<autoFilter ref="${filterRef(header, rows.length - footer, width)}"/>` : ''
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${view}<sheetFormatPr defaultRowHeight="15"/>${colsXml}<sheetData>${data}</sheetData>${filter}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${view}<sheetFormatPr defaultRowHeight="15"/>${colsXml}<sheetData>${data}</sheetData>${filter}${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`
 }
 const filterRef = (header, last, width) => `A${header}:${colName(width - 1)}${last}`
 const absRef = (header, last, width) => `$A$${header}:$${colName(width - 1)}$${last}`
@@ -92,9 +113,10 @@ const sheetName = (n) => String(n).replace(/[:\\/?*[\]]/g, ' ').slice(0, 31)
 function workbookXml(sheets) {
   const names = sheets.map((s) => sheetName(s.name))
   const defined = sheets.map((s, i) => {
-    if (!s.header || s.rows.length <= s.header) return ''
+    const last = s.rows.length - (s.footer ?? 0)
+    if (!s.header || last <= s.header) return ''
     const width = Math.max(s.cols?.length ?? 0, ...s.rows.map((r) => r.length))
-    return `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${esc(names[i]).replace(/'/g, "''")}'!${absRef(s.header, s.rows.length, width)}</definedName>`
+    return `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${esc(names[i]).replace(/'/g, "''")}'!${absRef(s.header, last, width)}</definedName>`
   }).join('')
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${defined ? `<definedNames>${defined}</definedNames>` : ''}</workbook>`

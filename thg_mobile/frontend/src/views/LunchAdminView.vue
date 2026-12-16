@@ -14,7 +14,7 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
-import { fmtDate, fmtDateLong, todayStr, addDays } from '@/lib/dates.js'
+import { fmtDate, fmtDateLong, fmtDateTime, todayStr, addDays } from '@/lib/dates.js'
 import { fmtMoney, initials } from '@/lib/format.js'
 import { currentPayMonth, monthLabel, shiftMonth } from '@/lib/workdays.js'
 import { reasonLabel } from '@/lib/lunch.js'
@@ -36,6 +36,48 @@ const groups = computed(() => {
   return Object.entries(map).map(([name, list]) => ({ name, people: list }))
 })
 const skipWhy = (p) => (p.reason === 'skip' ? 'Tự bỏ ăn' : reasonLabel(p.reason))
+
+// Sửa sai trước khi trả lương (16/12/2026): Phòng Nhân sự / Kế toán đổi có ăn / không ăn của một người, kể cả ngày đã
+// chốt. Ngày tự tính không ăn (lễ, nghỉ, làm từ xa, công tác) không sửa ở đây. Server ghi người sửa, báo cho nhân viên,
+// và nếu kỳ đã phát hành phiếu ngày công thì cập nhật luôn số suất và khoản trừ lương.
+const editable = (p) => !p.reason || p.reason === 'skip'
+// Nhiều lần sửa chạy cùng lúc (bấm nhanh nhiều người) có thể trả về lệch thứ tự: chỉ cập nhật màn khi lần cuối xong,
+// và nếu đã có lần chạy song song thì tải lại dữ liệu ngày một lần cho chắc.
+const saving = ref(new Set())
+let overlapped = false
+async function setEat(p, el) {
+  const eat = el.checked
+  if (saving.value.size) overlapped = true
+  saving.value.add(p.id)
+  let res = null
+  try {
+    res = await api.setLunchFor(p.id, dayData.value.date, eat)
+  } catch (e) {
+    toast(e.message, 'error', { key: 'lunch-edit' })
+  }
+  saving.value.delete(p.id)
+  if (res) {
+    // Phản hồi = dữ liệu ngày (như get_lunch_day) kèm employee, eat, published, synced.
+    const { employee: _e, eat: _x, published, synced, ...day } = res
+    const what = `${p.name}: ${eat ? 'có ăn' : 'không ăn'} ngày ${fmtDate(day.date).slice(0, 5)}.`
+    toast(published ? `${what} ${synced ? 'Đã cập nhật phiếu ngày công.' : 'Chưa cập nhật được tiền trừ, thử lại.'}` : what,
+      published && !synced ? 'error' : 'success',
+      { key: 'lunch-edit', action: { label: 'Hoàn tác', run: () => undoEat(p, day.date, !eat) } })
+    if (!saving.value.size && !overlapped) dayData.value = day
+  }
+  if (!saving.value.size && overlapped) { overlapped = false; await loadDay() }
+  // Dữ liệu không đổi (lỗi) thì Vue không vẽ lại công tắc: đặt lại theo danh sách mới.
+  el.checked = !!dayData.value?.eaters.some((x) => x.id === p.id)
+}
+async function undoEat(p, date, eat) {
+  try {
+    const { employee: _e, eat: _x, published: _p, synced: _s, ...day } = await api.setLunchFor(p.id, date, eat)
+    if (dayData.value?.date === date) dayData.value = day
+    toast('Đã hoàn tác.', 'success', { key: 'lunch-edit' })
+  } catch (e) {
+    toast(e.message, 'error', { key: 'lunch-edit' })
+  }
+}
 
 // ----- Theo kỳ lương: kỳ đang chạy và 5 kỳ trước -----
 const current = currentPayMonth()
@@ -99,16 +141,20 @@ async function exportPeriod() {
             </p>
           </section>
           <FilterChips v-model="who" :options="whoOptions" legend="Xem danh sách" class="who" />
-          <States v-if="!groups.length" :icon="ForkKnife" :title="who === 'eat' ? 'Chưa có ai ăn ngày này' : 'Ngày này mọi người đều ăn'" />
+          <p class="meta hint">Sửa sai cho nhân viên bằng công tắc; nhân viên được báo, khoản trừ lương cập nhật theo.</p>
+          <!-- Danh sách trống thì để trống (người dùng 16/12/2026); số người không ăn đã có ở thẻ tổng phía trên. -->
           <section v-for="g in groups" :key="g.name" class="grp" :aria-label="g.name">
             <h2 class="grp__title">{{ g.name }} <span class="meta num">{{ g.people.length }} {{ who === 'eat' ? 'suất' : 'người' }}</span></h2>
             <ul class="group people">
               <li v-for="p in g.people" :key="p.id" class="row">
                 <span class="avatar" aria-hidden="true">{{ initials(p.name) }}</span>
-                <span class="row__body">
+                <label class="row__body" :for="editable(p) ? `eat-${p.id}` : undefined">
                   <span class="row__title">{{ p.name }}</span>
                   <span v-if="who === 'skip'" class="row__sub">{{ skipWhy(p) }}</span>
-                </span>
+                  <span v-if="p.edited" class="meta num">Sửa bởi {{ p.edited.by }}<template v-if="p.edited.on"> · {{ fmtDateTime(p.edited.on) }}</template></span>
+                </label>
+                <input v-if="editable(p)" :id="`eat-${p.id}`" type="checkbox" switch role="switch" class="toggle-switch"
+                       :checked="who === 'eat'" :disabled="saving.has(p.id)" :aria-label="`${p.name}: có ăn`" @change="setEat(p, $event.target)" />
               </li>
             </ul>
           </section>
@@ -154,7 +200,8 @@ async function exportPeriod() {
 <style scoped>
 .switch { margin-block-end: 16px; }
 .pick { margin-block-end: 12px; }
-.who { margin-block-end: 12px; }
+.who { margin-block-end: 8px; }
+.hint { margin-block-end: 12px; padding-inline: 4px; }
 .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
 .sum { padding: 16px; display: grid; gap: 4px; margin-block-end: 16px; }
 .sum__value { font-size: var(--fs-group); line-height: var(--lh-group); }

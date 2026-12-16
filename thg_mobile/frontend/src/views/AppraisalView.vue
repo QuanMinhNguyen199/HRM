@@ -62,7 +62,6 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
       <!-- Việc cần làm trong kỳ đứng trước điểm số: tự đánh giá (nếu chưa làm) và phiếu nhận xét được giao. -->
       <section v-if="hasTodo" class="section" aria-labelledby="todo-title">
         <h2 id="todo-title" class="section__title">Cần bạn làm</h2>
-        <p v-if="data.tasks.length" class="meta num chips-meta">{{ data.tasks.length }} phiếu nhận xét chưa gửi, hạn gần nhất ở trên</p>
         <div class="group">
           <RouterLink v-if="selfTodo" :to="{ name: 'self-appraisal' }" class="item">
             <!-- Cùng khung avatar với các dòng nhận xét bên dưới để tên thẳng cột. -->

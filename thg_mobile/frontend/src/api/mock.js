@@ -550,7 +550,7 @@ export async function getLunchDay(date = todayStr()) {
   for (const p of state.roster ?? []) {
     const r = lunchDays(p.id, date, date)[0]
     if (!r) continue
-    const person = { id: p.id, name: p.name, department: p.department ?? '' }
+    const person = { id: p.id, name: p.name, department: p.department ?? '', edited: state.lunchEdits?.[p.id]?.[date] ?? null }
     if (r.eat) eaters.push(person)
     else skippers.push({ ...person, reason: r.reason ?? 'skip' })
   }
@@ -559,15 +559,37 @@ export async function getLunchDay(date = todayStr()) {
   skippers.sort(byDept)
   return clone({ date, workday: pd(date).dayOfWeek <= 5, locked: lunchLocked(date), cutoff: LUNCH.cutoff, count: eaters.length, skip: skippers.length, eaters, skippers })
 }
+// Như set_lunch_for trong api.py: Phòng Nhân sự / Kế toán sửa ngày ăn của một người, ghi người sửa; kỳ đã có phiếu
+// ngày công thì cập nhật số suất và tiền trừ trên phiếu.
+export async function setLunchFor(employee, date, eat) {
+  await delay(150, 300)
+  if (!lunchCanView()) throw new Error('Bạn không có quyền thực hiện thao tác này.')
+  const r = lunchDays(employee, date, date)[0]
+  if (!r) throw new Error('Chỉ sửa được ngày làm việc (thứ Hai – thứ Sáu).')
+  if (r.reason) throw new Error('Ngày này tự tính không ăn (lễ, nghỉ, làm từ xa, công tác). Sửa đơn hoặc lịch nghỉ lễ thay vì sửa cơm trưa.')
+  ;(lunchChoice()[employee] ??= {})[date] = !!eat
+  ;((state.lunchEdits ??= {})[employee] ??= {})[date] = { by: state.me.name, on: nowIso() }
+  const [from, to] = wdPeriod(Number(date.slice(8, 10)) > 24 ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7))
+  const wd = wdList().find((w) => w.employee.id === employee && w.to === to)
+  if (wd) { const n = lunchCount(employee, from, to); Object.assign(wd, { lunchCount: n, lunchAmount: n * LUNCH.employee }) }
+  save()
+  return { employee, date, eat: !!eat, published: !!wd, synced: !!wd, ...(await getLunchDay(date)) }
+}
 export async function getLunchPeriod(month) {
   await delay()
   if (!lunchCanView()) throw new Error('Bạn không có quyền thực hiện thao tác này.')
   const [from, to] = month ? wdPeriod(month) : currentPeriod()
+  // Như api.py: dấu từng ngày T2–T6 cho file Excel: 1 = có ăn, 0 = không ăn (mọi lý do), trống = chưa tới giờ chốt.
+  const mark = (r) => (r.reason ? 0 : r.locked ? (r.eat ? 1 : 0) : '')
+  const holidays = new Set()
   const rows = (state.roster ?? []).map((p) => {
     const count = lunchCount(p.id, from, to)
-    return { id: p.id, name: p.name, department: p.department ?? '', count, amount: count * LUNCH.employee }
+    const days = lunchDays(p.id, from, to)
+    days.forEach((r) => r.reason === 'holiday' && holidays.add(r.date))
+    const marks = Object.fromEntries(days.map((r) => [r.date, mark(r)]))
+    return { id: p.id, name: p.name, department: p.department ?? '', count, amount: count * LUNCH.employee, marks }
   }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'))
-  return clone({ month: to.slice(0, 7), from, to, closed: to < todayStr(), billing: true, rows, total: rows.reduce((n, r) => n + r.count, 0), price: LUNCH_PRICE })
+  return clone({ month: to.slice(0, 7), from, to, closed: to < todayStr(), billing: true, holidays: [...holidays].sort(), rows, total: rows.reduce((n, r) => n + r.count, 0), price: LUNCH_PRICE })
 }
 
 // ---------- Xác nhận ngày công ----------
@@ -866,7 +888,17 @@ function applyAdjustment({ employee, date, in: tin, out: tout, reason, request =
 // Bản minh họa: công tắc chung của công ty coi như đang bật để thử được. Trên Frappe mặc định tắt (site_config).
 export async function getReminderSettings() {
   await delay(120, 240)
-  return { enabled: !!state.reminder?.enabled, companyEnabled: true, vapidPublicKey: null }
+  return {
+    enabled: !!state.reminder?.enabled, companyEnabled: true, vapidPublicKey: null,
+    // Như api.py: nhắc cơm trưa mặc định bật, 20 phút trước giờ chốt.
+    lunch: { enabled: state.lunchReminder?.enabled ?? true, companyEnabled: true, time: '10:00', cutoff: LUNCH.cutoff },
+  }
+}
+export async function setLunchReminder({ enabled }) {
+  await delay(200, 400)
+  state.lunchReminder = { enabled: !!enabled }
+  save()
+  return { enabled: !!enabled }
 }
 export async function setReminder({ enabled }) {
   await delay(200, 400)
@@ -877,14 +909,16 @@ export async function setReminder({ enabled }) {
 const REMINDERS = {
   in: { title: 'Bạn chưa chấm công vào', body: 'Chấm công trước 9:00 để không bị tính đi muộn.' },
   out: { title: 'Đừng quên chấm ra', body: 'Bạn đã đủ giờ làm hôm nay. Chấm ra trước khi về.' },
+  lunch: { title: 'Cơm trưa sắp chốt', body: 'Nếu cần đổi lựa chọn cơm trưa hôm nay, hãy cập nhật trước 10:20.', to: { name: 'lunch' } },
 }
 // Giả lập lần nhắc của server: thêm vào trung tâm thông báo và trả nội dung để app hiện thông báo hệ thống.
 export async function simulateReminder(kind = 'in') {
   await delay(150, 300)
   const r = REMINDERS[kind] ?? REMINDERS.in
-  state.notifications.unshift({ id: `n-rem-${Date.now().toString(36)}`, kind: 'reminder', recipient: state.me.name, read: false, at: nowIso(), ...r, to: { name: 'attendance' } })
+  const { to = { name: 'attendance' }, ...msg } = r
+  state.notifications.unshift({ id: `n-rem-${Date.now().toString(36)}`, kind: 'reminder', recipient: state.me.name, read: false, at: nowIso(), ...msg, to })
   save()
-  return clone(r)
+  return clone(msg)
 }
 
 // ---------- Đánh giá ----------
@@ -1824,7 +1858,8 @@ function outingRows() {
   }
   return state.outings
 }
-const outingCanManage = (r) => r.employee.id !== state.me.id && (perm('attendance.company') || dirOf(r.employee.id)?.reportsTo === state.me.id)
+// Như outings._scope: trưởng bộ phận / Ban Giám đốc với người báo cáo trực tiếp; Phòng Nhân sự không xem, không duyệt.
+const outingCanManage = (r) => r.employee.id !== state.me.id && dirOf(r.employee.id)?.reportsTo === state.me.id
 const outingOut = (r) => ({ ...clone(r), mine: r.employee.id === state.me.id, minutes: outingDuration(r), over: r.kind === 'personal' ? Math.max(0, outingDuration(r) - 20) : 0 })
 function ownOuting(id) {
   const r = outingRows().find((r) => r.id === id)
@@ -1843,7 +1878,7 @@ function outingTimes(fields, exclude, employee = state.me.id) {
 }
 export async function listOutings(manage = false) {
   await delay()
-  if (manage && !can('manager') && !can('director') && !perm('attendance.company')) throw new Error('Bạn không có quyền xem lượt ra ngoài của người khác.')
+  if (manage && !can('manager') && !can('director')) throw new Error('Bạn không có quyền xem lượt ra ngoài của người khác.')
   return { rows: outingRows().filter((r) => manage ? outingCanManage(r) : r.employee.id === state.me.id).map(outingOut).sort((a, b) => b.start.localeCompare(a.start)), now: nowIso(), limit: 20 }
 }
 export async function startOuting(fields) {

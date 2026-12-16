@@ -125,7 +125,7 @@ const reqOptions = computed(() => [
   ...(reqHasTasks ? [{ value: 'mine', label: 'Việc của bạn', alert: reqTodoCount.value ? 'có việc cần bạn làm' : undefined }] : []),
   // Đề nghị ở bước của người khác hoặc tạm hoãn.
   { value: 'open', label: 'Đang xét duyệt' },
-  { value: 'processed', label: 'Đã xử lý' },
+  // Đã xử lý (16/12/2026): nhóm lưu trữ, mở bằng link "Đã xử lý" ở dòng đếm thay vì một chip.
 ])
 // Đang xét duyệt và Đã xử lý không lặp lại đề nghị đã nằm trong Việc của bạn.
 const openOthers = computed(() => (hiring.data.value?.open ?? []).filter((r) => !myDecide(r)))
@@ -227,19 +227,18 @@ const reqChip = (r) => {
           <States v-if="!pendingCount" :icon="Inbox" title="Không còn đơn nào chờ duyệt" :text="apEmptyText" />
           <template v-else>
             <!-- Chọn tất cả + số đơn. Ô chọn tất cả ở trạng thái lửng khi mới chọn một phần. -->
-            <div class="sel-head">
+            <div v-if="selectable.length" class="sel-head">
+              <span v-if="selectedRows.length" class="meta num sel-count">Đã chọn {{ selectedRows.length }} đơn</span>
               <label v-if="selectable.length" class="sel-check">
                 <input type="checkbox" :checked="allSelected" :indeterminate.prop="someSelected" @change="toggleAll" />
                 <span>Chọn tất cả</span>
               </label>
-              <span class="meta num sel-count"><strong>{{ pendingCount }} đơn chờ bạn duyệt</strong><template v-if="selectedRows.length"> · đã chọn {{ selectedRows.length }}</template></span>
             </div>
             <div class="group">
               <div v-for="r in apShown" :key="r.id" class="sel-row">
                 <label v-if="canBulk(r)" class="sel-row__check">
                   <input v-model="selected" type="checkbox" :value="r.id" :aria-label="`Chọn đơn ${REQUEST_KINDS[r.kind].label.toLowerCase()} của ${r.employeeName}`" />
                 </label>
-                <span v-else class="sel-row__check" aria-hidden="true" />
                 <RouterLink
                   :to="{ name: 'approval-detail', params: { id: r.id } }"
                   class="item sel-row__item"
@@ -259,7 +258,6 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="d-title">
           <h2 id="d-title" class="visually-hidden">Đã xử lý gần đây</h2>
-          <p v-if="approvals.data.value.processed.length" class="meta num chips-meta">{{ approvals.data.value.processed.length }} đơn đã duyệt hoặc từ chối gần đây</p>
           <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn nào được xử lý" text="Đơn đã duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
             <RouterLink v-for="r in apShown" :key="r.id" :to="{ name: 'approval-detail', params: { id: r.id } }" class="item">
@@ -267,6 +265,7 @@ const reqChip = (r) => {
               <span class="item__title">{{ r.employeeName }}</span>
               <StatusChip :status="r.status" />
               <span class="item__line"><strong>{{ REQUEST_KINDS[r.kind].label }}</strong> · <span class="num">{{ requestParts(r).when }}</span></span>
+              <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
               <span v-if="requestParts(r).detail" class="item__meta">{{ requestParts(r).detail }}</span>
             </RouterLink>
           </div>
@@ -291,7 +290,6 @@ const reqChip = (r) => {
         />
         <template v-else>
         <Segmented v-if="appraisalOptions.length > 1" v-model="appraisalView" :options="appraisalOptions" legend="Nhóm nhân viên" class="switch" />
-        <p class="meta num chips-meta">{{ appraisalSummary }}</p>
         <section v-if="appraisalGroup" :key="appraisalGroup.key" :aria-labelledby="`ap-${appraisalGroup.key}`">
           <h2 :id="`ap-${appraisalGroup.key}`" class="visually-hidden">{{ appraisalGroup.title }}</h2>
           <div class="group">
@@ -344,13 +342,21 @@ const reqChip = (r) => {
       <States v-if="hiring.loading.value && !hiring.data.value" kind="loading" />
       <States v-else-if="hiring.error.value && !hiring.data.value" kind="error" :error="hiring.error.value" @retry="hiring.run" />
       <template v-else-if="hiring.data.value">
-        <FilterChips v-model="reqView" :options="reqOptions" legend="Nhóm đề nghị tuyển dụng" />
+        <FilterChips v-if="reqOptions.length > 1" v-model="reqView" :options="reqOptions" legend="Nhóm đề nghị tuyển dụng" />
+        <div v-if="reqView !== 'mine' || !reqTasks.length" class="section__head">
+          <h2 class="section__title">{{ reqView === 'processed' ? 'Đã xử lý' : reqView === 'open' ? 'Đang xét duyệt' : 'Việc của bạn' }}</h2>
+          <RouterLink v-if="reqView !== 'processed' && processedOthers.length" :to="{ query: { ...$route.query, nhom: 'processed' } }" class="section__link">Đã xử lý<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
+          <RouterLink v-else-if="reqView === 'processed' && reqOptions.length < 2" :to="{ query: { ...$route.query, nhom: 'open' } }" class="section__link">Đang xét duyệt<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
+        </div>
         <!-- Việc của bạn: một nhóm cho mỗi việc, tiêu đề nhóm đã nói việc gì nên dòng không cần chip. -->
         <section v-if="reqView === 'mine'" aria-labelledby="h-mine">
           <h2 id="h-mine" class="visually-hidden">Việc của bạn</h2>
           <States v-if="!reqTasks.length" :icon="UserPlus" title="Không có việc nào cần bạn làm" text="Đề nghị chờ bạn duyệt hoặc chờ đăng tin sẽ hiện ở đây." />
-          <section v-for="g in reqTasks" :key="g.key" class="task" :aria-labelledby="`rt-${g.key}`">
-            <h3 :id="`rt-${g.key}`" class="task__title">{{ g.title }}</h3>
+          <section v-for="(g, index) in reqTasks" :key="g.key" class="task" :aria-labelledby="`rt-${g.key}`">
+            <div class="section__head">
+              <h3 :id="`rt-${g.key}`" class="section__title">{{ g.title }}</h3>
+              <RouterLink v-if="index === 0 && processedOthers.length" :to="{ query: { ...$route.query, nhom: 'processed' } }" class="section__link">Đã xử lý<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
+            </div>
             <div class="group">
               <RouterLink
                 v-for="r in g.items"
@@ -362,6 +368,7 @@ const reqChip = (r) => {
                 <span class="item__title"><AlertText :text="r.designation" :alert="unseenReq(r) ? 'chưa xem' : ''" /></span>
                 <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
                 <span class="item__line num">{{ reqLine(r) }}</span>
+                <span v-if="r.reason" class="item__line reason">Lý do: {{ r.reason }}</span>
                 <span class="item__meta">{{ r.requestedBy }} · gửi {{ relativeTime(r.createdAt) }}</span>
               </RouterLink>
             </div>
@@ -370,7 +377,6 @@ const reqChip = (r) => {
 
         <section v-else-if="reqView === 'open'" aria-labelledby="h-open">
           <h2 id="h-open" class="visually-hidden">Đang xét duyệt</h2>
-          <p v-if="openOthers.length" class="meta num chips-meta">{{ openOthers.length }} đề nghị {{ reqHasTasks ? 'ở bước của người khác hoặc tạm hoãn' : 'đang chờ duyệt' }}</p>
           <States
             v-if="!openOthers.length"
             :icon="UserPlus"
@@ -384,6 +390,7 @@ const reqChip = (r) => {
               <StatusChip v-if="r.status === 'open'" tone="pending" label="Chờ Phòng Nhân sự" />
               <StatusChip v-else :status="r.status" />
               <span class="item__line num">{{ reqLine(r) }}</span>
+                <span v-if="r.reason" class="item__line reason">Lý do: {{ r.reason }}</span>
               <span class="item__meta">{{ r.requestedBy }} · gửi {{ relativeTime(r.createdAt) }}</span>
             </RouterLink>
           </div>
@@ -391,7 +398,6 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="h-done">
           <h2 id="h-done" class="visually-hidden">Đã xử lý</h2>
-          <p v-if="processedOthers.length" class="meta num chips-meta">{{ processedOthers.length }} đề nghị đã duyệt, từ chối hoặc đã tuyển đủ</p>
           <States v-if="!processedOthers.length" :icon="UserPlus" title="Chưa có đề nghị nào được xử lý" text="Đề nghị đã duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
             <RouterLink v-for="r in processedOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
@@ -399,6 +405,7 @@ const reqChip = (r) => {
               <StatusChip v-if="reqChip(r)" :tone="reqChip(r).tone" :label="reqChip(r).label" />
               <StatusChip v-else :status="r.status" />
               <span class="item__line num">{{ reqLine(r) }}</span>
+                <span v-if="r.reason" class="item__line reason">Lý do: {{ r.reason }}</span>
             </RouterLink>
           </div>
         </section>
@@ -479,18 +486,17 @@ const reqChip = (r) => {
 <style scoped>
 .switch { margin-block-end: 16px; }
 /* Duyệt nhiều đơn: ô chọn tất cả và cột ô chọn bên trái mỗi đơn (vùng chạm 48px). */
-.sel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 4px 8px; }
+.sel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; padding: 0 4px 8px; }
 .sel-check { display: inline-flex; align-items: center; gap: 10px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
 .sel-check input, .sel-row__check input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--brand-red); }
-.sel-count { margin-inline-start: auto; }
-.sel-row { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: stretch; }
+.sel-count { text-align: start; }
+.sel-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.sel-row:has(> .sel-row__check) { grid-template-columns: 48px minmax(0, 1fr); }
 .sel-row + .sel-row::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 12px; border-block-start: 1px solid var(--hairline); }
 .sel-row__check { display: grid; place-items: start center; padding-block-start: 16px; cursor: pointer; }
-.sel-row__item { padding-inline-start: 0; }
-.reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--ink); }
+.sel-row:has(> .sel-row__check) > .sel-row__item { padding-inline-start: 0; }
 .bulk-lead { margin-block-end: 16px; }
 .task + .task { margin-block-start: 20px; }
-.task__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; }
 .sentinel { min-block-size: 1px; margin-block-start: 12px; }
 
 .legend-note { padding-inline: 4px; margin-block: -4px 8px; }

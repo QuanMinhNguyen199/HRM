@@ -30,11 +30,6 @@ const shownOf = (g) => {
   return rest.slice(0, FIRST)
 }
 const hiddenIn = (g) => view.value === 'all' && g.articles.length > shownOf(g).length + (lead.value && g === groups.value[0] ? 1 : 0)
-const chipsMeta = computed(() => {
-  // Tổng số bài đã có ở đầu trang; ở "Tất cả" không nhắc lại.
-  if (view.value === 'all') return ''
-  return `${visible.value[0]?.articles.length ?? 0} bài`
-})
 function showGroup(g) {
   view.value = g.id
   document.getElementById('issue-chips')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
@@ -77,7 +72,6 @@ const when = computed(() => {
 
       <div v-if="groups.length > 1" id="issue-chips" class="chips-wrap">
         <FilterChips v-model="view" :options="chipOptions" legend="Chuyên mục" />
-        <p v-if="chipsMeta" class="meta num chips-meta">{{ chipsMeta }}</p>
       </div>
 
       <!-- Bài dẫn đầu: khối mực duy nhất của màn. Tiêu đề là link, vùng bấm phủ cả khối (stretched link). -->

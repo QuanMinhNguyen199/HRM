@@ -24,9 +24,9 @@ import { RES_STATUS, noticeText } from '@/lib/resignation.js'
 const { data, error, loading, run } = useAsync(() => api.listResignations())
 
 const GROUPS = {
-  todo: { label: 'Việc của bạn', empty: 'Không có việc nào cần bạn làm', meta: (n) => `${n} đơn cần bạn xử lý` },
-  active: { label: 'Đang xử lý', empty: 'Không có đơn nào đang chờ người khác', meta: (n) => `${n} đơn đang chờ người khác duyệt, bàn giao hoặc phỏng vấn` },
-  done: { label: 'Đã kết thúc', empty: 'Chưa có đơn nào kết thúc', meta: (n) => `${n} đơn: bàn giao và phỏng vấn xong, bị từ chối hoặc đã rút` },
+  todo: { label: 'Việc của bạn', empty: 'Không có việc nào cần bạn làm' },
+  active: { label: 'Đang xử lý', empty: 'Không có đơn nào đang chờ người khác' },
+  done: { label: 'Đã kết thúc', empty: 'Chưa có đơn nào kết thúc' },
 }
 const keys = ['todo', 'active', 'done']
 const rowsOf = (k) => {
@@ -124,6 +124,7 @@ const meta = (r) => [
               <span class="item__title">{{ r.employee.name }}</span>
               <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line num">{{ line(r) }}</span>
+              <span v-if="r.reasonCategory" class="item__line reason">Lý do: {{ r.reasonCategory }}<template v-if="r.reasonNote"> · {{ r.reasonNote }}</template></span>
               <span class="item__meta num"><template v-for="(m, i) in decideMeta(r)" :key="i"><template v-if="i"> · </template><strong v-if="m.key">{{ m.text }}</strong><template v-else>{{ m.text }}</template></template></span>
             </RouterLink>
           </div>
@@ -132,7 +133,6 @@ const meta = (r) => [
         <!-- Mỗi người nghỉ một dòng: việc cần làm ở dòng thứ hai (chữ đậm), ngày nghỉ gần nhất lên đầu. -->
         <section v-if="offboardRows.length" class="task" aria-labelledby="t-offboard">
           <h3 id="t-offboard" class="task__title">Phỏng vấn và bàn giao</h3>
-          <p class="meta chips-meta">Ngày nghỉ gần nhất xếp trước</p>
           <div class="group">
             <RouterLink v-for="r in offboardRows" :key="r.id" :to="{ name: 'resignation', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
@@ -149,7 +149,6 @@ const meta = (r) => [
 
       <section v-else aria-labelledby="g-title">
         <h2 id="g-title" class="visually-hidden">{{ GROUPS[view].label }}</h2>
-        <p v-if="rows.length" class="meta num chips-meta">{{ GROUPS[view].meta(rows.length) }}</p>
         <States v-if="!rows.length" :icon="DoorOpen" :title="GROUPS[view].empty" />
         <div v-else class="group">
           <RouterLink v-for="r in shown" :key="r.id" :to="{ name: 'resignation', params: { id: r.id } }" class="item">
@@ -157,6 +156,7 @@ const meta = (r) => [
             <span class="item__title">{{ r.employee.name }}</span>
             <StatusChip :tone="chipOf(r).tone" :label="chipOf(r).label" />
             <span class="item__line num">{{ line(r) }}</span>
+              <span v-if="r.reasonCategory" class="item__line reason">Lý do: {{ r.reasonCategory }}<template v-if="r.reasonNote"> · {{ r.reasonNote }}</template></span>
             <span class="item__meta num"><template v-for="(m, i) in meta(r)" :key="i"><template v-if="i"> · </template><strong v-if="m.key">{{ m.text }}</strong><template v-else>{{ m.text }}</template></template></span>
           </RouterLink>
         </div>
