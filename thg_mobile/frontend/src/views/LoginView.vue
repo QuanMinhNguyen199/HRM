@@ -1,28 +1,26 @@
 <script setup>
-import { FEATURES } from '@/lib/features.js'
-// Đăng nhập bằng email và mật khẩu Frappe HR. App nội bộ nên không có lựa chọn đăng nhập qua dịch vụ ngoài
-// (người dùng chốt ngày 11/12/2026, bỏ Keycloak/SSO).
-import { computed, nextTick, onMounted, ref } from 'vue'
+// Đăng nhập (16/12/2026, người dùng chốt phương án B): bản chạy thật đăng nhập bằng Keycloak qua trang đăng nhập của Frappe
+// (trang ngoài, app không vẽ), nên màn chỉ có một nút. Phần đầu là khối mực như thẻ phép ở Trang chủ, đường mặt cắt địa tầng
+// nét mảnh; nút đỏ nằm trên tấm trắng ở vùng ngón cái. Bản minh họa: nút đăng nhập bằng tài khoản thử đang chọn.
+import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Eye, EyeOff, LoaderCircle, CircleAlert, Info, X } from '@/lib/icons.js'
+import { LoaderCircle, CircleAlert, ChevronRight, SignIn } from '@/lib/icons.js'
 import { api } from '@/api/index.js'
 import { session } from '@/stores/session.js'
-import logoLight from '@/assets/thg-logo.png'
-// Nền tối: chữ THE HE của logo đổi từ xanh than sang trắng ấm để đọc được, phần đỏ giữ nguyên.
-import logoDark from '@/assets/thg-logo-on-dark.png'
-import { resolvedScheme } from '@/lib/theme.js'
-import { initials } from '@/lib/format.js'
-import { getLastUser, setLastUser, clearLastUser } from '@/lib/lastUser.js'
+import { FEATURES } from '@/lib/features.js'
+import { setStatusBar } from '@/lib/theme.js'
+// Khối mực luôn tối ở cả hai giao diện: dùng bản logo cho nền tối (chữ THE HE trắng ấm, phần đỏ giữ nguyên).
+import logoOnDark from '@/assets/thg-logo-on-dark.png'
+import BottomSheet from '@/components/BottomSheet.vue'
 
 const route = useRoute()
 const router = useRouter()
-// Bản minh họa: chọn nhanh một trong các tài khoản thử để xem phân quyền khác nhau.
-// Nhóm theo cấp để dễ phân biệt (người dùng 14/12/2026): tên vai trò đứng đầu dòng, tên người ở dòng phụ.
-// THG: Phòng Nhân sự làm luôn kế toán nên chỉ có một tài khoản HR Executive.
+const next = typeof route.query.next === 'string' && route.query.next.startsWith('/') && !route.query.next.startsWith('//') ? route.query.next : '/'
+
+// Bản minh họa: chọn một tài khoản thử để xem phân quyền khác nhau. Nhóm theo cấp (người dùng 14/12/2026).
 const ROLE_NOTE = {
   staff: { role: 'Nhân viên', does: 'Gửi đơn, xem bảng công và bản tin' },
   manager: { role: 'Trưởng bộ phận', does: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng' },
-  // Đơn xin nghỉ việc đang tạm ẩn (lib/features.js) thì không nhắc tới.
   director: { role: 'Ban Giám đốc', does: FEATURES.resignation ? 'Quản lý nhân viên và quyền, duyệt cuối nghỉ việc và tuyển dụng' : 'Quản lý nhân viên và quyền, duyệt cuối tuyển dụng' },
   hr: { role: 'Phòng Nhân sự', does: FEATURES.resignation ? 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
 }
@@ -33,137 +31,98 @@ const DEMO_GROUPS = [
 ]
 const accounts = api.isDemo && api.demoAccounts ? api.demoAccounts() : []
 const demoGroups = DEMO_GROUPS.map((g) => ({ ...g, list: accounts.filter((a) => g.keys.includes(a.key)) })).filter((g) => g.list.length)
-// Đã đăng nhập trên máy này: điền sẵn email, chỉ hỏi mật khẩu. Nút X để đổi sang tài khoản khác.
-const last = ref(getLastUser())
-// Bản minh họa: tài khoản thử đã bỏ (vd. Kế toán, 14/12/2026) thì quên luôn, không hiện thẻ của người không còn.
-if (api.isDemo && last.value && !accounts.some((a) => a.email === last.value.email)) {
-  clearLastUser()
-  last.value = null
-}
-const usr = ref(last.value?.email ?? (api.isDemo ? accounts.find((a) => a.key === 'manager')?.email ?? '' : ''))
-// Bản minh họa: chọn tài khoản thử khác thì thẻ tài khoản đổi theo.
-const lastName = computed(() => accounts.find((a) => a.email === usr.value)?.name ?? last.value?.name ?? '')
-const pwd = ref(api.isDemo ? 'demo' : '')
-const show = ref(false)
+const demoEmail = ref(accounts.find((a) => a.key === 'manager')?.email ?? accounts[0]?.email ?? '')
+const demoPick = computed(() => accounts.find((a) => a.email === demoEmail.value))
+const pickSheet = ref(null)
+
 const busy = ref(false)
 const error = ref('')
-const next = typeof route.query.next === 'string' && route.query.next.startsWith('/') && !route.query.next.startsWith('//') ? route.query.next : '/'
-
-async function switchAccount() {
-  clearLastUser()
-  last.value = null
-  if (!api.isDemo) usr.value = ''
+async function signIn() {
+  if (busy.value) return
   error.value = ''
-  await nextTick()
-  document.getElementById('usr')?.focus()
-}
-onMounted(() => {
-  if (last.value) document.getElementById('pwd')?.focus()
-})
-
-async function submit() {
-  error.value = ''
-  if (!usr.value.trim() || !pwd.value) {
-    error.value = 'Nhập email công ty và mật khẩu.'
-    document.getElementById(usr.value.trim() ? 'pwd' : 'usr')?.focus()
-    return
-  }
   busy.value = true
   try {
-    session.me = await api.login(usr.value.trim(), pwd.value)
-    setLastUser(usr.value.trim(), session.me?.name ?? '')
-    router.replace(next)
+    if (api.isDemo) {
+      session.me = await api.login(demoEmail.value, 'demo')
+      router.replace(next)
+    } else {
+      api.ssoLogin(next) // rời app sang trang đăng nhập; nút giữ trạng thái "Đang mở…" tới khi trang đổi
+      return
+    }
   } catch (e) {
-    error.value = e.status === 401 ? 'Email hoặc mật khẩu không đúng.' : e.message
-  } finally {
-    busy.value = false
+    error.value = e.message || 'Chưa đăng nhập được. Thử lại hoặc liên hệ Phòng Nhân sự.'
   }
+  busy.value = false
 }
+
+// Thanh trạng thái cùng màu khối mực khi ở màn này.
+// Quay lại bằng nút Back của trình duyệt sau khi đã sang trang đăng nhập: trang được khôi phục từ bộ nhớ đệm, bỏ trạng thái chờ.
+const onPageShow = (e) => { if (e.persisted) busy.value = false }
+onMounted(() => { setStatusBar('ink'); addEventListener('pageshow', onPageShow) })
+onUnmounted(() => { setStatusBar(null); removeEventListener('pageshow', onPageShow) })
 </script>
 
 <template>
   <main id="main" class="login">
-    <img :src="resolvedScheme === 'dark' ? logoDark : logoLight" alt="THE HE GEO" class="login__logo" width="117" height="30" />
-
-    <!-- Mặt cắt địa tầng với một lỗ khoan khảo sát: hình của "GEO" (địa kỹ thuật) trong tên công ty. Chỉ để trang trí. -->
-    <div class="login__art" aria-hidden="true">
-      <svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice">
-        <path v-for="(d, i) in STRATA" :key="i" :d="d" class="stratum" :style="{ '--i': i }" />
-        <path v-for="(d, i) in EDGES" :key="`e${i}`" :d="d" class="edge" :class="{ 'edge--ground': i === 0 }" />
-        <!-- Lỗ khoan: chấm trên mặt đất, nét đứt cắm xuống, chấm nhỏ ở chỗ chuyển lớp. -->
-        <g class="bore">
-          <line :x1="BORE_X" :y1="BORE_TOP" :x2="BORE_X" y2="200" />
-          <circle v-for="(y, i) in BORE_TICKS" :key="i" :cx="BORE_X" :cy="y" r="2" class="bore__tick" />
-          <circle :cx="BORE_X" :cy="BORE_TOP" r="4" />
-        </g>
-      </svg>
-    </div>
-
-    <div class="login__copy">
-      <h1 class="login__title">Việc nhân sự hằng ngày, ngay trên điện thoại</h1>
-      <p class="login__lead">{{ last ? 'Nhập mật khẩu để tiếp tục.' : 'Đăng nhập bằng email công ty và mật khẩu Frappe HR.' }}</p>
-    </div>
-
-    <form class="login__form" novalidate @submit.prevent="submit">
-      <!-- Tài khoản đã nhớ: hiện tên và email, ô email vẫn nằm trong form (ẩn) để trình quản lý mật khẩu điền đúng. -->
-      <div v-if="last" class="acct">
-        <span class="avatar" aria-hidden="true">{{ initials(lastName || usr) }}</span>
-        <span class="acct__body">
-          <span v-if="lastName" class="acct__name">{{ lastName }}</span>
-          <span class="acct__email">{{ usr }}</span>
-        </span>
-        <button type="button" class="icon-btn acct__switch" aria-label="Đổi tài khoản" @click="switchAccount">
-          <X :size="20" aria-hidden="true" />
-        </button>
-        <input id="usr" :value="usr" class="visually-hidden" type="email" name="usr" autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
+    <section class="login__hero" aria-labelledby="login-title">
+      <img :src="logoOnDark" alt="THE HE GEO" class="login__logo" width="117" height="30" />
+      <!-- Mặt cắt địa tầng với một lỗ khoan khảo sát: hình của "GEO" (địa kỹ thuật) trong tên công ty. Chỉ để trang trí. -->
+      <div class="login__art" aria-hidden="true">
+        <svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice">
+          <path v-for="(d, i) in EDGES" :key="i" :d="d" class="edge" :class="{ 'edge--ground': i === 0 }" />
+          <g class="bore">
+            <line :x1="BORE_X" :y1="BORE_TOP" :x2="BORE_X" y2="200" />
+            <circle v-for="(y, i) in BORE_TICKS" :key="i" :cx="BORE_X" :cy="y" r="2" />
+            <circle :cx="BORE_X" :cy="BORE_TOP" r="4" />
+          </g>
+        </svg>
       </div>
-      <div v-else class="field">
-        <label class="field__label" for="usr">Email công ty</label>
-        <input id="usr" v-model="usr" class="input" type="email" name="usr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" required />
-      </div>
-      <div class="field">
-        <label class="field__label" for="pwd">Mật khẩu</label>
-        <div class="pwd">
-          <input id="pwd" v-model="pwd" class="input" :type="show ? 'text' : 'password'" name="pwd" autocomplete="current-password" enterkeyhint="go" required />
-          <button type="button" class="icon-btn pwd__toggle" :aria-pressed="show" :aria-label="show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'" @click="show = !show">
-            <component :is="show ? EyeOff : Eye" :size="20" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+      <h1 id="login-title" class="login__title">Việc nhân sự hằng ngày, ngay trên điện thoại</h1>
+      <p class="login__lead">Đơn từ, chấm công, cơm trưa và bản tin của THG.</p>
+    </section>
 
-      <p v-if="error" class="notice notice--error" role="alert">
-        <CircleAlert :size="18" aria-hidden="true" />{{ error }}
-      </p>
-
-      <button type="submit" class="btn btn--primary btn--block login__pill" :disabled="busy">
-        <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-        {{ busy ? 'Đang đăng nhập…' : 'Đăng nhập' }}
+    <section class="login__sheet" aria-label="Đăng nhập">
+      <p v-if="error" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ error }}</p>
+      <button type="button" class="btn btn--primary btn--block login__btn" :disabled="busy" @click="signIn">
+        <LoaderCircle v-if="busy" :size="20" class="spin" aria-hidden="true" />
+        <SignIn v-else :size="20" aria-hidden="true" />
+        {{ busy ? (api.isDemo ? 'Đang đăng nhập…' : 'Đang mở trang đăng nhập…') : 'Đăng nhập' }}
       </button>
-      <p v-if="!accounts.length" class="meta login__help">Quên mật khẩu? Liên hệ Phòng Nhân sự.</p>
-    </form>
+      <!-- Bản minh họa: tài khoản thử mở trong bottom sheet, để màn giữ một nút như bản thật. -->
+      <button v-if="demoPick" type="button" class="row login__demo" aria-haspopup="dialog" @click="pickSheet.open()">
+        <span class="row__body">
+          <span class="row__sub">Tài khoản thử</span>
+          <span class="row__title">{{ ROLE_NOTE[demoPick.key]?.role }} · {{ demoPick.name }}</span>
+        </span>
+        <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+      </button>
+      <p class="login__help">Cần hỗ trợ? Liên hệ <strong>Phòng Nhân sự</strong></p>
+    </section>
 
-    <fieldset v-if="accounts.length" class="demo">
-      <legend class="demo__legend">Tài khoản thử</legend>
-      <div v-for="g in demoGroups" :key="g.key" class="demo__group" role="group" :aria-labelledby="`demo-${g.key}`">
-        <p :id="`demo-${g.key}`" class="demo__group-h">{{ g.label }}</p>
-        <div class="group">
-          <label v-for="a in g.list" :key="a.key" class="row demo__opt">
-            <span class="row__body">
-              <span class="row__title">{{ ROLE_NOTE[a.key]?.role }}</span>
-              <span class="row__sub"><span class="demo__who">{{ a.name }}</span> · {{ ROLE_NOTE[a.key]?.does }}</span>
-            </span>
-            <input v-model="usr" type="radio" name="demo-account" :value="a.email" class="radio-dot" />
-          </label>
+    <BottomSheet v-if="demoPick" ref="pickSheet" title="Tài khoản thử">
+      <fieldset class="demo">
+        <legend class="visually-hidden">Chọn tài khoản thử</legend>
+        <div v-for="g in demoGroups" :key="g.key" class="demo__group" role="group" :aria-labelledby="`demo-${g.key}`">
+          <p :id="`demo-${g.key}`" class="demo__group-h">{{ g.label }}</p>
+          <div class="group">
+            <label v-for="a in g.list" :key="a.key" class="row demo__opt">
+              <span class="row__body">
+                <span class="row__title">{{ ROLE_NOTE[a.key]?.role }}</span>
+                <span class="row__sub"><span class="demo__who">{{ a.name }}</span> · {{ ROLE_NOTE[a.key]?.does }}</span>
+              </span>
+              <input v-model="demoEmail" type="radio" name="demo-account" :value="a.email" class="radio-dot" @change="pickSheet.close()" />
+            </label>
+          </div>
         </div>
-      </div>
-      <p class="meta demo__note"><Info :size="14" aria-hidden="true" /> Dữ liệu giả lập. Mật khẩu nào cũng vào được.</p>
-    </fieldset>
+        <p class="meta demo__note">Dữ liệu giả lập, không cần mật khẩu.</p>
+      </fieldset>
+    </BottomSheet>
   </main>
 </template>
 
 <script>
 // Mặt cắt địa tầng: các lớp đất lượn nhẹ, sinh một lần từ công thức cố định (không ngẫu nhiên) để hình giống nhau mọi lần mở.
-// Lớp càng sâu càng đậm. Lỗ khoan cắm từ mặt đất xuống, vạch ngang đánh dấu chỗ chuyển lớp.
+// Trên khối mực chỉ vẽ nét mép lớp và lỗ khoan, không tô nền lớp.
 const W = 400
 const LAYERS = [
   { base: 92, amp: [7, 4], phase: 0.2 },
@@ -175,7 +134,7 @@ const edgeY = (l, x) => l.base + l.amp[0] * Math.sin((x / W) * Math.PI * 2 * 0.9
 function edge(l) {
   const n = 24
   const pts = Array.from({ length: n + 1 }, (_, j) => [(j / n) * W, edgeY(l, (j / n) * W)])
-  // Đường cong Catmull-Rom qua các điểm mép trên, đổi sang Bézier bậc ba, rồi khép xuống đáy khung.
+  // Đường cong Catmull-Rom qua các điểm mép trên, đổi sang Bézier bậc ba.
   let d = `M${pts[0][0]} ${pts[0][1].toFixed(1)}`
   for (let j = 0; j < n; j++) {
     const p0 = pts[Math.max(j - 1, 0)], p1 = pts[j], p2 = pts[j + 1], p3 = pts[Math.min(j + 2, n)]
@@ -186,68 +145,58 @@ function edge(l) {
   return d
 }
 const EDGES = LAYERS.map(edge)
-const STRATA = EDGES.map((d) => `${d}L${W} 200L0 200Z`)
 const BORE_X = 292
 const BORE_TICKS = LAYERS.slice(1).map((l) => +edgeY(l, BORE_X).toFixed(1))
 const BORE_TOP = +edgeY(LAYERS[0], BORE_X).toFixed(1)
 </script>
 
 <style scoped>
+/* Cả màn nền khối mực; tấm trắng chứa nút nằm dưới, bo hai góc trên như bottom sheet. */
 .login {
   min-block-size: 100dvh;
-  max-inline-size: 440px; margin-inline: auto;
-  padding: calc(24px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
   display: flex; flex-direction: column;
-  overflow-x: clip;
+  background: var(--ink-block);
 }
-.login__logo { display: block; align-self: flex-start; block-size: 30px; inline-size: auto; position: relative; z-index: 1; }
-
-/* Hình chiếm phần trống phía trên, tràn hai mép màn; co lại khi màn thấp hoặc khi mở form. */
+/* Khối mực luôn tối ở cả hai giao diện: đặt color-scheme riêng và khai báo lại màu chữ (modern-web-guidance,
+   component-specific-light-dark-theme). */
+.login__hero {
+  color-scheme: only dark;
+  color: var(--on-ink);
+  flex: 1 1 auto;
+  display: flex; flex-direction: column;
+  padding: calc(20px + var(--safe-top)) max(24px, var(--safe-right)) 28px max(24px, var(--safe-left));
+}
+.login__logo { display: block; align-self: flex-start; block-size: 30px; inline-size: auto; }
+/* Hình chiếm phần trống giữa logo và tiêu đề, tràn hai mép; co lại khi màn thấp (chữ to, iPhone SE). */
 .login__art {
-  flex: 1 1 150px; min-block-size: 96px; max-block-size: 240px;
-  margin-block: 0 12px; margin-inline: -24px;
+  flex: 1 1 160px; min-block-size: 72px; max-block-size: 300px;
+  margin: 16px calc(-1 * max(24px, var(--safe-left))) 20px;
   position: relative;
-  /* Lớp sâu nhất tan dần vào nền trang ở mép dưới, để tiêu đề không bị một mảng xám chặn ngang. */
-  mask-image: linear-gradient(to bottom, #000 62%, transparent);
 }
 .login__art svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
-/* Bốn bậc xám trung tính, lớp sâu đậm hơn; ranh giới lớp là nét mực mảnh như bản vẽ mặt cắt.
-   Không dùng đỏ thương hiệu (chỉ cho nút chính). */
-.stratum:nth-child(1) { fill: var(--stratum-1); }
-.stratum:nth-child(2) { fill: var(--stratum-2); }
-.stratum:nth-child(3) { fill: var(--stratum-3); }
-.stratum:nth-child(4) { fill: var(--stratum-4); }
-.edge { fill: none; stroke: var(--stratum-edge); stroke-opacity: 0.28; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.edge--ground { stroke-opacity: 0.6; }
-.bore line { stroke: var(--ink-block); stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.bore circle { fill: var(--ink-block); }
-
-.login__copy { margin-block-end: 24px; }
+.edge { fill: none; stroke: var(--on-ink-2); stroke-opacity: 0.35; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.edge--ground { stroke-opacity: 0.7; }
+.bore line { stroke: var(--on-ink); stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.bore circle { fill: var(--on-ink); }
 .login__title { font-size: var(--fs-page); font-weight: 600; letter-spacing: -0.02em; line-height: var(--lh-page); text-wrap: balance; }
-.login__lead { color: var(--text-2); margin-block-start: 8px; text-wrap: pretty; }
+.login__lead { color: var(--on-ink-2); margin-block-start: 8px; text-wrap: pretty; }
 
-.login__form { display: grid; gap: 16px; }
-.acct {
-  display: flex; align-items: center; gap: 12px;
-  padding: 8px 4px 8px 12px; border-radius: var(--r-lg); background: var(--surface);
+.login__sheet {
+  background: var(--paper); color: var(--ink);
+  border-start-start-radius: var(--r-sheet); border-start-end-radius: var(--r-sheet);
+  padding: 28px max(24px, var(--safe-right)) calc(20px + var(--safe-bottom)) max(24px, var(--safe-left));
+  display: grid; gap: 16px;
 }
-.acct__body { flex: 1 1 auto; min-inline-size: 0; display: grid; }
-.acct__name { font-weight: 600; line-height: var(--lh-row); }
-.acct__email { color: var(--text-2); font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); overflow-wrap: anywhere; }
-.acct__switch { flex: none; }
-.login__pill { border-radius: var(--r-pill); margin-block-start: 4px; }
-.login__help { padding-inline: 4px; }
-.pwd { position: relative; }
-.pwd .input { padding-inline-end: 52px; }
-.pwd__toggle { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; }
+.login__btn { min-block-size: 56px; border-radius: var(--r-pill); font-size: var(--fs-row); }
+.login__help { text-align: center; text-wrap: balance; color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
+.login__help strong { color: var(--ink); font-weight: 600; }
+.login__demo { inline-size: 100%; text-align: start; background: var(--surface); border: 0; border-radius: var(--r-lg); font: inherit; color: inherit; cursor: pointer; }
 
-.demo { margin-block-start: 28px; }
-.demo__legend { font-weight: 600; margin-block-end: 8px; padding-inline: 4px; }
+.demo { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .demo__group + .demo__group { margin-block-start: 16px; }
 .demo__group-h { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-2); padding: 0 4px 6px; }
 .demo__who { color: var(--ink); font-weight: 500; white-space: nowrap; }
 .demo__opt { cursor: pointer; }
 .demo__opt:has(:checked) .row__title { font-weight: 600; }
-.demo__note { display: flex; align-items: flex-start; gap: 6px; padding: 8px 4px 0; }
-.demo__note svg { flex: none; margin-block-start: 0.2em; }
+.demo__note { padding: 12px 4px 0; }
 </style>

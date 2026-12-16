@@ -5,7 +5,7 @@
 //   Tiêu đề trên các cột ngày: tên chương trình, dòng dưới "(Từ ngày … đến ngày …)"; ô ngày chỉ ghi số ngày
 //   (25, 26, …, 1, 2, …) vì khoảng thời gian đã có ở tiêu đề.
 //   Cột: STT, Mã nhân viên, Tên nhân viên, mỗi ngày một cột (1 = có ăn, 0 = không ăn với mọi lý do: tự bỏ, làm từ
-//   xa, nghỉ, lễ, công tác; trống = cuối tuần hoặc chưa tới giờ chốt), TỔNG, Đơn giá thu hồi/suất/người, Thành tiền.
+//   xa, nghỉ, lễ, công tác; trống = cuối tuần hoặc chưa tới giờ chốt), TỔNG, Đơn giá thu hồi (đồng/người/suất), Thành tiền.
 //   Dòng 4 cộng số suất từng ngày. Cuối tuần, ngày lễ tô xám. Không có tổng trừ lương (người dùng chốt 16/12/2026).
 // Ô tổng dùng công thức như mẫu; số chuẩn để trả lương vẫn là số trong app (sửa sai làm trong app, không sửa file).
 // Dữ liệu là api.getLunchPeriod, giống nhau ở bản minh họa và Frappe.
@@ -36,7 +36,7 @@ export function lunchSheets(data) {
   const overDays = (v) => days.map((_, i) => (i === 0 ? { v, ...head } : head))
   const row1 = [{ v: 'STT', ...head }, { v: 'Mã nhân viên', ...head }, { v: 'Tên nhân viên', ...head },
     ...overDays(LUNCH_TITLE),
-    { v: 'TỔNG', ...head }, { v: 'Đơn giá thu hồi/suất/người', ...head }, { v: 'Thành tiền', ...head }]
+    { v: 'TỔNG', ...head }, { v: 'Đơn giá thu hồi\n(đồng/người/suất)', ...head }, { v: 'Thành tiền', ...head }]
   const row2 = [head, head, head, ...overDays(`(Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)})`), head, head, head]
   // Số ngày ghi dạng số (Excel không báo "số lưu dạng chữ").
   const row3 = [head, head, head, ...days.map((d) => ({ v: pd(d).day, s: off(d) ? STYLE.boxHeaderOff : STYLE.boxHeader })), head, head, head]
@@ -61,7 +61,7 @@ export function lunchSheets(data) {
     ...[0, 1, 2, cTotal, cPrice, cAmount].map((c) => `${col(c)}1:${col(c)}${HEAD_ROWS}`)]
   return [{
     name: `Quỹ cơm kỳ ${monthLabel(data.month).replace('/', '.')}`,
-    cols: [6, 14, 24, ...days.map(() => 4.3), 8, 14, 13],
+    cols: [6, 14, 24, ...days.map(() => 4.3), 8, 17, 13],
     // Tiêu đề dài xuống hai dòng trong vùng cột ngày; Excel không tự giãn dòng có ô gộp nên đặt sẵn chiều cao.
     rows, merges, freeze: { rows: HEAD_ROWS + 1, cols: 3 }, heights: { 1: 32 },
   }]

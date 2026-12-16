@@ -81,6 +81,7 @@ export {
   PhWifiSlash as WifiOff,
   PhX as X,
   PhXCircle as CircleX, // kết quả đơn bị từ chối (Thông báo)
+  PhSignIn as SignIn, // nút Đăng nhập bằng tài khoản công ty
   PhPersonSimpleWalk as Walk, // Ra ngoài (tách khỏi DoorOpen của Nghỉ việc)
   PhMagnifyingGlass as MagnifyingGlass, // tìm nhân viên
   PhFileXls as FileXls, // xuất Excel chấm công

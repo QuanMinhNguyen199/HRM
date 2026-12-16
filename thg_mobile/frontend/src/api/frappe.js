@@ -59,6 +59,12 @@ export async function getSession() {
   try { return await call('get_session') } catch (e) { if (e.auth) return null; throw e }
 }
 export const login = (usr, pwd) => request('/api/method/login', { body: { usr, pwd } }).then(() => call('get_session'))
+// Đăng nhập Keycloak (16/12/2026): mở trang đăng nhập của Frappe, nơi Social Login Key Keycloak hiện nút đăng nhập; đăng nhập
+// xong Frappe đưa người dùng về lại đúng màn đang mở trong app (redirect-to). Trang ngoài, app không vẽ.
+export function ssoLogin(next = '/') {
+  const back = __ROUTER_BASE__.replace(/\/$/, '') + next
+  location.assign(`/login?redirect-to=${encodeURIComponent(back)}`)
+}
 export const logout = () => request('/api/method/logout', { method: 'GET' })
 export const resetDemo = () => {}
 

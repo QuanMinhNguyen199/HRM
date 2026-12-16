@@ -5,6 +5,9 @@ import { ref, computed } from 'vue'
 
 const KEY = 'thg-color-scheme'
 const PAPER = { light: '#ffffff', dark: '#121212' } // --paper của từng giao diện, cho thanh trạng thái
+// Màn có phần đầu nền tối (Đăng nhập: khối mực) đổi thanh trạng thái theo, rời màn thì trả về --paper.
+const BARS = { ink: { light: '#172337', dark: '#262626' } } // --ink-block của từng giao diện
+let bar = null
 
 const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
 const read = () => { try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : 'system' } catch { return 'system' } }
@@ -25,8 +28,14 @@ function apply() {
   const tags = document.querySelectorAll('meta[name="theme-color"]')
   tags.forEach((m) => {
     const own = m.media?.includes('dark') ? 'dark' : 'light'
-    m.content = PAPER[v === 'system' ? own : resolved]
+    m.content = (BARS[bar] ?? PAPER)[v === 'system' ? own : resolved]
   })
+}
+
+// 'ink' khi màn có đầu nền khối mực, null để trở lại màu nền trang.
+export function setStatusBar(kind) {
+  bar = kind && BARS[kind] ? kind : null
+  apply()
 }
 
 export function setColorScheme(v) {
