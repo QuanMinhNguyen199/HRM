@@ -10,7 +10,6 @@ import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
-import { fmtDate } from '@/lib/dates.js'
 import { fmtNumber, initials } from '@/lib/format.js'
 import { WD_STATUS, monthLabel } from '@/lib/workdays.js'
 
@@ -28,18 +27,19 @@ const period = useAsync(() => (month.value ? api.getWorkdayPeriod(month.value) :
 watch(month, (m) => m && period.run(), { immediate: true })
 
 const rows = computed(() => period.data.value?.rows ?? [])
-const count = (st) => rows.value.filter((r) => r.status === st).length
 const GROUPS = [
   { key: 'disputed', title: 'Báo sai' },
   { key: 'pending', title: 'Chờ xác nhận' },
   { key: 'confirmed', title: 'Đã xác nhận' },
 ]
 const groups = computed(() => GROUPS.map((g) => ({ ...g, rows: rows.value.filter((r) => r.status === g.key) })).filter((g) => g.rows.length))
-const summary = computed(() => [
-  count('disputed') && { key: true, text: `${count('disputed')} báo sai` },
-  count('pending') && { text: `${count('pending')} chờ xác nhận` },
-  count('confirmed') && { text: `${count('confirmed')} đã xác nhận` },
-].filter(Boolean))
+// Số phiếu của nhóm nằm cạnh tiêu đề nhóm (16/12/2026), không còn dòng tóm tắt riêng lặp lại tên nhóm.
+// Công chỉ ghi khi chưa đủ công chuẩn; đủ công thì dòng không nhắc.
+const workLine = (r) => [
+  r.worked !== r.standard && `Công ${fmtNumber(r.worked)}/${fmtNumber(r.standard)}`,
+  r.leave && `nghỉ ${fmtNumber(r.leave)} ngày`,
+  r.employee.department,
+].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -53,9 +53,6 @@ const summary = computed(() => [
         <select id="ky" v-model="month" class="select num">
           <option v-for="m in months" :key="m" :value="m">Tháng {{ monthLabel(m) }}</option>
         </select>
-        <span v-if="period.data.value" class="field__hint num">
-          Từ {{ fmtDate(period.data.value.from) }} đến hết {{ fmtDate(period.data.value.to) }}. Phiếu tự phát hành ngày 25, kỳ tới vào {{ fmtDate(periods.data.value.nextPublish) }}.
-        </span>
       </div>
 
       <States v-if="period.loading.value && !period.data.value" kind="loading" :rows="3" />
@@ -64,19 +61,18 @@ const summary = computed(() => [
         v-else-if="period.data.value && !rows.length"
         :icon="ClipboardCheck"
         title="Kỳ này chưa có phiếu"
-        text="Phiếu tự phát hành lúc 00:30 ngày 25, tổng hợp từ bảng công và đơn nghỉ đã duyệt. Mỗi người nhận thông báo để xác nhận hoặc báo sai."
+        text="Phiếu tự phát hành lúc 00:30 ngày 25 từ bảng công và đơn nghỉ đã duyệt, rồi báo mỗi người xác nhận hoặc báo sai."
       />
       <template v-else-if="rows.length">
-        <p class="meta num chips-meta"><template v-for="(m, i) in summary" :key="i"><template v-if="i"> · </template><strong v-if="m.key">{{ m.text }}</strong><template v-else>{{ m.text }}</template></template></p>
         <section v-for="g in groups" :key="g.key" class="grp" :aria-labelledby="`g-${g.key}`">
-          <h2 :id="`g-${g.key}`" class="grp__title">{{ g.title }}</h2>
+          <h2 :id="`g-${g.key}`" class="grp__title grp__title--count">{{ g.title }} <span class="meta num">{{ g.rows.length }} phiếu</span></h2>
           <div class="group">
             <RouterLink v-for="r in g.rows" :key="r.id" :to="{ name: 'workday', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
               <span class="item__title">{{ r.employee.name }}</span>
               <StatusChip v-if="g.key === 'disputed'" :tone="WD_STATUS.disputed.tone" :label="WD_STATUS.disputed.label" />
               <ChevronRight v-else :size="20" class="row__chev item__end" aria-hidden="true" />
-              <span class="item__line num">Công {{ fmtNumber(r.worked) }}/{{ fmtNumber(r.standard) }}<template v-if="r.leave"> · nghỉ {{ fmtNumber(r.leave) }} ngày</template><template v-if="r.employee.department"> · {{ r.employee.department }}</template></span>
+              <span v-if="workLine(r)" class="item__line num">{{ workLine(r) }}</span>
               <span v-if="r.note" class="item__meta note">{{ r.note }}</span>
             </RouterLink>
           </div>
@@ -89,6 +85,6 @@ const summary = computed(() => [
 <style scoped>
 .pick { margin-block-end: 16px; }
 .grp + .grp { margin-block-start: 20px; }
-.grp__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; }
+.grp__title--count { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .note { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

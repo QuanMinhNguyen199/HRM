@@ -86,13 +86,13 @@ async function submit() {
     <States v-else-if="optsError && !opts" kind="error" :error="optsError" @retry="run" />
 
     <template v-else-if="opts.active">
-      <States :icon="DoorOpen" title="Bạn đã có một đơn xin nghỉ việc" text="Đơn đang được xử lý hoặc đã duyệt. Muốn đổi ngày nghỉ, rút đơn cũ khi chưa duyệt xong hoặc liên hệ Phòng Nhân sự." />
+      <States :icon="DoorOpen" title="Bạn đã có đơn xin nghỉ việc" text="Muốn đổi ngày nghỉ, rút đơn khi chưa duyệt xong hoặc liên hệ Phòng Nhân sự." />
       <RouterLink :to="{ name: 'resignation', params: { id: opts.active } }" class="btn btn--primary btn--block">Xem đơn đã gửi</RouterLink>
     </template>
 
     <form v-else id="res-form" novalidate class="stack" @submit.prevent="review">
       <p v-if="guard.restored.value" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đơn bạn đang soạn dở.
+        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đơn đang soạn dở.
       </p>
 
       <div class="form-card">
@@ -104,15 +104,14 @@ async function submit() {
         </dl>
         <div class="field">
           <label class="field__label" for="lastDay">Ngày làm việc cuối <span class="field__req" aria-hidden="true">*</span></label>
-          <DateInput id="lastDay" v-model="form.lastDay" type="date" :min="opts.today" required :aria-invalid="!!err('lastDay') || undefined" aria-describedby="lastDay-note lastDay-err" @change="clearErr('lastDay')" @input="clearErr('lastDay')" />
+          <DateInput id="lastDay" v-model="form.lastDay" type="date" :min="opts.today" required :aria-invalid="!!err('lastDay') || undefined" aria-describedby="lastDay-err" @change="clearErr('lastDay')" @input="clearErr('lastDay')" />
           <span v-if="err('lastDay')" id="lastDay-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('lastDay') }}</span>
           <template v-else-if="notice && notice.given != null">
             <p v-if="notice.short" id="lastDay-note" class="notice notice--warn" role="status">
               <CircleAlert :size="18" aria-hidden="true" />
-              <span>Mới báo trước {{ notice.given }}/{{ notice.required }}&nbsp;{{ unitText(notice.unit) }}. Đơn vẫn gửi được, người duyệt sẽ thấy lưu ý này. Đủ báo trước nếu làm&nbsp;đến&nbsp;<span class="num">{{ fmtDate(earliest) }}</span>.</span>
+              <span>Mới báo trước {{ notice.given }}/{{ notice.required }}&nbsp;{{ unitText(notice.unit) }}. Đơn vẫn gửi được, người duyệt sẽ thấy. Làm&nbsp;đến&nbsp;<span class="num">{{ fmtDate(earliest) }}</span> thì đủ báo trước.</span>
             </p>
-            <span v-else-if="notice.required == null" id="lastDay-note" class="field__hint">Phòng Nhân sự sẽ kiểm tra thời hạn báo trước.</span>
-            <span v-else-if="notice.required > 0" id="lastDay-note" class="field__hint num">Đủ báo trước: {{ notice.given }}/{{ notice.required }}&nbsp;{{ unitText(notice.unit) }}.</span>
+
           </template>
         </div>
       </div>
@@ -131,8 +130,8 @@ async function submit() {
             {{ form.reasonCategory === 'Khác' ? 'Ghi rõ lý do' : 'Ghi chú' }}
             <span v-if="form.reasonCategory === 'Khác'" class="field__req" aria-hidden="true">*</span>
           </label>
-          <textarea id="reasonNote" v-model="form.reasonNote" class="textarea" rows="3" maxlength="1000" :required="form.reasonCategory === 'Khác'" :aria-invalid="!!err('reasonNote') || undefined" aria-describedby="reasonNote-hint reasonNote-err" @input="clearErr('reasonNote')" />
-          <span id="reasonNote-hint" class="field__hint">Chỉ người duyệt và Phòng Nhân sự đọc được.</span>
+          <textarea id="reasonNote" v-model="form.reasonNote" class="textarea" rows="3" maxlength="1000" :required="form.reasonCategory === 'Khác'" :aria-invalid="!!err('reasonNote') || undefined" aria-describedby="reasonNote-err" @input="clearErr('reasonNote')" />
+
           <span v-if="err('reasonNote')" id="reasonNote-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reasonNote') }}</span>
         </div>
       </div>
@@ -144,14 +143,14 @@ async function submit() {
         </div>
         <div class="field">
           <label class="field__label" for="handoverNotes">Việc cần bàn giao</label>
-          <textarea id="handoverNotes" v-model="form.handoverNotes" class="textarea" rows="3" maxlength="2000" aria-describedby="handoverNotes-hint" />
-          <span id="handoverNotes-hint" class="field__hint">Đầu việc, tài liệu, tài khoản đang giữ.</span>
+          <textarea id="handoverNotes" v-model="form.handoverNotes" class="textarea" rows="3" maxlength="2000"  />
+
         </div>
       </div>
 
       <p class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
-        <span>Đơn trên app để báo trước cho người duyệt. Bạn vẫn cần ký đơn giấy và nộp cho Phòng Nhân sự.</span>
+        <span>Đơn trên app để báo trước. Bạn vẫn cần ký đơn giấy và nộp cho Phòng Nhân sự.</span>
       </p>
 
       <section class="section" aria-labelledby="flow-title">
@@ -176,7 +175,7 @@ async function submit() {
 
   <BottomSheet ref="confirmSheet" title="Gửi đơn xin nghỉ việc?">
     <template v-if="opts && form.lastDay">
-      <p class="lead">Làm đến <strong class="num">{{ fmtDate(form.lastDay) }}</strong>. Đơn tới {{ opts.approvers[0] }} trước. Bạn rút được đơn khi chưa duyệt xong. Nhớ ký đơn giấy và nộp cho Phòng Nhân sự.</p>
+      <p class="lead">Làm đến <strong class="num">{{ fmtDate(form.lastDay) }}</strong>. Đơn tới {{ opts.approvers[0] }} trước, bạn rút được khi chưa duyệt xong. Nhớ ký đơn giấy và nộp cho Phòng Nhân sự.</p>
       <p v-if="notice?.short" class="notice notice--warn confirm-warn">
         <CircleAlert :size="18" aria-hidden="true" />
         <span>Báo trước {{ notice.given }}/{{ notice.required }}&nbsp;{{ unitText(notice.unit) }}, thiếu so với hợp đồng.</span>

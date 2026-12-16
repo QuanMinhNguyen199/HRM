@@ -33,7 +33,7 @@ function validate() {
   for (const k of Object.keys(errors)) delete errors[k]
   if (!form.designation) errors.designation = 'Chọn vị trí cần tuyển.'
   if (!(Number(form.positions) >= 1)) errors.positions = 'Số lượng phải từ 1 trở lên.'
-  if (!form.reason.trim()) errors.reason = 'Viết ngắn gọn vì sao cần thêm người.'
+  if (!form.reason.trim()) errors.reason = 'Nhập lý do cần tuyển.'
   return Object.keys(errors).length === 0
 }
 
@@ -80,11 +80,11 @@ async function submit() {
         </dl>
         <div class="field">
           <label class="field__label" for="designation">Vị trí cần tuyển <span class="field__req" aria-hidden="true">*</span></label>
-          <select id="designation" v-model="form.designation" class="select" required :aria-invalid="!!err('designation') || undefined" aria-describedby="designation-hint designation-err" @change="clearErr('designation')">
+          <select id="designation" v-model="form.designation" class="select" required :aria-invalid="!!err('designation') || undefined" aria-describedby="designation-err" @change="clearErr('designation')">
             <option value="" disabled>Chọn vị trí</option>
             <option v-for="d in opts.designations" :key="d" :value="d">{{ d }}</option>
           </select>
-          <span id="designation-hint" class="field__hint">Không thấy vị trí cần tuyển? Liên hệ Phòng Nhân sự để thêm chức danh.</span>
+
           <span v-if="err('designation')" id="designation-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('designation') }}</span>
         </div>
         <div class="field-row">
@@ -103,23 +103,23 @@ async function submit() {
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="reason">Lý do cần tuyển <span class="field__req" aria-hidden="true">*</span></label>
-          <textarea id="reason" v-model="form.reason" class="textarea" rows="3" required :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-hint reason-err" @input="clearErr('reason')" />
-          <span id="reason-hint" class="field__hint">Ví dụ: thay người nghỉ việc, dự án mới, khối lượng việc tăng.</span>
+          <textarea id="reason" v-model="form.reason" class="textarea" rows="3" required :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-err" @input="clearErr('reason')" />
+
           <span v-if="err('reason')" id="reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reason') }}</span>
         </div>
         <div class="field">
           <label class="field__label" for="description">Yêu cầu chính</label>
-          <textarea id="description" v-model="form.description" class="textarea" rows="3" aria-describedby="description-hint" />
-          <span id="description-hint" class="field__hint">Kỹ năng và kinh nghiệm cần có. Phòng Nhân sự dùng phần này để viết tin tuyển dụng.</span>
+          <textarea id="description" v-model="form.description" class="textarea" rows="3"  />
+
         </div>
         <div class="field">
           <label class="field__label" for="compensation">Mức lương dự kiến</label>
           <div class="affix">
-            <input id="compensation" v-model="salaryText" class="input num affix__input" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" aria-describedby="compensation-hint" />
+            <input id="compensation" v-model="salaryText" class="input num affix__input" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done"  />
             <span class="affix__unit" aria-hidden="true">đ/tháng</span>
           </div>
           <!-- Đơn vị "đ/tháng" hiện cạnh ô nhưng ẩn với trình đọc màn hình, nên câu mô tả vẫn đọc đủ đơn vị. -->
-          <span id="compensation-hint" class="field__hint">Có thể để trống.<span class="visually-hidden"> Đơn vị: đồng mỗi tháng.</span></span>
+
         </div>
       </div>
 

@@ -119,9 +119,9 @@ async function submit() {
         </div>
         <div v-else class="field">
           <label class="field__label" for="comment">Nhận xét <span class="field__req" aria-hidden="true">*</span></label>
-          <textarea id="comment" v-model="form.comment" class="textarea" rows="5" maxlength="2000" required :aria-invalid="(submitted && !form.comment.trim()) || undefined" aria-describedby="comment-help comment-err" />
-          <span id="comment-help" class="field__hint">Nêu ví dụ cụ thể. Người được nhận xét đọc được nội dung này nhưng không thấy tên bạn.</span>
-          <span v-if="submitted && !form.comment.trim()" id="comment-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />Nhập nhận xét bằng chữ.</span>
+          <textarea id="comment" v-model="form.comment" class="textarea" rows="5" maxlength="2000" required :aria-invalid="(submitted && !form.comment.trim()) || undefined" aria-describedby="comment-err" />
+
+          <span v-if="submitted && !form.comment.trim()" id="comment-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />Nhập nhận xét.</span>
         </div>
       </div>
 
@@ -140,7 +140,7 @@ async function submit() {
   </div>
 
   <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ phần đang soạn?">
-    <p class="lead">Bạn chưa gửi nhận xét. Rời màn bây giờ thì phần vừa chấm và viết sẽ mất.</p>
+    <p class="lead">Nhận xét chưa gửi. Rời màn thì phần đã chấm và viết sẽ mất.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ phần đang soạn</button>

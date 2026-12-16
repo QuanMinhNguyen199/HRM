@@ -70,7 +70,7 @@ const note = ref('')
 const noteError = ref('')
 async function sendDispute() {
   if (!note.value.trim()) {
-    noteError.value = 'Ghi rõ ngày hoặc số nào chưa đúng để Kế toán kiểm tra.'
+    noteError.value = 'Ghi rõ ngày hoặc số chưa đúng.'
     await nextTick()
     document.getElementById('wd-note')?.focus()
     return
@@ -80,7 +80,7 @@ async function sendDispute() {
     w.value = await api.respondWorkday(w.value.id, 'disputed', note.value)
     disputeSheet.value.close()
     note.value = ''
-    toast('Đã gửi báo sai cho Kế toán', 'success')
+    toast('Đã gửi báo sai cho Phòng Nhân sự', 'success')
   } catch (e) {
     noteError.value = e.message
   } finally {
@@ -117,7 +117,7 @@ async function recompute() {
         <StatusChip :tone="status.tone" :label="status.label" />
         <h1 id="wd-title" class="head__title">{{ w.mine ? periodTitle(w.to) : w.employee.name }}</h1>
         <p v-if="!w.mine" class="meta">{{ [periodTitle(w.to), w.employee.department].filter(Boolean).join(' · ') }}</p>
-        <p class="meta num">Từ {{ fmtDate(w.from) }} đến hết {{ fmtDate(w.to) }} · có từ {{ fmtDate(instantToDate(w.publishedOn)) }}</p>
+        <p class="meta num">Từ {{ fmtDate(w.from) }} đến hết {{ fmtDate(w.to) }} · phát hành {{ fmtDate(instantToDate(w.publishedOn)) }}</p>
       </section>
 
       <section class="section" aria-labelledby="sum-title">
@@ -159,14 +159,14 @@ async function recompute() {
             <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
           </RouterLink>
         </div>
-        <p v-else-if="slips.data.value" class="text-card is-empty">Chưa có. Phiếu lương hiện ở đây sau khi Phòng Nhân sự gửi email phiếu lương.</p>
+        <p v-else-if="slips.data.value" class="text-card is-empty">Chưa có. Phiếu lương hiện sau khi Phòng Nhân sự gửi email.</p>
       </section>
 
       <section v-if="w.status !== 'pending'" class="section" aria-labelledby="resp-title">
         <h2 id="resp-title" class="section__title">{{ w.status === 'disputed' ? (w.mine ? 'Bạn đã báo sai' : 'Nội dung báo sai') : 'Đã xác nhận' }}</h2>
         <div class="text-card">
           <p v-if="w.note" class="pre">{{ w.note }}</p>
-          <p class="meta num">{{ w.status === 'disputed' ? 'Gửi' : 'Xác nhận' }} lúc {{ fmtDateTime(w.respondedOn) }}<template v-if="w.status === 'disputed' && w.mine"> · Kế toán sẽ kiểm tra và gửi lại phiếu</template></p>
+          <p class="meta num">{{ w.status === 'disputed' ? 'Gửi' : 'Xác nhận' }} lúc {{ fmtDateTime(w.respondedOn) }}<template v-if="w.status === 'disputed' && w.mine"> · Phòng Nhân sự sẽ kiểm tra và gửi lại phiếu</template></p>
         </div>
       </section>
     </template>
@@ -187,15 +187,15 @@ async function recompute() {
   <BottomSheet ref="disputeSheet" title="Báo sai ngày công">
     <div class="field">
       <label class="field__label" for="wd-note">Chỗ chưa đúng <span class="field__req" aria-hidden="true">*</span></label>
-      <textarea id="wd-note" v-model="note" class="textarea" rows="4" maxlength="1000" required :aria-invalid="!!noteError || undefined" aria-describedby="wd-note-hint wd-note-err" @input="noteError = ''" />
-      <span id="wd-note-hint" class="field__hint">Ví dụ: ngày 05/11 có đi làm nhưng ghi nghỉ không phép.</span>
+      <textarea id="wd-note" v-model="note" class="textarea" rows="4" maxlength="1000" required :aria-invalid="!!noteError || undefined" aria-describedby="wd-note-err" @input="noteError = ''" />
+
       <!-- Sai số suất ăn (16/12/2026): điền sẵn đầu câu để Kế toán biết sửa ở Cơm trưa. -->
       <button v-if="w?.lunchCount != null" type="button" class="btn btn--secondary btn--sm quick" @click="noteLunch">Sai số suất ăn</button>
       <span v-if="noteError" id="wd-note-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
     <template #footer>
       <button type="button" class="btn btn--primary btn--block" :disabled="busy" @click="sendDispute">
-        <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Gửi cho Kế toán
+        <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Gửi cho Phòng Nhân sự
       </button>
     </template>
   </BottomSheet>

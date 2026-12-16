@@ -40,7 +40,7 @@ const STATUS = {
   early: { label: 'Về sớm', short: 'Sớm', tone: 'warning', attention: true },
   incomplete: { label: 'Thiếu giờ ra', short: 'Thiếu', tone: 'warning', attention: true },
   working: { label: 'Chưa chấm ra', short: 'Đang làm', tone: 'neutral' },
-  wfh: { label: 'Làm từ xa', short: 'WFH', tone: 'info' },
+  wfh: { label: 'Làm từ xa', short: 'Từ xa', tone: 'info' },
   absent: { label: 'Vắng', short: 'Vắng', tone: 'rejected', attention: true },
   leave: { label: 'Nghỉ phép', short: 'Nghỉ', tone: 'neutral' },
   // Nghỉ nửa ngày đã duyệt (quy định 11/12/2026). Đơn cũ chưa ghi buổi: "Nghỉ nửa ngày".
@@ -188,7 +188,6 @@ const sel = computed(() => byDate.value.get(selected.value))
           </template>
         </fieldset>
 
-
         <!-- Chi tiết ngày đang chọn, nói bằng chữ. -->
         <div v-if="sel" class="detail" aria-live="polite">
           <div class="detail__head">
@@ -205,7 +204,6 @@ const sel = computed(() => byDate.value.get(selected.value))
             </div>
           </dl>
           <DayLeaveNote :day="sel" />
-          <p v-if="sel.personalOutingMinutes && sel.requiredOut" class="meta num">Việc riêng {{ fmtDuration(sel.personalOutingMinutes) }} · Giờ đủ công {{ requiredOutLabel(sel) }}</p>
           <p v-if="sel.adjusted" class="notice notice--info detail__adj">
             <Info :size="18" aria-hidden="true" />
             <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
@@ -246,7 +244,7 @@ const sel = computed(() => byDate.value.get(selected.value))
 
 .late { background: var(--surface); border-radius: var(--r-lg); padding: 18px 20px; display: grid; gap: 8px; }
 .late__title { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--text-2); }
-.late__value { font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+.late__value { font-size: var(--fs-page); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
 .bar { display: flex; block-size: 8px; border-radius: 4px; background: var(--skeleton); overflow: hidden; margin-block: 4px; }
 .bar__used { background: var(--data-used); }
 
@@ -308,7 +306,6 @@ const sel = computed(() => byDate.value.get(selected.value))
   .cal__short { display: none; }
   .cal__grid { gap: 4px; padding: 8px; }
 }
-
 
 .detail__holiday { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; }
 .detail { margin-block-start: 16px; background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }

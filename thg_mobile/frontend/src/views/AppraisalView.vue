@@ -24,7 +24,7 @@ const scores = computed(() => {
     { key: 'goal', label: 'Mục tiêu', value: m.goalScore, hint: m.goals?.length ? 'Theo tiến độ' : 'Chưa giao' },
     { key: 'self', label: 'Tự đánh giá', value: m.selfScore, hint: m.selfScore == null ? 'Chưa làm' : 'Bạn tự chấm' },
     { key: 'fb', label: 'Nhận xét', value: m.feedbackAvg, hint: `${m.feedbackReceived.length} phiếu` },
-  ]
+  ].filter((s) => s.value != null) // Ô chưa có điểm bỏ đi: mục Mục tiêu, Tự đánh giá, Nhận xét bên dưới đã nói chưa có.
 })
 const selfTodo = computed(() => mine.value?.status === 'open' && mine.value.selfScore == null)
 const hasTodo = computed(() => selfTodo.value || !!data.value?.tasks.length)
@@ -84,7 +84,7 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
       <section class="section" aria-labelledby="score-title">
         <h2 id="score-title" class="section__title">Điểm của bạn</h2>
         <div class="cycle">
-          <dl class="scores">
+          <dl v-if="scores.length" class="scores">
             <div v-for="s in scores" :key="s.key" class="score">
               <dt>{{ s.label }}</dt>
               <dd>
@@ -94,8 +94,8 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
             </div>
           </dl>
           <p class="meta">
-            <template v-if="mine.finalScore != null">Điểm tổng: <strong class="num">{{ fmtScore(mine.finalScore) }}/5</strong>, do Frappe HR tính theo công thức của kỳ.</template>
-            <template v-else>Điểm tổng có khi kỳ đánh giá khóa, do Frappe HR tính theo công thức của kỳ.</template>
+            <template v-if="mine.finalScore != null">Điểm tổng: <strong class="num">{{ fmtScore(mine.finalScore) }}/5</strong>, tính theo công thức của kỳ.</template>
+            <template v-else>Điểm tổng có khi kỳ đánh giá khóa, tính theo công thức của kỳ.</template>
           </p>
           <RouterLink v-if="!selfTodo" :to="{ name: 'self-appraisal' }" class="btn btn--secondary btn--block">
             {{ mine.status === 'open' ? 'Xem / sửa tự đánh giá' : 'Xem tự đánh giá' }}
@@ -115,9 +115,9 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 
       <section v-if="view === 'received'" aria-labelledby="fb-title">
         <h2 id="fb-title" class="visually-hidden">Nhận xét bạn đã nhận</h2>
-        <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét từ quản lý và đồng nghiệp sẽ hiện ở đây khi được gửi." />
+        <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét của trưởng bộ phận và đồng nghiệp sẽ hiện ở đây." />
         <template v-else>
-          <p class="meta chips-meta">Tên người nhận xét được ẩn theo quy định đánh giá.</p>
+
           <div class="group">
             <figure v-for="(f, i) in mine.feedbackReceived" :key="i" class="fb">
               <figcaption class="meta">Nhận xét {{ i + 1 }} · {{ relativeTime(f.at) }}</figcaption>
@@ -164,12 +164,12 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 .cycle { background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }
 .switch { margin-block-end: 12px; }
 /* Ba điểm đặt cạnh nhau, ngăn bằng đường mảnh, không lồng thẻ trong thẻ. */
-.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding-block-end: 12px; border-block-end: 1px solid var(--hairline); }
+.scores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding-block-end: 12px; border-block-end: 1px solid var(--hairline); }
 .score { min-inline-size: 0; padding-inline: 12px; }
 .score:first-child { padding-inline-start: 0; }
 .score + .score { border-inline-start: 1px solid var(--hairline); }
 @container page (inline-size < 18em) {
-  .scores { grid-template-columns: 1fr; gap: 10px; }
+  .scores { grid-auto-flow: row; grid-template-columns: 1fr; gap: 10px; }
   .score { padding-inline: 0; }
   .score + .score { border-inline-start: 0; }
 }
@@ -179,7 +179,6 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 .score__max { color: var(--text-3); font-weight: 600; margin-inline-start: 1px; }
 .score__hint { display: block; font-size: var(--fs-meta); color: var(--text-3); line-height: var(--lh-meta); }
 .cycle .btn { margin-block-start: 4px; }
-
 
 .fb { margin: 0; padding: 14px 16px; }
 .fb + .fb { border-block-start: 1px solid var(--hairline); }

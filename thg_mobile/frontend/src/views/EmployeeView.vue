@@ -25,7 +25,7 @@ const groups = computed(() => {
   return [
     // Giới tính: trường chuẩn Employee.gender của Frappe (Male/Female hoặc tên THG tự đặt).
     { title: 'Cá nhân', rows: [['Giới tính', GENDER[x.gender] ?? x.gender ?? '']] },
-    { title: 'Công việc', rows: [['Mã nhân viên', x.id], ['Công ty', x.company], ['Nơi làm việc', x.branch], ['Quản lý trực tiếp', x.reportsTo], ['Ca làm việc', x.shift]] },
+    { title: 'Công việc', rows: [['Mã nhân viên', x.id], ['Công ty', x.company], ['Nơi làm việc', x.branch], ['Trưởng bộ phận', x.reportsTo], ['Ca làm việc', x.shift]] },
     { title: 'Hợp đồng', rows: [['Loại', x.employmentType], ['Ngày vào làm', fmtDate(x.dateOfJoining)], ['Thâm niên', tenure.value]] },
   ]
 })
@@ -70,7 +70,7 @@ const groups = computed(() => {
           </div>
         </div>
       </section>
-      <p class="meta note">Thông tin lấy từ hồ sơ trên Frappe HR. Cần sửa, bạn liên hệ Phòng Nhân sự.</p>
+
     </template>
   </main>
 </template>

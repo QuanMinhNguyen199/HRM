@@ -54,10 +54,8 @@ const when = computed(() => {
     <template v-else-if="issue">
       <header class="masthead">
         <h1 class="masthead__title">{{ issue.title }}</h1>
-        <p v-if="issue.subtitle" class="masthead__sub">{{ issue.subtitle }}</p>
         <p class="masthead__meta num">
           <span class="nowrap">{{ when }}</span><template v-if="count"> · <span class="nowrap">{{ count }} bài</span></template>
-          <template v-if="issue.publisher || issue.classification"><br />{{ [issue.publisher, issue.classification].filter(Boolean).join(' · ') }}</template>
         </p>
         <p v-if="issue.summary" class="masthead__sum">{{ issue.summary }}</p>
       </header>
@@ -98,7 +96,7 @@ const when = computed(() => {
       </section>
 
       <footer v-if="issue.sources?.length" class="sources">
-        <h2 class="sources__title">Nguồn trong tuần</h2>
+        <h2 class="sources__title">Nguồn</h2>
         <p class="meta">{{ issue.sources.join(' · ') }}</p>
       </footer>
     </template>
@@ -109,10 +107,9 @@ const when = computed(() => {
 .pages { display: grid; gap: 8px; }
 .page-img { inline-size: 100%; block-size: auto; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--hairline); }
 
-/* Đầu số bản tin: tên số lớn như bìa, ngày và đơn vị phát hành gom vào một khối meta, rồi đoạn giới thiệu. */
+/* Đầu số bản tin: tên số lớn như bìa, dòng ngày và số bài, rồi đoạn giới thiệu. */
 .masthead { padding: 8px 4px 20px; display: grid; gap: 6px; }
 .masthead__title { font-size: var(--fs-page); font-weight: 600; line-height: var(--lh-page); letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: break-word; }
-.masthead__sub { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
 .masthead__meta { color: var(--text-3); font-size: var(--fs-meta); line-height: var(--lh-meta); }
 .masthead__sum { margin-block-start: 8px; font-size: var(--fs-body); line-height: var(--lh-body); text-wrap: pretty; max-inline-size: 65ch; }
 

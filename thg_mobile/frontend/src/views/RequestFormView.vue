@@ -36,12 +36,6 @@ const blank = JSON.stringify(INITIAL[kind]?.() ?? {})
 const isDirty = () => JSON.stringify(form) !== blank
 const guard = useFormGuard(`draft-${kind}`, form, { isDirty })
 
-const REASON_HINT = {
-  wfh: 'Ví dụ: làm việc tại văn phòng khách hàng, nội dung công việc.',
-  checkin: 'Ví dụ: quên chấm công ra, máy chấm công lỗi.',
-  ot: 'Công việc cần làm ngoài giờ.',
-}
-
 const submitted = ref(false)
 const busy = ref(false)
 const serverError = ref('')
@@ -50,7 +44,6 @@ const err = (k) => (submitted.value ? errors[k] : '')
 const clearErr = (k) => delete errors[k]
 
 const otMinutes = computed(() => minutesBetween(form.fromTime, form.toTime))
-const rangeDays = computed(() => (form.from ? workingDaysBetween(form.from, form.to || form.from) : 0))
 const usesRange = kind === 'wfh'
 
 function onFromChange() {
@@ -74,7 +67,7 @@ function validate() {
     if (!form.date) errors.date = 'Chọn ngày làm thêm.'
     if (otMinutes.value <= 0) errors.toTime = 'Giờ kết thúc phải sau giờ bắt đầu.'
   }
-  if (!form.reason.trim()) errors.reason = 'Nhập lý do để người duyệt nắm thông tin.'
+  if (!form.reason.trim()) errors.reason = 'Nhập lý do.'
   return Object.keys(errors)
 }
 
@@ -138,7 +131,7 @@ async function submit() {
           </div>
           <span v-if="err('from')" id="from-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('from') }}</span>
           <span v-if="err('to')" id="to-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('to') }}</span>
-          <p v-if="rangeDays" class="meta num" aria-live="polite">{{ fmtNumber(rangeDays) }} ngày làm việc</p>
+
         </template>
 
         <!-- Sửa giờ vào – ra -->
@@ -151,14 +144,14 @@ async function submit() {
           <div class="field-row">
             <div class="field">
               <label class="field__label" for="timeIn">Giờ vào đúng</label>
-              <input id="timeIn" v-model="form.timeIn" type="time" class="input" :aria-invalid="!!err('timeIn') || undefined" aria-describedby="time-help timeIn-err" @change="clearErr('timeIn')" />
+              <input id="timeIn" v-model="form.timeIn" type="time" class="input" :aria-invalid="!!err('timeIn') || undefined" aria-describedby="timeIn-err" @change="clearErr('timeIn')" />
             </div>
             <div class="field">
               <label class="field__label" for="timeOut">Giờ ra đúng</label>
-              <input id="timeOut" v-model="form.timeOut" type="time" class="input" :aria-invalid="!!err('timeOut') || undefined" aria-describedby="time-help timeOut-err" @change="clearErr('timeOut')" />
+              <input id="timeOut" v-model="form.timeOut" type="time" class="input" :aria-invalid="!!err('timeOut') || undefined" aria-describedby="timeOut-err" @change="clearErr('timeOut')" />
             </div>
           </div>
-          <span id="time-help" class="field__hint">Để trống ô nào không cần sửa.</span>
+
           <span v-if="err('timeIn')" id="timeIn-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('timeIn') }}</span>
           <span v-if="err('timeOut')" id="timeOut-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('timeOut') }}</span>
         </template>
@@ -188,8 +181,8 @@ async function submit() {
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="reason">Lý do <span class="field__req" aria-hidden="true">*</span></label>
-          <textarea id="reason" v-model="form.reason" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-help reason-err" @input="clearErr('reason')" />
-          <span id="reason-help" class="field__hint">{{ REASON_HINT[kind] }}</span>
+          <textarea id="reason" v-model="form.reason" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-err" @input="clearErr('reason')" />
+
           <span v-if="err('reason')" id="reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reason') }}</span>
         </div>
         <dl class="kv">
@@ -216,7 +209,7 @@ async function submit() {
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ đơn</button>
-        <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Tiếp tục soạn</button>
+        <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>
   </BottomSheet>

@@ -48,7 +48,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disc
   <header ref="el" class="appbar" :class="{ 'appbar--large': large, 'is-scrolled': scrolled }">
     <div v-if="!session.online" class="appbar__offline" role="status">
       <WifiOff :size="16" aria-hidden="true" />
-      Mất kết nối mạng. Dữ liệu đang hiển thị có thể chưa mới nhất.
+      Mất kết nối mạng. Dữ liệu có thể chưa mới nhất.
     </div>
     <div class="appbar__inner">
       <button v-if="back" type="button" class="icon-btn appbar__back" aria-label="Quay lại" @click="goBack">

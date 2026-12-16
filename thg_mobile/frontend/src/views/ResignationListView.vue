@@ -24,7 +24,7 @@ import { RES_STATUS, noticeText } from '@/lib/resignation.js'
 const { data, error, loading, run } = useAsync(() => api.listResignations())
 
 const GROUPS = {
-  todo: { label: 'Việc của bạn', empty: 'Không có việc nào cần bạn làm' },
+  todo: { label: 'Việc của bạn', empty: 'Không có việc cần làm' },
   active: { label: 'Đang xử lý', empty: 'Không có đơn nào đang chờ người khác' },
   done: { label: 'Đã kết thúc', empty: 'Chưa có đơn nào kết thúc' },
 }
@@ -73,7 +73,7 @@ function interviewText(r) {
   if (e.status === 'scheduled') return { text: `Phỏng vấn: ${shortAt(e.at)}` }
   return { text: 'Phỏng vấn: đã xong' }
 }
-const clearText = (r) => (r.myClearanceLeft ? { key: true, text: `Bàn giao: còn ${r.myClearanceLeft} mục bạn kiểm` } : { text: 'Bàn giao: bạn đã kiểm xong' })
+const clearText = (r) => (r.myClearanceLeft ? { key: true, text: `Bàn giao: còn ${r.myClearanceLeft} mục cần kiểm` } : { text: 'Bàn giao: bạn đã kiểm xong' })
 const shortDate = (d) => fmtDate(d).slice(0, 5)
 // Chip hạn khi còn 3 ngày trở xuống tới ngày làm việc cuối (hoặc đã qua). Chữ nói rõ, không chỉ dựa vào màu.
 function dueChip(r) {
@@ -142,6 +142,7 @@ const meta = (r) => [
               <span v-else class="item__end due num">Làm đến {{ shortDate(r.lastDay) }}</span>
               <span v-if="interviewText(r)" class="item__line num"><strong v-if="interviewText(r).key">{{ interviewText(r).text }}</strong><template v-else>{{ interviewText(r).text }}</template></span>
               <span class="item__line num"><strong v-if="clearText(r).key">{{ clearText(r).text }}</strong><template v-else>{{ clearText(r).text }}</template></span>
+              <span v-if="r.reasonCategory" class="item__line reason">Lý do: {{ r.reasonCategory }}<template v-if="r.reasonNote"> · {{ r.reasonNote }}</template></span>
             </RouterLink>
           </div>
         </section>

@@ -1,109 +1,64 @@
 <script setup>
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ChevronRight, Newspaper, BriefcaseBusiness, FileUp, Plus, Building, MapPin } from '@/lib/icons.js'
+import { Newspaper, FileUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
-import Segmented from '@/components/Segmented.vue'
 import { api } from '@/api/index.js'
-import { hasRole, can } from '@/stores/session.js'
+import { can } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtRange, fmtDate, relativeTime } from '@/lib/dates.js'
+import { fmtRange, fmtDate } from '@/lib/dates.js'
 
-const route = useRoute()
-const router = useRouter()
-// Tin tuyển dụng chỉ dành cho Phòng Nhân sự và trưởng bộ phận; nhân viên chỉ thấy bản tin.
-const canSeeJobs = hasRole('hr') || hasRole('manager') || hasRole('director') || can('jobs.manage')
-const tab = computed({
-  get: () => (canSeeJobs && route.query.tab === 'jobs' ? 'jobs' : 'issues'),
-  set: (v) => router.replace({ query: v === 'jobs' ? { tab: 'jobs' } : {} }),
-})
+// Tin tức chỉ còn bản tin (16/12/2026). Tin tuyển dụng chuyển sang Quản lý → Tuyển dụng → Tin đăng;
+// link cũ /tin-tuc?tab=jobs được router chuyển sang đó.
 const issues = useAsync(() => api.listIssues())
-const jobs = useAsync(() => (canSeeJobs ? api.listJobs() : []))
-// Chỉ Phòng Nhân sự đăng bản tin và tin tuyển dụng; nhân viên khác chỉ xem.
-const isHr = computed(() => can('news.publish')) // nút đăng bản tin
-const canPostJobs = computed(() => can('jobs.manage'))
-const barAction = computed(() => {
-  if (tab.value === 'issues') return isHr.value ? { to: { name: 'issue-upload' }, icon: FileUp, aria: 'Đăng bản tin từ PDF' } : null
-  return canPostJobs.value ? { to: { name: 'job-new' }, icon: Plus, aria: 'Tạo tin tuyển dụng' } : null
-})
+// Chỉ Phòng Nhân sự đăng bản tin; nhân viên khác chỉ xem.
+const isHr = computed(() => can('news.publish'))
 // Một dòng meta: tuần (hoặc ngày phát hành), khoảng ngày và số bài.
 const issueMeta = (i) => {
   const head = i.week ? `Tuần ${i.week}/${i.year} · ${i.range ? fmtRange(i.range.from, i.range.to) : ''}` : `Ngày ${fmtDate(i.publishedOn)}`
   return i.parse === 'pages' ? `${head} · dạng ảnh trang` : `${head} · ${i.articleCount} bài`
 }
-const tabs = computed(() => [
-  { value: 'issues', label: 'Bản tin' },
-  ...(canSeeJobs ? [{ value: 'jobs', label: 'Tuyển dụng' }] : []),
-])
 </script>
 
 <template>
   <AppBar title="Tin tức" large>
-    <!-- Thao tác đăng của Phòng Nhân sự ở thanh trên, đổi theo phần đang xem; người đọc không thấy nút này. -->
-    <template v-if="barAction" #actions>
-      <RouterLink :to="barAction.to" class="bar-action" :aria-label="barAction.aria" :title="barAction.aria">
-        <component :is="barAction.icon" :size="24" aria-hidden="true" />
+    <!-- Thao tác đăng bản tin của Phòng Nhân sự ở thanh trên; người đọc không thấy nút này. -->
+    <template v-if="isHr" #actions>
+      <RouterLink :to="{ name: 'issue-upload' }" class="bar-action" aria-label="Đăng bản tin từ PDF" title="Đăng bản tin từ PDF">
+        <FileUp :size="24" aria-hidden="true" />
       </RouterLink>
     </template>
   </AppBar>
   <main id="main" class="page page--with-tabs">
-    <Segmented v-if="tabs.length > 1" v-model="tab" :options="tabs" legend="Loại tin" class="switch" />
-
-    <template v-if="tab === 'issues'">
-      <States v-if="issues.loading.value && !issues.data.value" kind="loading" :rows="2" />
-      <States v-else-if="issues.error.value && !issues.data.value" kind="error" :error="issues.error.value" @retry="issues.run" />
-      <States v-if="!issues.loading.value && !issues.error.value && !issues.data.value?.length" :icon="Newspaper" title="Chưa có bản tin nào" :text="isHr ? 'Bấm nút tải lên ở góc trên để đăng bản tin đầu tiên từ file PDF.' : 'Bản tin sẽ hiện ở đây khi Phòng Nhân sự đăng.'" />
-      <ul v-else-if="issues.data.value?.length" class="issues" role="list">
-        <!-- Số mới nhất là khối mực nổi bật kèm "Trong số này"; các số cũ là thẻ xám. Không ảnh minh họa.
-             Tên số là link, vùng bấm phủ cả thẻ (stretched link); từng bài trong "Trong số này" là link riêng nằm trên. -->
-        <li v-for="(i, k) in issues.data.value" :key="i.id">
-          <article class="issue" :class="{ 'issue--latest news-card': k === 0 }" :aria-labelledby="`iss-${i.id}`">
-            <h2 :id="`iss-${i.id}`" class="issue__title"><RouterLink :to="{ name: 'issue', params: { id: i.id } }" class="issue__link">{{ i.title }}</RouterLink></h2>
-            <p class="issue__meta num">{{ issueMeta(i) }}</p>
-            <p v-if="i.summary" class="issue__sum">{{ i.summary }}</p>
-            <div v-if="k === 0 && i.headlines?.length" class="inside">
-              <h3 :id="`in-${i.id}`" class="inside__h">Trong số này</h3>
-              <ul class="inside__list" role="list" :aria-labelledby="`in-${i.id}`">
-                <li v-for="h in i.headlines" :key="h.id">
-                  <RouterLink :to="{ name: 'article', params: { id: i.id, article: h.id } }" class="inside__link">
-                    <span class="inside__t">{{ h.title }}</span>
-                    <span v-if="h.source" class="inside__by">{{ h.source }}</span>
-                  </RouterLink>
-                </li>
-              </ul>
-            </div>
-          </article>
-        </li>
-      </ul>
-    </template>
-
-    <template v-else>
-      <States v-if="jobs.loading.value && !jobs.data.value" kind="loading" />
-      <States v-else-if="jobs.error.value && !jobs.data.value" kind="error" :error="jobs.error.value" @retry="jobs.run" />
-      <States
-        v-else-if="!jobs.data.value?.length"
-        :icon="BriefcaseBusiness"
-        title="Hiện chưa có vị trí nào đang tuyển"
-        :text="canPostJobs ? 'Bấm nút + ở góc trên, hoặc mở một đề nghị tuyển dụng đã duyệt trong tab Quản lý.' : 'Tin tuyển dụng nội bộ sẽ hiện ở đây khi Phòng Nhân sự đăng.'"
-      />
-      <div v-else class="group">
-        <RouterLink v-for="j in jobs.data.value" :key="j.id" :to="{ name: 'job', params: { id: j.id } }" class="item">
-          <span class="item__title">{{ j.title }}</span>
-          <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
-          <span class="item__line icon-facts">
-            <span v-if="j.department"><Building :size="16" aria-hidden="true" /><span class="visually-hidden">Bộ phận</span> {{ j.department }}</span>
-            <span v-if="j.location"><MapPin :size="16" aria-hidden="true" /><span class="visually-hidden">Địa điểm</span> {{ j.location }}</span>
-          </span>
-          <span class="item__meta">Đăng {{ relativeTime(j.postedAt ?? `${j.postedOn}T02:00:00Z`) }}</span>
-        </RouterLink>
-      </div>
-    </template>
+    <States v-if="issues.loading.value && !issues.data.value" kind="loading" :rows="2" />
+    <States v-else-if="issues.error.value && !issues.data.value" kind="error" :error="issues.error.value" @retry="issues.run" />
+    <States v-if="!issues.loading.value && !issues.error.value && !issues.data.value?.length" :icon="Newspaper" title="Chưa có bản tin" :text="isHr ? 'Bấm nút tải lên ở góc trên để đăng từ file PDF.' : 'Bản tin sẽ hiện ở đây khi Phòng Nhân sự đăng.'" />
+    <ul v-else-if="issues.data.value?.length" class="issues" role="list">
+      <!-- Số mới nhất là khối mực nổi bật kèm "Trong số này"; các số cũ là thẻ xám. Không ảnh minh họa.
+           Tên số là link, vùng bấm phủ cả thẻ (stretched link); từng bài trong "Trong số này" là link riêng nằm trên. -->
+      <li v-for="(i, k) in issues.data.value" :key="i.id">
+        <article class="issue" :class="{ 'issue--latest news-card': k === 0 }" :aria-labelledby="`iss-${i.id}`">
+          <h2 :id="`iss-${i.id}`" class="issue__title"><RouterLink :to="{ name: 'issue', params: { id: i.id } }" class="issue__link">{{ i.title }}</RouterLink></h2>
+          <p class="issue__meta num">{{ issueMeta(i) }}</p>
+          <p v-if="i.summary" class="issue__sum">{{ i.summary }}</p>
+          <div v-if="k === 0 && i.headlines?.length" class="inside">
+            <h3 :id="`in-${i.id}`" class="inside__h">Trong số này</h3>
+            <ul class="inside__list" role="list" :aria-labelledby="`in-${i.id}`">
+              <li v-for="h in i.headlines" :key="h.id">
+                <RouterLink :to="{ name: 'article', params: { id: i.id, article: h.id } }" class="inside__link">
+                  <span class="inside__t">{{ h.title }}</span>
+                  <span v-if="h.source" class="inside__by">{{ h.source }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+          </div>
+        </article>
+      </li>
+    </ul>
   </main>
 </template>
 
 <style scoped>
-.switch { margin-block-end: 16px; }
 .issues { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .issue {
   position: relative;

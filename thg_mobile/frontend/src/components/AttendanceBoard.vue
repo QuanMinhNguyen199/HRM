@@ -56,14 +56,8 @@ const restLine = computed(() => {
     [c((r) => r.status === 'holiday'), 'nghỉ theo lịch'],
   ].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(' · ')
 })
-const summary = computed(() => {
-  const n = (k) => rows.value.filter((r) => r.group === k).length
-  const parts = []
-  if (n('late')) parts.push(`${n('late')} đi muộn`)
-  if (n('absent')) parts.push(`${n('absent')} chưa chấm công`)
-  if (n('short')) parts.push(`${n('short')} về sớm hoặc thiếu giờ ra`)
-  return parts.join(' · ')
-})
+// Số người có trong ngày. Từng nhóm đã có tiêu đề riêng nên dòng tóm tắt không đếm lại theo nhóm (16/12/2026).
+const flagged = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
 
 const allowance = computed(() => month.data.value?.allowance ?? 120)
 const leftOf = (r) => Math.max(0, allowance.value - (r.monthShort ?? 0))
@@ -128,7 +122,7 @@ async function exportMonth() {
     // Tải phần dựng file khi cần, không làm nặng màn chấm công.
     const { downloadAttendanceExport, exportFileName } = await import('@/lib/attendanceExport.js')
     const how = await downloadAttendanceExport(data)
-    if (how !== 'cancelled') toast(`Đã tạo file ${exportFileName(data)}.`, 'success')
+    if (how !== 'cancelled') toast(`Đã tạo file ${exportFileName(data)}`, 'success')
   } catch (e) {
     exportError.value = `Chưa tạo được file. ${e.message ?? ''}`.trim()
   } finally {
@@ -171,10 +165,10 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
       <States v-else-if="day.error.value" kind="error" :error="day.error.value" @retry="day.run" />
       <template v-else-if="day.data.value">
         <!-- Ngày không có ai bất thường: chỉ một câu (khối .calm bên dưới), dòng tóm tắt này không nhắc lại. -->
-        <p v-if="!rows.length || summary || (isToday && waiting)" class="meta chips-meta num">
+        <p v-if="!rows.length || flagged || (isToday && waiting)" class="meta chips-meta num">
           <template v-if="!rows.length">Chưa có ai trong danh sách.</template>
-          <template v-else-if="summary"><strong>{{ summary }}</strong> trên {{ rows.length }} người</template>
-          <template v-if="isToday && waiting"><br v-if="!rows.length || summary" />{{ waiting }} người chưa chấm vào, trước 9:00 chưa tính muộn.</template>
+          <template v-else-if="flagged"><strong>{{ flagged }}</strong> trên {{ rows.length }} người cần chú ý</template>
+          <template v-if="isToday && waiting"><br v-if="!rows.length || flagged" />{{ waiting }} người chưa chấm vào, trước 9:00 chưa tính muộn.</template>
         </p>
 
         <section v-for="g in groups" :key="g.key" class="grp" :aria-labelledby="`grp-${g.key}`">
@@ -216,14 +210,14 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
 
     <!-- Quỹ đi muộn của tháng -->
     <section class="section" aria-labelledby="att-month">
-      <h2 id="att-month" class="section__title">Quỹ đi muộn {{ fmtMonth(`${date.slice(0, 7)}-01`).toLowerCase() }}</h2>
+      <h2 id="att-month" class="grp__title">Quỹ đi muộn {{ fmtMonth(`${date.slice(0, 7)}-01`).toLowerCase() }}</h2>
       <States v-if="month.loading.value && !month.data.value" kind="loading" :rows="2" />
       <States v-else-if="month.error.value" kind="error" :error="month.error.value" @retry="month.run" />
       <template v-else-if="month.data.value">
         <p v-if="used.length" class="meta chips-meta num">
           <strong v-if="overCount">{{ overCount }} người đã hết quỹ</strong><template v-if="overCount">, </template>{{ used.length }} người đã dùng quỹ.
         </p>
-        <p v-if="!used.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Tháng này chưa ai dùng quỹ.</p>
+        <p v-if="!used.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Chưa ai dùng quỹ.</p>
         <div v-else class="group">
           <div v-for="r in shown" :key="r.employee.id" class="item">
             <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
@@ -249,7 +243,6 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 4px; }
 .stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; }
 .grp { margin-block-start: 16px; }
-.grp__title { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--text-2); margin-block-end: 8px; padding-inline: 4px; }
 .item--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 @media (hover: hover) { .item--btn:hover { background: var(--interactive-soft); } }
 .item--btn:active { background: var(--interactive-hover); }

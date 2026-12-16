@@ -68,7 +68,7 @@ const err = (k) => errors[k]
 const clearErr = (k) => delete errors[k]
 function validate() {
   for (const k of Object.keys(errors)) delete errors[k]
-  if (!form.position.trim()) errors.position = 'Nhập vị trí ứng viên ứng tuyển.'
+  if (!form.position.trim()) errors.position = 'Nhập vị trí ứng tuyển.'
   if (!form.name.trim()) errors.name = 'Nhập họ và tên ứng viên.'
   if (!form.email.trim()) errors.email = 'Nhập email ứng viên.'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Email chưa đúng dạng, ví dụ ten@congty.vn.'
@@ -126,13 +126,7 @@ async function submit() {
             :invalid="!!err('position')" describedby="position-hint position-err" @input="clearErr('position')" @pick="clearErr('position')"
           />
           <span v-if="err('position')" id="position-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('position') }}</span>
-          <p id="position-hint" class="field__hint" aria-live="polite">
-            <template v-if="matched">Gắn với tin đang đăng. Trưởng bộ phận của tin sẽ cho ý kiến hồ sơ.</template>
-            <template v-else-if="form.position.trim() && posOpen">Chọn một tin ở trên, hoặc giữ tên vị trí bạn gõ.</template>
-            <template v-else-if="form.position.trim()">Không có tin đang đăng cho vị trí này. Phòng Nhân sự tự sàng lọc hồ sơ.</template>
-            <template v-else-if="jobs.length">Gõ tên vị trí hoặc chọn một tin đang đăng.</template>
-            <template v-else>Gõ tên vị trí. Hiện chưa có tin nào đang đăng.</template>
-          </p>
+
         </div>
       </div>
 
@@ -144,8 +138,8 @@ async function submit() {
         </div>
         <div class="field">
           <label class="field__label" for="email">Email <span class="field__req" aria-hidden="true">*</span></label>
-          <input id="email" v-model="form.email" class="input" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" required :aria-invalid="!!err('email') || undefined" aria-describedby="email-hint email-err" @input="clearErr('email')" />
-          <span id="email-hint" class="field__hint">Dùng để kiểm tra trùng hồ sơ. Ứng viên nhận email khi Phòng Nhân sự mời phỏng vấn hoặc loại hồ sơ.</span>
+          <input id="email" v-model="form.email" class="input" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" required :aria-invalid="!!err('email') || undefined" aria-describedby="email-err" @input="clearErr('email')" />
+
           <span v-if="err('email')" id="email-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('email') }}</span>
         </div>
         <div class="field">
@@ -188,8 +182,8 @@ async function submit() {
         </div>
         <div class="field">
           <label class="field__label" for="note">Ghi chú</label>
-          <textarea id="note" v-model="form.note" class="textarea" rows="3" maxlength="2000" aria-describedby="note-hint" />
-          <span id="note-hint" class="field__hint">Ví dụ: nội dung email ứng viên gửi, nhận xét của người giới thiệu.</span>
+          <textarea id="note" v-model="form.note" class="textarea" rows="3" maxlength="2000"  />
+
         </div>
       </div>
 

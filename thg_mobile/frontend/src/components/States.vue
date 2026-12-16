@@ -27,7 +27,7 @@ defineEmits(['retry'])
   <div v-else-if="kind === 'error'" class="state" role="alert">
     <component :is="error?.name === 'NetworkError' ? WifiOff : CircleAlert" :size="28" class="state__icon state__icon--error" aria-hidden="true" />
     <p class="state__title">{{ error?.name === 'NetworkError' ? 'Không có kết nối mạng' : title || 'Không tải được dữ liệu' }}</p>
-    <p class="state__text">{{ error?.message || text || 'Đã có lỗi xảy ra.' }}</p>
+    <p class="state__text">{{ error?.name === 'NetworkError' ? 'Kiểm tra mạng rồi thử lại.' : error?.message || text || 'Thử lại sau ít phút.' }}</p>
     <button type="button" class="btn btn--secondary btn--sm" @click="$emit('retry')">Thử lại</button>
   </div>
 

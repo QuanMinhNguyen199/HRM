@@ -28,7 +28,7 @@ const periods = computed(() => {
 const linkOf = (p) => (p.workday ? { name: 'workday', params: { id: p.workday.id } } : { name: 'payslip', params: { id: p.slip.id } })
 const lineOf = (p) => [
   p.workday && `Công ${fmtNumber(p.workday.worked)}/${fmtNumber(p.workday.standard)}`,
-  p.slip ? 'Có phiếu lương' : 'Chưa có phiếu lương',
+  !p.slip && 'Chưa có phiếu lương', // chỉ nói khi thiếu; có phiếu là trường hợp thường
 ].filter(Boolean).join(' · ')
 </script>
 
@@ -40,18 +40,17 @@ const lineOf = (p) => [
     <States
       v-else-if="data && !periods.length"
       :icon="FileText"
-      title="Chưa có kỳ lương nào"
+      title="Chưa có kỳ lương"
       text="Phiếu ngày công tự phát hành ngày 25 hằng tháng. Phiếu lương hiện sau khi Phòng Nhân sự gửi email."
     />
     <section v-else-if="data" aria-labelledby="ky-h">
       <h2 id="ky-h" class="visually-hidden">Các kỳ lương</h2>
       <div class="group">
         <RouterLink v-for="p in periods" :key="p.month" :to="linkOf(p)" class="item">
-          <span class="row__icon" aria-hidden="true"><FileText :size="20" /></span>
           <span class="item__title">Kỳ lương tháng {{ monthLabel(p.month) }}</span>
           <StatusChip v-if="p.workday" :tone="WD_STATUS[p.workday.status].tone" :label="WD_STATUS[p.workday.status].label" />
           <ChevronRight v-else :size="20" class="row__chev item__end" aria-hidden="true" />
-          <span class="item__line num">{{ lineOf(p) }}</span>
+          <span v-if="lineOf(p)" class="item__line num">{{ lineOf(p) }}</span>
         </RouterLink>
       </div>
     </section>

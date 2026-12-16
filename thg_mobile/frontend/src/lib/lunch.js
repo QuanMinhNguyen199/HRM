@@ -26,7 +26,7 @@ export const reasonLabel = (reason) => LUNCH_MARK[reason]?.label ?? 'Không áp 
 export async function saveLunchDays(dates, eat, month) {
   try {
     const res = await api.setLunchDays(dates, eat, month)
-    if (res.skipped.length && !res.changed.length) toast(`Đã quá ${res.cutoff}, không đổi được nữa.`, 'error', { key: 'lunch' })
+    if (res.skipped.length && !res.changed.length) toast(`Đã quá ${res.cutoff}, không đổi được nữa`, 'error', { key: 'lunch' })
     return res
   } catch (e) {
     toast(e.message, 'error', { key: 'lunch' })

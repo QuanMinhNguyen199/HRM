@@ -81,10 +81,10 @@ async function save() {
       </header>
 
       <p v-if="guard.restored.value && !locked" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã mở lại phần bạn soạn dở, chưa lưu.
+        <RotateCcw :size="18" aria-hidden="true" /> Đã mở lại phần soạn dở, chưa lưu.
       </p>
 
-      <p v-if="locked" class="notice notice--info">Kỳ đánh giá đã khóa, bạn chỉ xem được.</p>
+      <p v-if="locked" class="notice notice--info">Kỳ đánh giá đã khóa, chỉ xem được.</p>
 
       <fieldset class="form-card" :disabled="locked">
         <legend class="card-legend">Tiêu chí<span v-if="evenWeight != null" class="meta num legend-meta">Mỗi tiêu chí {{ evenWeight }}%</span></legend>
@@ -102,8 +102,8 @@ async function save() {
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="reflection">Tự nhận xét</label>
-          <textarea id="reflection" v-model="form.reflection" class="textarea" rows="5" maxlength="2000" :disabled="locked" aria-describedby="reflection-help" />
-          <span id="reflection-help" class="field__hint">Kết quả nổi bật, khó khăn và điều bạn muốn cải thiện trong kỳ tới.</span>
+          <textarea id="reflection" v-model="form.reflection" class="textarea" rows="5" maxlength="2000" :disabled="locked"  />
+
         </div>
       </div>
 
@@ -122,7 +122,7 @@ async function save() {
   </div>
 
   <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ phần đang soạn?">
-    <p class="lead">Bạn chưa lưu tự đánh giá. Rời màn bây giờ thì phần vừa chấm và viết sẽ mất.</p>
+    <p class="lead">Phần vừa chấm và viết chưa lưu sẽ mất.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ phần đang soạn</button>

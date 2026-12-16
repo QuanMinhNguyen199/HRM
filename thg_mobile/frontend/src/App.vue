@@ -32,7 +32,7 @@ watch(() => route.name, refreshCounts, { immediate: true })
   <!-- Màn có AppBar tự hiện thông báo mất mạng trong header; ở đây chỉ còn cho màn đăng nhập. -->
   <div v-if="!session.online && route.meta.public" class="offline" role="status">
     <WifiOff :size="16" aria-hidden="true" />
-    Mất kết nối mạng. Dữ liệu đang hiển thị có thể chưa mới nhất.
+    Mất kết nối mạng. Kết nối lại để đăng nhập.
   </div>
   <RouterView v-slot="{ Component }">
     <component :is="Component" />

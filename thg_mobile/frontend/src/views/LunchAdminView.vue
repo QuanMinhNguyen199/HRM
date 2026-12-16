@@ -59,8 +59,8 @@ async function setEat(p, el) {
   if (res) {
     // Phản hồi = dữ liệu ngày (như get_lunch_day) kèm employee, eat, published, synced.
     const { employee: _e, eat: _x, published, synced, ...day } = res
-    const what = `${p.name}: ${eat ? 'có ăn' : 'không ăn'} ngày ${fmtDate(day.date).slice(0, 5)}.`
-    toast(published ? `${what} ${synced ? 'Đã cập nhật phiếu ngày công.' : 'Chưa cập nhật được tiền trừ, thử lại.'}` : what,
+    const what = `${p.name}: ${eat ? 'có ăn' : 'không ăn'} ngày ${fmtDate(day.date).slice(0, 5)}`
+    toast(published ? `${what}. ${synced ? 'Đã cập nhật phiếu ngày công.' : 'Chưa cập nhật được tiền trừ, thử lại.'}` : what,
       published && !synced ? 'error' : 'success',
       { key: 'lunch-edit', action: { label: 'Hoàn tác', run: () => undoEat(p, day.date, !eat) } })
     if (!saving.value.size && !overlapped) dayData.value = day
@@ -73,7 +73,7 @@ async function undoEat(p, date, eat) {
   try {
     const { employee: _e, eat: _x, published: _p, synced: _s, ...day } = await api.setLunchFor(p.id, date, eat)
     if (dayData.value?.date === date) dayData.value = day
-    toast('Đã hoàn tác.', 'success', { key: 'lunch-edit' })
+    toast('Đã hoàn tác', 'success', { key: 'lunch-edit' })
   } catch (e) {
     toast(e.message, 'error', { key: 'lunch-edit' })
   }
@@ -98,7 +98,7 @@ async function exportPeriod() {
     // Tải phần dựng file khi cần, không làm nặng màn.
     const { downloadLunchExport, lunchFileName } = await import('@/lib/lunchExport.js')
     const how = await downloadLunchExport(selected)
-    if (how !== 'cancelled') toast(`Đã tạo file ${lunchFileName(selected)}.`, 'success')
+    if (how !== 'cancelled') toast(`Đã tạo file ${lunchFileName(selected)}`, 'success')
   } catch (e) {
     toast(`Chưa tạo được file. ${e.message ?? ''}`.trim(), 'error')
   } finally {
@@ -131,20 +131,21 @@ async function exportPeriod() {
       <template v-else-if="dayData">
         <States v-if="!dayData.workday" :icon="ForkKnife" title="Ngày nghỉ cuối tuần" text="Cơm trưa chỉ đăng ký thứ Hai – thứ Sáu." />
         <template v-else>
+          <!-- Ngày đã có ở ô chọn ngày phía trên nên thẻ không ghi lại; tên thẻ chỉ cho trình đọc màn hình. -->
           <section class="card sum" aria-labelledby="day-title">
-            <h2 id="day-title" class="meta">{{ fmtDateLong(dayData.date) }}</h2>
+            <h2 id="day-title" class="visually-hidden">Số suất ngày {{ fmtDateLong(dayData.date) }}</h2>
             <p class="sum__value num"><strong>{{ dayData.count }}</strong> suất</p>
             <p class="meta num">
               <strong v-if="dayData.locked">Đã chốt lúc {{ dayData.cutoff }}.</strong>
-              <template v-else>Chốt lúc {{ dayData.cutoff }}, nhân viên còn đổi được tới lúc đó.</template>
+              <template v-else>Chốt lúc {{ dayData.cutoff }}, nhân viên đổi được tới lúc đó.</template>
               {{ dayData.skip }} người không ăn.
             </p>
           </section>
-          <FilterChips v-model="who" :options="whoOptions" legend="Xem danh sách" class="who" />
-          <p class="meta hint">Sửa sai cho nhân viên bằng công tắc; nhân viên được báo, khoản trừ lương cập nhật theo.</p>
+          <FilterChips v-model="who" :options="whoOptions" legend="Xem danh sách" />
+
           <!-- Danh sách trống thì để trống (người dùng 16/12/2026); số người không ăn đã có ở thẻ tổng phía trên. -->
           <section v-for="g in groups" :key="g.name" class="grp" :aria-label="g.name">
-            <h2 class="grp__title">{{ g.name }} <span class="meta num">{{ g.people.length }} {{ who === 'eat' ? 'suất' : 'người' }}</span></h2>
+            <h2 class="grp__title grp__title--count">{{ g.name }} <span class="meta num">{{ g.people.length }} {{ who === 'eat' ? 'suất' : 'người' }}</span></h2>
             <ul class="group people">
               <li v-for="p in g.people" :key="p.id" class="row">
                 <span class="avatar" aria-hidden="true">{{ initials(p.name) }}</span>
@@ -168,7 +169,6 @@ async function exportPeriod() {
         <select id="ky" v-model="month" class="select num">
           <option v-for="m in months" :key="m" :value="m">Tháng {{ monthLabel(m) }}</option>
         </select>
-        <span v-if="periodData" class="field__hint num">Từ {{ fmtDate(periodData.from) }} đến hết {{ fmtDate(periodData.to) }}<template v-if="!periodData.closed">, đang chạy: chỉ tính ngày đã chốt</template>.</span>
       </div>
       <States v-if="periodLoading && !periodData" kind="loading" :rows="3" />
       <States v-else-if="periodError && !periodData" kind="error" :error="periodError" @retry="loadPeriod" />
@@ -200,15 +200,13 @@ async function exportPeriod() {
 <style scoped>
 .switch { margin-block-end: 16px; }
 .pick { margin-block-end: 12px; }
-.who { margin-block-end: 8px; }
-.hint { margin-block-end: 12px; padding-inline: 4px; }
 .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
 .sum { padding: 16px; display: grid; gap: 4px; margin-block-end: 16px; }
 .sum__value { font-size: var(--fs-group); line-height: var(--lh-group); }
 .sum__value strong { font-size: var(--fs-stat); font-weight: 600; }
 .sum .notice { margin-block-start: 8px; }
 .grp + .grp { margin-block-start: 16px; }
-.grp__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.grp__title--count { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .people { list-style: none; margin: 0; padding: 0; }
 .amt { text-align: end; white-space: nowrap; }
 </style>

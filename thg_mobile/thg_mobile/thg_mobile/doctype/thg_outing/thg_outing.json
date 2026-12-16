@@ -56,8 +56,7 @@
   {
    "fieldname": "detail",
    "fieldtype": "Small Text",
-   "label": "Nội dung",
-   "reqd": 1
+   "label": "Nội dung"
   },
   {
    "fieldname": "started_at",
@@ -114,9 +113,9 @@
    "fieldname": "time_source",
    "fieldtype": "Select",
    "label": "Nguồn giờ ghi nhận",
-   "options": "\nlive\nmanual",
+   "options": "\nlive\nmanual\nscan",
    "read_only": 1,
-   "description": "live: giờ server; manual: giờ nhân viên bổ sung, chỉ tính sau khi duyệt."
+   "description": "scan = lấy từ log quét mặt (Employee Checkin OUT → IN); live, manual = bản tự bấm trước 16/12/2026"
   }
  ],
  "permissions": [

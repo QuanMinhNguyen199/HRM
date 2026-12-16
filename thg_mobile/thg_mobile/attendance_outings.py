@@ -1,4 +1,8 @@
-"""Pure attendance math for personal outings. No check-in records are modified."""
+"""Pure attendance math for personal outings. No check-in records are modified.
+
+Since 16/12/2026 employees no longer tap Ra ngoài in the app: every outing comes from face-scan logs
+(Employee Checkin with log_type IN/OUT). An OUT followed later the same day by an IN is one outing.
+"""
 from datetime import datetime, time, timedelta
 from math import ceil
 from zoneinfo import ZoneInfo
@@ -12,10 +16,58 @@ def _local(value):
     return dt.replace(microsecond=0)
 
 
+def scan_pairs(logs):
+    """[(out_at, in_at)] from one employee's typed scans, oldest first.
+
+    logs: iterable of (datetime, log_type). Repeated scans at the door collapse to the first one of the
+    run (OUT, OUT, IN, IN -> leave at the first OUT, back at the first IN). The day's last OUT with no IN
+    after it is the check-out, not an outing. Untyped scans are ignored here; pairs never cross midnight.
+    """
+    pairs, out_at = [], None
+    for at, kind in sorted((_local(t), k) for t, k in logs if k in ("IN", "OUT")):
+        if out_at is not None and out_at.date() != at.date():
+            out_at = None
+        if kind == "OUT":
+            if out_at is None:
+                out_at = at
+        elif out_at is not None:
+            pairs.append((out_at, at))
+            out_at = None
+    return pairs
+
+
+def day_clock(logs):
+    """{(employee, "YYYY-MM-DD"): {"in": phút, "out": phút}} từ log máy, cũ nhất trước.
+
+    Giờ vào = lần quét IN sớm nhất; giờ ra = lần quét OUT muộn nhất (người dùng chốt 16/12/2026). Lần OUT còn
+    lần IN sau nó là lượt ra ngoài giữa ngày, không phải giờ về: ngày đó chưa có giờ ra (thiếu giờ ra, gửi đơn
+    sửa giờ), không bị tính về sớm giữa ngày. Máy không ghi IN/OUT thì lần đầu là vào, lần cuối là ra.
+    logs: iterable of (employee, datetime, log_type).
+    """
+    days = {}
+    for employee, at, log_type in logs:
+        dt = _local(at)
+        row = days.setdefault((employee, str(dt.date())), {"in": None, "out": None, "last_in": None})
+        m = dt.hour * 60 + dt.minute
+        kind = log_type or ("IN" if row["in"] is None else "OUT")
+        if kind == "IN":
+            if row["in"] is None:
+                row["in"] = m
+            if log_type:
+                row["last_in"] = m
+        else:
+            row["out"] = m
+    for row in days.values():
+        if row["out"] is not None and row["last_in"] is not None and row["last_in"] > row["out"]:
+            row["out"] = None
+        del row["last_in"]
+    return days
+
+
 def personal_outing_time(day, time_in, time_out, rows, now):
     """Union real working-time intervals; round the daily total up once, not each trip.
 
-    Live timestamps count immediately, irrespective of explanation approval. Manual
+    Scan (and old live) timestamps count immediately, irrespective of explanation approval. Old manual
     timestamps count after approval. Unresolved overnight timers never imply absence
     on subsequent days. Lunch (12:00–13:30), before clock-in and after clock-out are excluded.
     """
@@ -32,7 +84,7 @@ def personal_outing_time(day, time_in, time_out, rows, now):
     for row in rows or []:
         if row.get("kind") != "personal":
             continue
-        if row.get("source") != "live" and not (row.get("review") == "approved" or
+        if row.get("source") not in ("live", "scan") and not (row.get("review") == "approved" or
                 (not row.get("source") and row.get("review") == "recorded")):
             continue
         start = _local(row["start"])
@@ -53,19 +105,18 @@ def personal_outing_time(day, time_in, time_out, rows, now):
     return {"seconds": seconds, "minutes": ceil(seconds / 60)}
 
 
-def load_personal_outings(employees, start, end):
+def load_scan_kinds(employees, start, end):
+    """{(employee, "YYYY-MM-DD HH:MM:SS" of the OUT scan): kind} for scan outings the reviewer has
+    reclassified (only "business" changes the default "personal")."""
     import frappe
     if not employees or not frappe.db.table_exists("THG Outing"):
         return {}
-    fields = ["employee", "kind", "review", "started_at", "ended_at"]
-    if frappe.get_meta("THG Outing").has_field("time_source"):
-        fields.append("time_source")
-    rows = frappe.get_all("THG Outing", filters={"employee": ["in", employees], "kind": "personal",
-        "started_at": ["<=", f"{end} 23:59:59"]},
-        or_filters=[["THG Outing", "ended_at", ">=", start], ["THG Outing", "ended_at", "is", "not set"]],
-        fields=fields, limit_page_length=0)
-    out = {}
-    for row in rows:
-        out.setdefault(row.employee, []).append({"kind": row.kind, "review": row.review,
-            "start": row.started_at, "end": row.ended_at, "source": row.get("time_source")})
-    return out
+    rows = frappe.get_all("THG Outing", filters={"employee": ["in", employees], "time_source": "scan", "kind": "business",
+        "started_at": ["between", [start, f"{end} 23:59:59"]]}, fields=["employee", "started_at"], limit_page_length=0)
+    return {(r.employee, str(_local(r.started_at))): "business" for r in rows}
+
+
+def scan_outing_rows(logs, kinds, employee):
+    """Rows for personal_outing_time from one employee's scans and the reclassified kinds."""
+    return [{"kind": kinds.get((employee, str(a)), "personal"), "start": a, "end": b, "source": "scan", "review": "recorded"}
+            for a, b in scan_pairs(logs)]

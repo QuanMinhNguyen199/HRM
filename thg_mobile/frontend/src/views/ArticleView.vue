@@ -60,7 +60,7 @@ const to = (x) => ({ name: 'article', params: { id: issue.value.id, article: x.i
 
       <p class="art__topic meta">
         Mục {{ a.group }}<template v-if="a.tag"> · {{ a.tag }}</template>
-        <br /><span class="num">Bài {{ index + 1 }}/{{ flat.length }} của số này</span>
+        <br /><span class="num">Bài {{ index + 1 }}/{{ flat.length }}</span>
       </p>
 
       <nav class="more-nav" aria-label="Bài khác trong bản tin">

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Inbox, ChevronRight, Plus, UserPlus, UsersThree, FileXls, LoaderCircle, CircleAlert } from '@/lib/icons.js'
+import { Inbox, ChevronRight, Plus, UserPlus, UsersThree, FileXls, LoaderCircle, CircleAlert, BriefcaseBusiness, Building, MapPin } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -66,13 +66,19 @@ const hiring = useAsync(() => (is('hiring') ? api.listRequisitions() : null))
 // Hồ sơ ứng tuyển: Phòng Nhân sự sàng lọc hồ sơ mới, trưởng bộ phận cho ý kiến hồ sơ đã đạt.
 const applicants = useAsync(() => (is('hiring') && showApplicants ? api.listApplicants() : null))
 const applicantTodo = computed(() => (applicants.data.value ?? []).filter(isTodo).length)
+// Tin tuyển dụng đang đăng (16/12/2026, chuyển từ Tin tức sang đây): Phòng Nhân sự, trưởng bộ phận, Ban Giám đốc xem;
+// người có quyền jobs.manage tạo tin bằng nút + ở thanh trên.
+const canSeeJobs = hasRole('hr') || isManager || hasRole('director') || can('jobs.manage')
+const canPostJobs = can('jobs.manage')
+const jobs = useAsync(() => (is('hiring') && canSeeJobs ? api.listJobs() : null))
 
-// Mục Tuyển dụng có hai phần: đề nghị tuyển dụng của trưởng bộ phận, và hồ sơ ứng tuyển của người ngoài.
+// Mục Tuyển dụng có ba phần: đề nghị tuyển dụng của trưởng bộ phận, hồ sơ ứng tuyển của người ngoài, tin đang đăng.
+const HIRING_QUERY = { applicants: 'ho-so', jobs: 'tin-dang' }
 const hiringView = computed({
-  get: () => (route.query.xem === 'ho-so' && showApplicants ? 'applicants' : 'requisitions'),
+  get: () => (route.query.xem === 'ho-so' && showApplicants ? 'applicants' : route.query.xem === 'tin-dang' && canSeeJobs ? 'jobs' : 'requisitions'),
   set: (v) => {
     const { xem, tin, nhom, ...rest } = route.query
-    router.replace({ query: { ...rest, ...(v === 'applicants' ? { xem: 'ho-so' } : {}) } })
+    router.replace({ query: { ...rest, ...(HIRING_QUERY[v] ? { xem: HIRING_QUERY[v] } : {}) } })
   },
 })
 const barAction = computed(() => {
@@ -80,6 +86,7 @@ const barAction = computed(() => {
   if (hiringView.value === 'applicants') {
     return can('applicants.manage') ? { to: { name: 'applicant-new', query: jobFilter.value ? { tin: jobFilter.value } : {} }, aria: 'Thêm hồ sơ ứng tuyển' } : null
   }
+  if (hiringView.value === 'jobs') return canPostJobs ? { to: { name: 'job-new' }, aria: 'Tạo tin tuyển dụng' } : null
   return isManager ? { to: { name: 'requisition-new' }, aria: 'Đề nghị tuyển dụng mới' } : null
 })
 const jobFilter = computed(() => (typeof route.query.tin === 'string' ? route.query.tin : ''))
@@ -130,14 +137,20 @@ const reqOptions = computed(() => [
 // Đang xét duyệt và Đã xử lý không lặp lại đề nghị đã nằm trong Việc của bạn.
 const openOthers = computed(() => (hiring.data.value?.open ?? []).filter((r) => !myDecide(r)))
 const processedOthers = computed(() => (hiring.data.value?.processed ?? []).filter((r) => !myPost(r)))
+// Nhãn ngắn để ba phần vừa một hàng ở 360px; tên mục "Tuyển dụng" ở thanh trên đã nói đủ ngữ cảnh.
 const hiringOptions = computed(() => [
-  { value: 'requisitions', label: 'Đề nghị tuyển dụng', alert: hiringTodo.value ? 'có việc cần bạn làm' : undefined },
-  { value: 'applicants', label: 'Hồ sơ ứng tuyển', alert: applicantTodo.value ? 'có hồ sơ cần xử lý' : undefined },
+  { value: 'requisitions', label: 'Đề nghị', alert: hiringTodo.value ? 'có việc cần bạn làm' : undefined },
+  ...(showApplicants ? [{ value: 'applicants', label: 'Hồ sơ', alert: applicantTodo.value ? 'có hồ sơ cần xử lý' : undefined }] : []),
+  ...(canSeeJobs ? [{ value: 'jobs', label: 'Tin đăng' }] : []),
 ])
+// Tiêu đề phần đề nghị trùng chip đang chọn thì chỉ còn cho trình đọc màn hình.
+const reqTitleIsChip = computed(() => reqOptions.value.length > 1 && reqOptions.value.some((o) => o.value === reqView.value))
 // ----- Duyệt nhiều đơn (15/12/2026): chọn từng đơn hoặc chọn tất cả, duyệt hoặc từ chối một lần -----
 // Đơn sửa giờ vào – ra không chọn được: khi duyệt phải nhập giờ đã chốt cho từng đơn (mở đơn để duyệt).
 const canBulk = (r) => r.kind !== 'checkin'
 const selectable = computed(() => (approvals.data.value?.pending ?? []).filter(canBulk))
+// Nói một lần ở đầu danh sách, chỉ khi có đơn phải mở ra mới duyệt được.
+const someNotBulk = computed(() => (approvals.data.value?.pending ?? []).some((r) => !canBulk(r)))
 const selected = ref([])
 const selectedRows = computed(() => selectable.value.filter((r) => selected.value.includes(r.id)))
 const allSelected = computed(() => selectable.value.length > 0 && selectedRows.value.length === selectable.value.length)
@@ -224,15 +237,16 @@ const reqChip = (r) => {
         <Segmented v-model="apView" :options="apOptions" legend="Nhóm đơn" class="switch" />
         <section v-if="apView === 'pending'" aria-labelledby="p-title">
           <h2 id="p-title" class="visually-hidden">Chờ bạn duyệt</h2>
-          <States v-if="!pendingCount" :icon="Inbox" title="Không còn đơn nào chờ duyệt" :text="apEmptyText" />
+          <States v-if="!pendingCount" :icon="Inbox" title="Không có đơn chờ duyệt" :text="apEmptyText" />
           <template v-else>
             <!-- Chọn tất cả + số đơn. Ô chọn tất cả ở trạng thái lửng khi mới chọn một phần. -->
-            <div v-if="selectable.length" class="sel-head">
+            <div v-if="selectable.length || someNotBulk" class="sel-head">
               <span v-if="selectedRows.length" class="meta num sel-count">Đã chọn {{ selectedRows.length }} đơn</span>
               <label v-if="selectable.length" class="sel-check">
                 <input type="checkbox" :checked="allSelected" :indeterminate.prop="someSelected" @change="toggleAll" />
                 <span>Chọn tất cả</span>
               </label>
+              <span v-if="!selectedRows.length && someNotBulk" class="meta sel-note">Đơn sửa giờ vào – ra: mở đơn để duyệt</span>
             </div>
             <div class="group">
               <div v-for="r in apShown" :key="r.id" class="sel-row">
@@ -249,7 +263,7 @@ const reqChip = (r) => {
                   <span class="item__line"><strong>{{ REQUEST_KINDS[r.kind].label }}</strong> · <span class="num">{{ requestParts(r).when }}</span></span>
                   <!-- Lý do đưa ra ngoài thẻ (15/12/2026) để duyệt nhanh không cần mở từng đơn. -->
                   <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
-                  <span class="item__meta">{{ [requestParts(r).detail, `Gửi ${relativeTime(r.createdAt)}`, !canBulk(r) && 'mở đơn để duyệt'].filter(Boolean).join(' · ') }}</span>
+                  <span class="item__meta">{{ [requestParts(r).detail, `Gửi ${relativeTime(r.createdAt)}`].filter(Boolean).join(' · ') }}</span>
                 </RouterLink>
               </div>
             </div>
@@ -258,7 +272,7 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="d-title">
           <h2 id="d-title" class="visually-hidden">Đã xử lý gần đây</h2>
-          <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn nào được xử lý" text="Đơn đã duyệt hoặc từ chối sẽ hiện ở đây." />
+          <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn đã xử lý" text="Đơn đã duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
             <RouterLink v-for="r in apShown" :key="r.id" :to="{ name: 'approval-detail', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
@@ -285,8 +299,8 @@ const reqChip = (r) => {
         <States
           v-if="!appraisalSummary"
           :icon="UsersThree"
-          title="Nhóm chưa có kỳ đánh giá nào đang mở"
-          text="Phòng Nhân sự mở kỳ đánh giá và gán mẫu theo cấp bậc. Khi đó cả nhóm sẽ hiện ở đây."
+          title="Chưa có kỳ đánh giá đang mở"
+          text="Khi Phòng Nhân sự mở kỳ và gán mẫu theo cấp bậc, cả nhóm sẽ hiện ở đây."
         />
         <template v-else>
         <Segmented v-if="appraisalOptions.length > 1" v-model="appraisalView" :options="appraisalOptions" legend="Nhóm nhân viên" class="switch" />
@@ -327,7 +341,7 @@ const reqChip = (r) => {
 
     <!-- Tuyển dụng: đề nghị tuyển dụng (Job Requisition) và hồ sơ ứng tuyển -->
     <template v-else-if="tab === 'hiring'">
-      <Segmented v-if="showApplicants" v-model="hiringView" :options="hiringOptions" legend="Phần tuyển dụng" class="switch" />
+      <Segmented v-if="hiringOptions.length > 1" v-model="hiringView" :options="hiringOptions" legend="Phần tuyển dụng" class="switch" />
 
       <ApplicantList
         v-if="hiringView === 'applicants'"
@@ -338,23 +352,47 @@ const reqChip = (r) => {
         @retry="applicants.run"
       />
 
+      <!-- Tin đăng: tin tuyển dụng đang đăng, mở tin để xem, sửa hoặc gỡ. -->
+      <section v-else-if="hiringView === 'jobs'" aria-labelledby="h-jobs">
+        <h2 id="h-jobs" class="visually-hidden">Tin đăng</h2>
+        <States v-if="jobs.loading.value && !jobs.data.value" kind="loading" />
+        <States v-else-if="jobs.error.value && !jobs.data.value" kind="error" :error="jobs.error.value" @retry="jobs.run" />
+        <States
+          v-else-if="!jobs.data.value?.length"
+          :icon="BriefcaseBusiness"
+          title="Chưa có vị trí đang tuyển"
+          :text="canPostJobs ? 'Bấm + ở góc trên, hoặc mở đề nghị tuyển dụng đã duyệt ở phần Đề nghị.' : 'Tin tuyển dụng sẽ hiện ở đây khi Phòng Nhân sự đăng.'"
+        />
+        <div v-else class="group">
+          <RouterLink v-for="j in jobs.data.value" :key="j.id" :to="{ name: 'job', params: { id: j.id } }" class="item">
+            <span class="item__title">{{ j.title }}</span>
+            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
+            <span class="item__line icon-facts">
+              <span v-if="j.department"><Building :size="16" aria-hidden="true" /><span class="visually-hidden">Bộ phận</span> {{ j.department }}</span>
+              <span v-if="j.location"><MapPin :size="16" aria-hidden="true" /><span class="visually-hidden">Địa điểm</span> {{ j.location }}</span>
+            </span>
+            <span class="item__meta">Đăng {{ relativeTime(j.postedAt ?? `${j.postedOn}T02:00:00Z`) }}</span>
+          </RouterLink>
+        </div>
+      </section>
+
       <template v-else>
       <States v-if="hiring.loading.value && !hiring.data.value" kind="loading" />
       <States v-else-if="hiring.error.value && !hiring.data.value" kind="error" :error="hiring.error.value" @retry="hiring.run" />
       <template v-else-if="hiring.data.value">
         <FilterChips v-if="reqOptions.length > 1" v-model="reqView" :options="reqOptions" legend="Nhóm đề nghị tuyển dụng" />
         <div v-if="reqView !== 'mine' || !reqTasks.length" class="section__head">
-          <h2 class="section__title">{{ reqView === 'processed' ? 'Đã xử lý' : reqView === 'open' ? 'Đang xét duyệt' : 'Việc của bạn' }}</h2>
+          <h2 class="section__title" :class="{ 'visually-hidden': reqTitleIsChip }">{{ reqView === 'processed' ? 'Đã xử lý' : reqView === 'open' ? 'Đang xét duyệt' : 'Việc của bạn' }}</h2>
           <RouterLink v-if="reqView !== 'processed' && processedOthers.length" :to="{ query: { ...$route.query, nhom: 'processed' } }" class="section__link">Đã xử lý<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
           <RouterLink v-else-if="reqView === 'processed' && reqOptions.length < 2" :to="{ query: { ...$route.query, nhom: 'open' } }" class="section__link">Đang xét duyệt<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
         </div>
         <!-- Việc của bạn: một nhóm cho mỗi việc, tiêu đề nhóm đã nói việc gì nên dòng không cần chip. -->
         <section v-if="reqView === 'mine'" aria-labelledby="h-mine">
           <h2 id="h-mine" class="visually-hidden">Việc của bạn</h2>
-          <States v-if="!reqTasks.length" :icon="UserPlus" title="Không có việc nào cần bạn làm" text="Đề nghị chờ bạn duyệt hoặc chờ đăng tin sẽ hiện ở đây." />
+          <States v-if="!reqTasks.length" :icon="UserPlus" title="Không có việc cần làm" text="Đề nghị chờ bạn duyệt hoặc chờ đăng tin sẽ hiện ở đây." />
           <section v-for="(g, index) in reqTasks" :key="g.key" class="task" :aria-labelledby="`rt-${g.key}`">
             <div class="section__head">
-              <h3 :id="`rt-${g.key}`" class="section__title">{{ g.title }}</h3>
+              <h3 :id="`rt-${g.key}`" class="grp__title">{{ g.title }}</h3>
               <RouterLink v-if="index === 0 && processedOthers.length" :to="{ query: { ...$route.query, nhom: 'processed' } }" class="section__link">Đã xử lý<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
             </div>
             <div class="group">
@@ -381,7 +419,7 @@ const reqChip = (r) => {
             v-if="!openOthers.length"
             :icon="UserPlus"
             :title="reqDecider ? 'Không có đề nghị nào ở bước khác' : 'Chưa có đề nghị nào đang chờ'"
-            :text="reqDecider ? 'Đề nghị đang chờ người khác duyệt hoặc tạm hoãn sẽ hiện ở đây.' : 'Cần thêm người cho nhóm? Bấm nút + ở góc trên để gửi đề nghị cho Phòng Nhân sự.'"
+            :text="reqDecider ? 'Đề nghị đang chờ người khác duyệt hoặc tạm hoãn sẽ hiện ở đây.' : 'Bấm + ở góc trên để gửi đề nghị tuyển dụng cho Phòng Nhân sự.'"
           />
           <div v-else class="group">
             <RouterLink v-for="r in openOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
@@ -398,7 +436,7 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="h-done">
           <h2 id="h-done" class="visually-hidden">Đã xử lý</h2>
-          <States v-if="!processedOthers.length" :icon="UserPlus" title="Chưa có đề nghị nào được xử lý" text="Đề nghị đã duyệt hoặc từ chối sẽ hiện ở đây." />
+          <States v-if="!processedOthers.length" :icon="UserPlus" title="Chưa có đề nghị đã xử lý" text="Đề nghị đã duyệt hoặc từ chối sẽ hiện ở đây." />
           <div v-else class="group">
             <RouterLink v-for="r in processedOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
               <span class="item__title">{{ r.designation }}</span>
@@ -430,7 +468,7 @@ const reqChip = (r) => {
             <span class="key key--pending" aria-hidden="true"></span> Chờ duyệt
             <span class="key key--left" aria-hidden="true"></span> Còn lại
           </p>
-          <p class="meta legend-note">Số ngày đã tích lũy tới nay: mỗi tháng làm việc chính thức cộng 1 ngày, tối đa 12 ngày/năm; cứ đủ 5 năm thâm niên thêm 1 ngày.</p>
+
           <div class="group">
             <div v-for="m in team.data.value.leave" :key="m.id" class="bal">
               <div class="bal__head">
@@ -447,7 +485,7 @@ const reqChip = (r) => {
                 <span class="bar__used" :style="{ inlineSize: `${(m.used / m.allocated) * 100}%` }" />
                 <span class="bar__pending" :style="{ inlineSize: `${(m.pending / m.allocated) * 100}%` }" />
               </div>
-              <p v-if="m.probation" class="meta">Đang thử việc. Phép năm áp dụng từ khi ký hợp đồng chính thức.</p>
+              <p v-if="m.probation" class="meta">Đang thử việc, có phép năm từ khi ký hợp đồng chính thức.</p>
             </div>
           </div>
         </section>
@@ -470,8 +508,8 @@ const reqChip = (r) => {
         {{ bulkDecision === 'rejected' ? 'Lý do từ chối' : 'Ghi chú' }}
         <span v-if="bulkDecision === 'rejected'" class="field__req" aria-hidden="true">*</span>
       </label>
-      <textarea id="bulk-note" v-model="bulkNote" class="textarea" rows="3" maxlength="500" :required="bulkDecision === 'rejected'" :aria-invalid="!!bulkError || undefined" aria-describedby="bulk-hint bulk-err" @input="bulkError = ''" />
-      <span id="bulk-hint" class="field__hint">{{ bulkDecision === 'rejected' ? 'Mọi người gửi trong các đơn đã chọn đều thấy lý do này.' : 'Không bắt buộc. Người gửi thấy ghi chú này.' }}</span>
+      <textarea id="bulk-note" v-model="bulkNote" class="textarea" rows="3" maxlength="500" :required="bulkDecision === 'rejected'" :aria-invalid="!!bulkError || undefined" aria-describedby="bulk-err" @input="bulkError = ''" />
+
       <span v-if="bulkError" id="bulk-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ bulkError }}</span>
     </div>
     <template #footer>
@@ -485,21 +523,13 @@ const reqChip = (r) => {
 
 <style scoped>
 .switch { margin-block-end: 16px; }
-/* Duyệt nhiều đơn: ô chọn tất cả và cột ô chọn bên trái mỗi đơn (vùng chạm 48px). */
-.sel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; padding: 0 4px 8px; }
-.sel-check { display: inline-flex; align-items: center; gap: 10px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
-.sel-check input, .sel-row__check input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--brand-red); }
-.sel-count { text-align: start; }
-.sel-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
-.sel-row:has(> .sel-row__check) { grid-template-columns: 48px minmax(0, 1fr); }
-.sel-row + .sel-row::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 12px; border-block-start: 1px solid var(--hairline); }
-.sel-row__check { display: grid; place-items: start center; padding-block-start: 16px; cursor: pointer; }
-.sel-row:has(> .sel-row__check) > .sel-row__item { padding-inline-start: 0; }
 .bulk-lead { margin-block-end: 16px; }
 .task + .task { margin-block-start: 20px; }
+.section__head .section__link { margin-inline-start: auto; }
+.section__head:has(> .visually-hidden:only-child) { margin-block-end: 0; }
+.section__head .grp__title { margin: 0; padding: 0; min-inline-size: 0; }
 .sentinel { min-block-size: 1px; margin-block-start: 12px; }
 
-.legend-note { padding-inline: 4px; margin-block: -4px 8px; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-block-end: 8px; padding-inline: 4px; }
 .key { inline-size: 10px; block-size: 10px; border-radius: 2px; margin-inline-start: 8px; }
 .key:first-child { margin-inline-start: 0; }

@@ -1,8 +1,17 @@
 import { TZ } from '@/lib/dates.js'
 
 export const OUTING_KINDS = { personal: 'Việc riêng', business: 'Đi họp, việc công ty' }
-export const OUTING_REVIEW = { recorded: 'Đã ghi nhận', pending: 'Chờ xác nhận', approved: 'Đã xác nhận', rejected: 'Chưa được xác nhận' }
 export const OUTING_LIMIT_SECONDS = 20 * 60
+// Từ 16/12/2026 lượt ra ngoài lấy từ máy quét mặt (OUT → IN trong ngày), nhân viên không tự bấm.
+// Mọi lượt mặc định là việc riêng. Đi họp, việc công ty: nhân viên báo ở lượt đó, trưởng bộ phận xác nhận (16/12/2026).
+// Lượt việc riêng quá 20 phút: nhân viên ghi lý do để trưởng bộ phận nắm, không chờ duyệt.
+export const outingNeedsReason = (r) => r.kind === 'personal' && r.over > 0 && !r.reason && !r.proposal
+// Nhân viên báo được việc công ty cho lượt việc riêng; đang có đề nghị thì sửa lại nội dung.
+export const outingCanReport = (r) => r.kind === 'personal' && r.review !== 'approved' && !r.proposal
+// Chỉ báo việc công ty hoặc ghi lý do trong ngày ra ngoài (như outings.update_outing, 16/12/2026).
+export const outingIsToday = (r, today) => outingLocal(r.start).slice(0, 10) === today
+// Trưởng bộ phận chỉ xác nhận lượt báo việc công ty (như outings._needs_review).
+export const outingNeedsReview = (r) => !!r.proposal || (r.review === 'pending' && r.kind === 'business' && !!r.end)
 export function outingSeconds(row, now) {
   return Math.max(0, Math.floor((outingInstant(row.end || now).epochMilliseconds - outingInstant(row.start).epochMilliseconds) / 1000))
 }
@@ -20,7 +29,7 @@ export function personalOutingTime(date, timeIn, timeOut, rows, now) {
   const windows = [[lower, Math.min(upper, ms(`${date}T12:00:00`))], [Math.max(lower, ms(`${date}T13:30:00`)), upper]]
   const spans = []
   for (const row of rows ?? []) {
-    if (row.kind !== 'personal' || (row.source !== 'live' && !(row.review === 'approved' || (!row.source && row.review === 'recorded')))) continue
+    if (row.kind !== 'personal' || (row.source !== 'live' && row.source !== 'scan' && !(row.review === 'approved' || (!row.source && row.review === 'recorded')))) continue
     const start = ms(row.start)
     if (!row.end && (outingLocal(row.start).slice(0, 10) !== date || outingLocal(now).slice(0, 10) !== date)) continue
     const end = ms(row.end || now)
@@ -45,16 +54,7 @@ export function outingInstant(value) {
     ? t.Instant.from(value)
     : t.PlainDateTime.from(value.replace(' ', 'T')).toZonedDateTime(TZ).toInstant()
 }
-export const outingNow = () => globalThis.Temporal.Now.zonedDateTimeISO(TZ).toPlainDateTime().toString({ smallestUnit: 'minute' })
 export const outingLocal = (value) => value ? outingInstant(value).toZonedDateTimeISO(TZ).toPlainDateTime().toString({ smallestUnit: 'minute' }) : ''
 export function outingDuration(row, now = globalThis.Temporal.Now.instant().toString()) {
   return Math.max(0, Math.floor((outingInstant(row.end || now).epochMilliseconds - outingInstant(row.start).epochMilliseconds) / 60000))
-}
-export function validateOutingTimes(start, end, now = outingNow()) {
-  if (!start || !end) throw new Error('Nhập đủ giờ ra và giờ quay lại.')
-  const a = outingInstant(start).epochMilliseconds, b = outingInstant(end).epochMilliseconds
-  if (b <= a) throw new Error('Giờ quay lại phải sau giờ ra.')
-  if (b > outingInstant(now).epochMilliseconds) throw new Error('Giờ quay lại không được ở tương lai.')
-  const cutoff = globalThis.Temporal.PlainDate.from(outingLocal(now).slice(0, 10)).subtract({ days: 31 }).toPlainDateTime().toZonedDateTime(TZ).toInstant().epochMilliseconds
-  if (a < cutoff) throw new Error('Chỉ bổ sung hoặc sửa lượt trong 31 ngày gần nhất.')
 }

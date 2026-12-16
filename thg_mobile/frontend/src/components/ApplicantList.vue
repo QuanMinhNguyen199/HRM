@@ -48,20 +48,21 @@ const groups = computed(() => {
       // và "Có ý kiến" với "Chờ ý kiến" gần như trùng chữ). Chip trên từng dòng phân biệt Mới, Tạm giữ, ý kiến.
       // Hồ sơ đã có ý kiến (sẵn sàng quyết định) lên trước, rồi hồ sơ mới, rồi tạm giữ.
       { key: 'todo', title: 'Cần xử lý', rows: r.filter((a) => ['reviewed', 'new', 'hold'].includes(a.stage)).sort((a, b) => TODO_ORDER[a.stage] - TODO_ORDER[b.stage]),
-        empty: 'Không có hồ sơ cần xử lý (hồ sơ mới, tạm giữ, hoặc trưởng bộ phận đã cho ý kiến).' },
+        empty: 'Không có hồ sơ mới, tạm giữ hoặc đã có ý kiến trưởng bộ phận.' },
       { key: 'wait', title: 'Chờ ý kiến', rows: r.filter((a) => a.stage === 'shortlisted'),
-        empty: 'Không có hồ sơ nào đang chờ trưởng bộ phận cho ý kiến.' },
+        empty: 'Không có hồ sơ chờ trưởng bộ phận cho ý kiến.' },
       // 15/12/2026: "Đã xử lý" tách thành Lịch phỏng vấn (chỉ để xem thông tin lịch đã gửi) và Đã loại.
-      { key: 'schedule', title: 'Lịch phỏng vấn', rows: interviews.value, empty: 'Chưa mời ứng viên nào phỏng vấn.' },
+      { key: 'schedule', title: 'Lịch phỏng vấn', short: 'Lịch PV', rows: interviews.value, empty: 'Chưa mời ứng viên nào phỏng vấn.' },
       // 16/12/2026: Đã loại không nằm trong hàng chip (ít khi mở); mở bằng link "Đã loại" bên phải tiêu đề nhóm.
       { key: 'rejected', title: 'Đã loại', rows: r.filter((a) => a.stage === 'rejected'), archive: true },
     ]
   }
   return [
-    { key: 'review', title: 'Cần bạn cho ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn.' },
-    { key: 'sent', title: 'Đã gửi ý kiến', rows: r.filter((a) => a.stage !== 'shortlisted'), },
+    // Nhãn chip ngắn (short) để ba chip vừa một hàng ở 375px; tiêu đề đầy đủ vẫn có cho trình đọc màn hình.
+    { key: 'review', title: 'Cần bạn cho ý kiến', short: 'Cần ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn.' },
+    { key: 'sent', title: 'Đã gửi ý kiến', short: 'Đã gửi', rows: r.filter((a) => a.stage !== 'shortlisted') },
     // Trưởng bộ phận cũng xem được lịch phỏng vấn của ứng viên trong phạm vi mình.
-    { key: 'schedule', title: 'Lịch phỏng vấn', rows: interviews.value, empty: 'Chưa có ứng viên nào được mời phỏng vấn.' },
+    { key: 'schedule', title: 'Lịch phỏng vấn', short: 'Lịch PV', rows: interviews.value, empty: 'Chưa có ứng viên nào được mời phỏng vấn.' },
   ]
 })
 const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length || (i === 0 && rows.value.length)))
@@ -69,8 +70,10 @@ const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length
 // (FilterChips ẩn chấm của mục đang chọn), nên chỉ còn chấm ở nhóm khác có việc.
 const view = useQueryState('nhom', () => visibleGroups.value.map((g) => g.key), () => (visibleGroups.value.find((g) => g.rows.some(todo)) ?? visibleGroups.value[0])?.key ?? '')
 const current = computed(() => visibleGroups.value.find((g) => g.key === view.value))
-const chipOptions = computed(() => visibleGroups.value.filter((g) => !g.archive).map((g) => ({ value: g.key, label: g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
+const chipOptions = computed(() => visibleGroups.value.filter((g) => !g.archive).map((g) => ({ value: g.key, label: g.short ?? g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
 const archive = computed(() => visibleGroups.value.find((g) => g.archive && g.rows.length))
+// Nhóm đang mở đã có chip được chọn ở trên thì tiêu đề nhóm chỉ còn cho trình đọc màn hình (không lặp chữ).
+const titleIsChip = computed(() => chipOptions.value.length > 1 && chipOptions.value.some((o) => o.value === view.value))
 // Nhãn trên dòng: ở "Cần xử lý" nói hồ sơ đang ở đâu (Mới, Tạm giữ, hoặc ý kiến của trưởng bộ phận); ở nhóm khác chỉ
 // gắn cho kết quả đã có.
 const chipOf = (g, a) => {
@@ -90,7 +93,6 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
 
 <template>
   <!-- Nút Thêm hồ sơ nằm ở thanh trên cùng (ManageSectionView), như nút thêm của ứng dụng iOS/Android. -->
-
   <p v-if="job" class="notice notice--info filter">
     <span>Đang xem hồ sơ của <strong>{{ jobTitle || 'một tin tuyển dụng' }}</strong>.</span>
     <RouterLink :to="{ name: 'manage-hiring', query: { xem: 'ho-so' } }" class="filter__clear">Xem tất cả</RouterLink>
@@ -104,13 +106,13 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
       :icon="UserList"
       :title="isHr ? (job ? 'Tin này chưa có hồ sơ nào' : 'Chưa có hồ sơ ứng tuyển nào') : 'Chưa có ứng viên nào cần bạn xem'"
       :text="isHr
-        ? 'Hồ sơ nhận qua email hoặc người giới thiệu, bạn bấm nút + ở góc trên để nhập.'
-        : 'Khi Phòng Nhân sự chọn được hồ sơ đạt cho vị trí bạn đề nghị tuyển, ứng viên sẽ hiện ở đây.'"
+        ? 'Hồ sơ nhận qua email hoặc người giới thiệu thì bấm + ở góc trên để thêm.'
+        : 'Ứng viên đạt vòng hồ sơ cho vị trí bạn đề nghị tuyển sẽ hiện ở đây.'"
     />
     <template v-else>
       <FilterChips v-if="chipOptions.length > 1" v-model="view" :options="chipOptions" legend="Nhóm hồ sơ" />
       <div v-if="current" class="section__head">
-        <h2 :id="`ap-${current.key}`" class="section__title">{{ current.title }}</h2>
+        <h2 :id="`ap-${current.key}`" class="section__title" :class="{ 'visually-hidden': titleIsChip }">{{ current.title }}</h2>
         <RouterLink v-if="archive && view !== archive.key" :to="{ query: { ...$route.query, nhom: archive.key } }" class="section__link">
           {{ archive.title }}<ChevronRight :size="16" aria-hidden="true" />
         </RouterLink>
@@ -120,7 +122,7 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
         <!-- Lịch phỏng vấn: giờ hẹn là dòng chính, vị trí và địa điểm ở dòng phụ. -->
         <template v-else-if="current.key === 'schedule'">
           <section v-for="g in schedule" :key="g.key" class="sched" :aria-labelledby="`sc-${g.key}`">
-            <h3 :id="`sc-${g.key}`" class="sched__title">{{ g.title }}</h3>
+            <h3 :id="`sc-${g.key}`" class="grp__title">{{ g.title }}</h3>
             <div class="group">
               <RouterLink v-for="a in g.rows" :key="a.id" :to="{ name: 'applicant', params: { id: a.id } }" class="item">
                 <span class="avatar" aria-hidden="true">{{ initials(a.name) }}</span>
@@ -158,7 +160,9 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
 .filter span { flex: 1 1 12rem; }
 .filter__clear { display: inline-flex; align-items: center; min-block-size: var(--target-size); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .sched + .sched { margin-block-start: 20px; }
-.sched__title { font-size: var(--fs-group); line-height: var(--lh-group); font-weight: 600; padding-inline: 4px; margin-block-end: 8px; }
+/* Tiêu đề nhóm ẩn (trùng chip) thì link "Đã loại" vẫn nằm bên phải. */
+.section__head .section__link { margin-inline-start: auto; }
+.section__head:has(> .visually-hidden:only-child) { margin-block-end: 0; }
 .place { overflow-wrap: anywhere; }
 .empty-line { padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); }
 </style>

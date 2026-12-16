@@ -7,7 +7,7 @@ import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ReminderSetting from '@/components/ReminderSetting.vue'
 import Segmented from '@/components/Segmented.vue'
-import { colorScheme, systemScheme, setColorScheme } from '@/lib/theme.js'
+import { colorScheme, setColorScheme } from '@/lib/theme.js'
 import { api } from '@/api/index.js'
 import { session, toast, attendanceTracked } from '@/stores/session.js'
 import { initials } from '@/lib/format.js'
@@ -25,14 +25,15 @@ const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(displ
 // Giao diện sáng/tối: Theo máy (mặc định), Sáng, Tối. Lưu trên máy này, không đồng bộ theo tài khoản.
 const SCHEME_OPTIONS = [{ value: 'system', label: 'Theo máy' }, { value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }]
 const scheme = computed({ get: () => colorScheme.value, set: setColorScheme })
-const schemeHint = computed(() => (scheme.value === 'system'
-  ? `Đổi theo cài đặt sáng/tối của điện thoại, hiện là ${systemScheme.value === 'dark' ? 'Tối' : 'Sáng'}.`
-  : 'Chỉ áp dụng trên máy này.'))
 
 // Nhãn vai trò dùng chung (lib/permissions.js) cộng vai trò mặc định Nhân viên. Vai trò không có nhãn thì bỏ qua,
-// để dòng vai trò không có dấu phẩy thừa.
+// để dòng vai trò không có dấu phẩy thừa. Có vai trò khác thì bỏ "Nhân viên" (ai cũng là nhân viên).
 const ROLE_TEXT = { employee: 'Nhân viên', ...ROLE_LABEL }
-const roleLine = computed(() => (me.value?.roles ?? []).map((r) => ROLE_TEXT[r]).filter(Boolean).join(', '))
+const roleLine = computed(() => {
+  const names = (me.value?.roles ?? []).map((r) => ROLE_TEXT[r]).filter(Boolean)
+  const others = names.filter((n) => n !== ROLE_TEXT.employee)
+  return (others.length ? others : names).join(', ')
+})
 
 async function logout() {
   loggingOut.value = true
@@ -51,7 +52,8 @@ async function resetDemo() {
   api.resetDemo()
   session.me = await api.getSession()
   toast('Đã đặt lại dữ liệu minh họa', 'success')
-  router.replace({ name: 'home' })
+  // Đặt lại cũng xóa phiên minh họa: quay về màn đăng nhập để chọn tài khoản.
+  router.replace({ name: session.me ? 'home' : 'login' })
 }
 </script>
 
@@ -91,7 +93,7 @@ async function resetDemo() {
         </RouterLink>
         <RouterLink :to="{ name: 'holidays' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><Flag :size="20" /></span>
-          <span class="row__body"><span class="row__title">Lịch nghỉ lễ</span><span class="row__sub">Ngày lễ trong năm</span></span>
+          <span class="row__body"><span class="row__title">Lịch nghỉ lễ</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
       </div>
@@ -106,7 +108,6 @@ async function resetDemo() {
     <section class="section" aria-labelledby="theme-h">
       <h2 id="theme-h" class="section__title">Giao diện</h2>
       <Segmented v-model="scheme" legend="Giao diện" :options="SCHEME_OPTIONS" />
-      <p class="meta theme-hint" aria-live="polite">{{ schemeHint }}</p>
     </section>
 
     <section class="section" aria-label="Ứng dụng">
@@ -118,7 +119,7 @@ async function resetDemo() {
         </button>
         <button v-if="api.isDemo" type="button" class="row row--has-icon row--btn" @click="resetDemo">
           <span class="row__icon" aria-hidden="true"><RotateCcw :size="20" /></span>
-          <span class="row__body"><span class="row__title">Đặt lại dữ liệu minh họa</span><span class="row__sub">Xóa các đơn, nhận xét và tin bạn đã tạo trong bản demo</span></span>
+          <span class="row__body"><span class="row__title">Đặt lại dữ liệu minh họa</span><span class="row__sub">Xóa đơn, nhận xét và tin bạn đã tạo</span></span>
         </button>
         <button type="button" class="row row--has-icon row--btn" :disabled="loggingOut" @click="logout">
           <span class="row__icon" aria-hidden="true"><LoaderCircle v-if="loggingOut" :size="20" class="spin" /><LogOut v-else :size="20" /></span>
@@ -126,7 +127,6 @@ async function resetDemo() {
         </button>
       </div>
     </section>
-    <p class="meta foot">THG Nội bộ · bản {{ api.isDemo ? 'minh họa' : 'kết nối Frappe HR' }}</p>
   </main>
 
   <BottomSheet ref="installSheet" title="Cài app vào màn hình chính">
@@ -140,7 +140,7 @@ async function resetDemo() {
       <li>Chạm nút <strong>⋮</strong> ở góc trên bên phải.</li>
       <li>Chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</li>
     </ol>
-    <p class="meta">Sau khi cài, mở app từ biểu tượng THG trên màn hình chính.</p>
+    <p class="meta">Sau khi cài, mở app từ biểu tượng THG.</p>
   </BottomSheet>
 </template>
 
@@ -161,6 +161,5 @@ async function resetDemo() {
 @container page (inline-size < 15em) { .me { flex-direction: column; align-items: start; } }
 .row--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .foot { text-align: center; padding-block: 8px; }
-.theme-hint { margin-block-start: 8px; }
 .how { padding-inline-start: 1.3em; display: grid; gap: 10px; font-size: var(--fs-body); line-height: var(--lh-body); margin-block-end: 12px; }
 </style>

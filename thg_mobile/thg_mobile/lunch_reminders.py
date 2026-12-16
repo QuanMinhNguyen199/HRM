@@ -15,7 +15,7 @@ def reminder_window(now, cutoff):
 
 
 def reminder_body(cutoff):
-    return f"Nếu cần đổi lựa chọn cơm trưa hôm nay, hãy cập nhật trước {cutoff.strftime('%H:%M')}."
+    return f"Đổi cơm trưa hôm nay trước {cutoff.strftime('%H:%M')} nếu cần"
 
 
 def run():

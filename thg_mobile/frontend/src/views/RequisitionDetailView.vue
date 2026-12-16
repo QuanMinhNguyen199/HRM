@@ -31,7 +31,8 @@ const canPost = computed(() => can('jobs.manage') && r.value?.status === 'approv
 const canFill = computed(() => isHr && r.value?.status === 'approved')
 const canCancel = computed(() => mine.value && !canDecide.value && unresolved.value)
 watch(canDecide, (v) => v && markSeen('requisition', route.params.id), { immediate: true }) // bỏ dấu "chưa xem" ở màn Quản lý
-const hasBar = computed(() => canDecide.value || canFill.value || canCancel.value)
+// Hủy đề nghị không nằm ở thanh dưới (16/12/2026): là thao tác hiếm và phá hủy, đặt cuối nội dung.
+const hasBar = computed(() => canDecide.value || canFill.value)
 
 const chip = computed(() => {
   const x = r.value
@@ -48,8 +49,9 @@ const details = computed(() => {
     ['Số lượng', `${x.positions} người`],
     ['Cần người trước', x.expectedBy ? fmtDate(x.expectedBy) : 'Không đặt hạn'],
     ['Mức lương dự kiến', x.compensation ? `${fmtNumber(x.compensation)}\u00A0đ/tháng` : 'Chưa ghi'],
-    ['Người đề nghị', x.requestedBy],
-  ]
+    // Người xem là người gửi thì không cần ghi tên mình.
+    !mine.value && ['Người đề nghị', x.requestedBy],
+  ].filter(Boolean)
 })
 const ACTION = {
   submitted: { label: 'Gửi đề nghị', tone: 'info' },
@@ -76,8 +78,9 @@ const timeline = computed(() => {
 })
 const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
-// Dòng "Tiếp theo" ở đầu màn (15/12/2026): bước vừa xong và việc kế tiếp. Ví dụ Ban Giám đốc vừa duyệt thì Phòng
-// Nhân sự thấy ngay "Việc của bạn: Đăng tin tuyển dụng", trưởng bộ phận thấy "Tiếp theo: Phòng Nhân sự đăng tin".
+// Dòng "Việc của bạn" ở đầu màn (15/12/2026): bước vừa xong và việc người xem phải làm. Ví dụ Ban Giám đốc vừa duyệt
+// thì Phòng Nhân sự thấy ngay "Việc của bạn: Đăng tin tuyển dụng". Việc của người khác (16/12/2026) không ghi thành
+// "Tiếp theo" nữa vì chip trạng thái ở đầu màn đã nói ("Chờ Phòng Nhân sự duyệt"), nên chỉ hiện khối này khi là việc của bạn.
 const next = computed(() => {
   const x = r.value
   if (!x) return null
@@ -90,7 +93,7 @@ const next = computed(() => {
     : x.status === 'pending_director' ? mineOr(canDecide.value, 'duyệt hoặc từ chối đề nghị', 'Ban Giám đốc duyệt đề nghị')
     : x.status === 'approved' && !x.jobId ? mineOr(canPost.value, 'đăng tin tuyển dụng', 'Phòng Nhân sự đăng tin tuyển dụng')
     : null
-  return step ? { last, steps: [step] } : null
+  return step?.mine ? { last, steps: [step] } : null
 })
 
 // ----- Duyệt / từ chối (Phòng Nhân sự) -----
@@ -105,16 +108,16 @@ function openDecide(d) {
   decideSheet.value.open()
 }
 const DECIDE = {
-  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Duyệt đề nghị', cls: 'btn--primary', done: 'Đã duyệt. Giờ bạn có thể đăng tin tuyển dụng.' },
+  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Duyệt đề nghị', cls: 'btn--primary', done: 'Đã duyệt, giờ bạn có thể đăng tin' },
   on_hold: { title: 'Tạm hoãn đề nghị', note: 'Lý do tạm hoãn', button: 'Tạm hoãn', cls: 'btn--primary', done: 'Đã tạm hoãn đề nghị' },
   rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Từ chối đề nghị', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
 }
 const d = computed(() => {
   const base = DECIDE[decision.value]
-  if (!atDirector.value) return decision.value === 'approved' ? { ...base, done: 'Đã duyệt. Đề nghị chuyển tới Ban Giám đốc.' } : base
+  if (!atDirector.value) return decision.value === 'approved' ? { ...base, done: 'Đã duyệt, đề nghị chuyển tới Ban Giám đốc' } : base
   // Bước Ban Giám đốc: ghi chú gửi cho cả trưởng bộ phận và Phòng Nhân sự.
   const note = decision.value === 'approved' ? 'Ghi chú cho Phòng Nhân sự và trưởng bộ phận' : 'Lý do từ chối'
-  return { ...base, note, done: decision.value === 'approved' ? 'Đã duyệt. Phòng Nhân sự có thể đăng tin.' : base.done }
+  return { ...base, note, done: decision.value === 'approved' ? 'Đã duyệt, Phòng Nhân sự có thể đăng tin' : base.done }
 })
 async function confirmDecide() {
   if (decision.value === 'rejected' && !note.value.trim()) {
@@ -230,6 +233,8 @@ async function confirmCancel() {
         </ol>
         <RouterLink v-if="r.jobId" :to="{ name: 'job', params: { id: r.jobId } }" class="btn btn--secondary btn--block job-link">Xem tin đã đăng</RouterLink>
       </section>
+
+      <button v-if="canCancel" type="button" class="btn btn--danger btn--block cancel" @click="cancelSheet.open()">Hủy đề nghị</button>
     </template>
   </main>
 
@@ -247,9 +252,6 @@ async function confirmCancel() {
       <RouterLink v-if="canPost" :to="{ name: 'job-new', query: { 'de-nghi': r.id } }" class="btn btn--primary">Đăng tin</RouterLink>
     </div>
   </div>
-  <div v-else-if="canCancel" class="action-bar" v-bar-height="'--action-space'">
-    <button type="button" class="btn btn--secondary btn--block" @click="cancelSheet.open()">Hủy đề nghị</button>
-  </div>
 
   <BottomSheet ref="decideSheet" :title="d.title">
     <p v-if="r" class="lead sheet-lead">{{ r.designation }} · {{ r.department }}</p>
@@ -258,8 +260,7 @@ async function confirmCancel() {
         {{ d.note }}
         <span v-if="decision === 'rejected'" class="field__req" aria-hidden="true">*</span>
       </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-hint decide-err" @input="noteError = ''" />
-      <span id="decide-hint" class="field__hint">Trưởng bộ phận sẽ thấy ghi chú này.</span>
+      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
       <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
     <template #footer>
@@ -307,6 +308,7 @@ async function confirmCancel() {
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 16px; }
 .job-link { margin-block-start: 12px; }
+.cancel { margin-block-start: 28px; }
 
 .timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
 .tl-more-row { padding-block-start: 0; }

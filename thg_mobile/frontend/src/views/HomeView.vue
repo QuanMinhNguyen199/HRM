@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList, ClipboardCheck, ForkKnife } from '@/lib/icons.js'
+import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList, ClipboardCheck } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -9,7 +9,7 @@ import { useAsync } from '@/composables/useAsync.js'
 import { useCutoffRefresh } from '@/composables/useCutoffRefresh.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
-import { REQUEST_KINDS, STATUS, requestParts, upcomingLeaveParts } from '@/lib/requests.js'
+import { REQUEST_KINDS, STATUS, requestRow, mixedKinds, upcomingLeaveParts } from '@/lib/requests.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import { reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { FEATURES } from '@/lib/features.js'
@@ -22,16 +22,6 @@ import logoDark from '@/assets/thg-logo-on-dark.png'
 import { resolvedScheme } from '@/lib/theme.js'
 
 const { data, error, loading, run } = useAsync(() => api.getHome())
-function updateAttendance(day) {
-  if (!data.value?.today || data.value.today.date !== day.date) return
-  const difference = day.shortMinutes - data.value.today.shortMinutes
-  let late = data.value.late
-  if (late && difference) {
-    const total = Math.max(0, late.total + difference)
-    late = { ...late, total, used: Math.min(total, late.allowance), over: Math.max(0, total - late.allowance) }
-  }
-  data.value = { ...data.value, today: day, late }
-}
 
 const tasks = computed(() => {
   const d = data.value
@@ -43,7 +33,7 @@ const tasks = computed(() => {
   const hiringTodo = { name: 'manage-hiring', query: { nhom: 'mine' } }
   const resTodo = { name: 'manage-resignations', query: { nhom: 'todo' } }
   if (d.requisitionsPending) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ duyệt' })
-  if (d.requisitionsUnposted) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsUnposted, title: 'đề nghị tuyển dụng đã duyệt, chờ đăng tin' })
+  if (d.requisitionsUnposted) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsUnposted, title: 'đề nghị tuyển dụng chờ đăng tin' })
   if (d.applicantsNew) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsNew, title: 'hồ sơ ứng tuyển cần bạn xử lý' })
   if (d.applicantsToReview) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToReview, title: 'ứng viên chờ bạn cho ý kiến' })
   // Đơn xin nghỉ việc đang tạm ẩn (lib/features.js) thì không hiện các việc của nó.
@@ -57,14 +47,19 @@ const tasks = computed(() => {
   return list
 })
 
-const upcoming = computed(() => (data.value?.upcomingLeave ? upcomingLeaveParts(data.value.upcomingLeave.fields) : null))
+// Sắp nghỉ chỉ nhắc kỳ nghỉ đã duyệt; đơn còn chờ đã có ở mục "Đơn của bạn đang chờ" bên dưới.
+const upcoming = computed(() => {
+  const u = data.value?.upcomingLeave
+  if (!u || u.status !== 'approved') return null
+  return upcomingLeaveParts(u.fields)
+})
+const mineMixed = computed(() => mixedKinds(data.value?.myOpen))
 const bar = computed(() => {
   const a = data.value?.annual
   if (!a?.allocated) return null
   const pct = (n) => `${Math.max(0, (n / a.allocated) * 100)}%`
   return { used: pct(a.used), pending: pct(a.pending), remaining: pct(a.remaining) }
 })
-
 
 // Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước giờ chốt bật/tắt được;
 // qua giờ chốt hiện "Đã chốt lúc …", công tắc khóa. Ngày nghỉ, làm từ xa, công tác, lễ: ghi lý do, không có công tắc.
@@ -84,7 +79,7 @@ const lunchHint = computed(() => {
   const l = lunch.value
   if (!l) return ''
   if (l.reason) return 'Không tính suất ăn'
-  return l.locked ? `Đã chốt lúc ${l.cutoff}` : `Đổi trước ${l.cutoff} hôm nay`
+  return l.locked ? `Đã chốt lúc ${l.cutoff}` : `Đổi trước ${l.cutoff}`
 })
 async function toggleLunch(e) {
   const el = e.target
@@ -128,7 +123,7 @@ async function toggleLunch(e) {
       <section v-if="data.annual && filesRequests()" class="leave" aria-labelledby="leave-title">
         <div class="leave__head">
           <h2 id="leave-title" class="leave__label">{{ data.annual.name }} còn lại</h2>
-          <RouterLink :to="{ name: 'balances' }" class="leave__link" aria-label="Xem số dư các loại nghỉ" title="Số dư phép"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
+          <RouterLink :to="{ name: 'balances' }" class="leave__link" aria-label="Xem số dư phép" title="Số dư phép"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
         </div>
         <p class="leave__value num">
           {{ fmtNumber(data.annual.remaining) }}<span class="leave__unit"> ngày</span>
@@ -173,8 +168,7 @@ async function toggleLunch(e) {
           <RouterLink :to="{ name: 'lunch' }" class="section__link">Cả tháng</RouterLink>
         </div>
         <div class="group">
-          <div class="row row--has-icon">
-            <span class="row__icon" aria-hidden="true"><ForkKnife :size="20" /></span>
+          <div class="row">
             <label class="row__body" for="lunch-today">
               <span class="row__title num">{{ lunchTitle }}</span>
               <span class="row__sub num">{{ lunchHint }}</span>
@@ -192,7 +186,7 @@ async function toggleLunch(e) {
           <RouterLink :to="{ name: 'attendance' }" class="section__link">Bảng công</RouterLink>
         </div>
         <div v-if="!data.today" class="att att--empty">
-          <p class="lead">Chưa có giờ vào hôm nay.</p>
+          <p class="lead">Hôm nay chưa chấm công vào</p>
         </div>
         <div v-else class="att num">
           <dl class="att__cells">
@@ -217,27 +211,29 @@ async function toggleLunch(e) {
           </div>
           </dl>
           <DayLeaveNote :day="data.today" today />
-          <p v-if="data.today.personalOutingMinutes && data.today.requiredOut" class="att__note meta">Việc riêng hôm nay {{ fmtDuration(data.today.personalOutingMinutes) }} · Đã cộng giờ bù</p>
-          <p v-if="data.late" class="att__note meta">
-            <template v-if="data.late.over">Vượt quỹ đi muộn <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong></template>
-            <template v-else>Quỹ đi muộn còn <strong>{{ fmtDuration(data.late.allowance - data.late.total) }}</strong></template>
+          <!-- Giờ dự kiến đủ công đã cộng sẵn việc riêng hôm nay, không cần dòng giải thích (người dùng 16/12/2026).
+               Quỹ 2 giờ tính lại từ ngày 1 mỗi tháng. Trang chủ chỉ nhắc khi đã vượt quỹ (người dùng 16/12/2026);
+               quỹ còn lại xem ở Cá nhân → Chấm công. -->
+          <p v-if="data.late?.over" class="att__note meta">
+            Vượt quỹ đi muộn tháng này <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong>
           </p>
         </div>
       </section>
 
-      <OutingPanel v-if="(data.attendanceTracked ?? attendanceTracked()) !== false" compact :attendance="data.today" @attendance="updateAttendance" />
+      <OutingPanel v-if="(data.attendanceTracked ?? attendanceTracked()) !== false" compact />
 
       <section v-if="data.myOpen.length && filesRequests()" class="section" aria-labelledby="mine-title">
         <div class="section__head">
-          <h2 id="mine-title" class="section__title">Đơn chờ duyệt</h2>
-          <RouterLink :to="{ name: 'requests' }" class="section__go" aria-label="Xem tất cả đơn của bạn" title="Tất cả đơn"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
+          <h2 id="mine-title" class="section__title">Đơn của bạn đang chờ</h2>
+          <RouterLink :to="{ name: 'requests' }" class="section__link" aria-label="Xem tất cả đơn của bạn">Tất cả</RouterLink>
         </div>
         <div class="group">
           <RouterLink v-for="r in data.myOpen" :key="r.id" :to="{ name: 'request', params: { id: r.id } }" class="item">
-            <span class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
-            <span class="item__title">{{ REQUEST_KINDS[r.kind].label }}</span>
-            <span class="item__line num">{{ requestParts(r).when }}</span>
-            <span v-if="requestParts(r).detail" class="item__meta">{{ requestParts(r).detail }}</span>
+            <span v-if="mineMixed" class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
+            <span class="item__title">{{ requestRow(r).title }}</span>
+            <span class="item__line num">{{ requestRow(r).when }}</span>
+            <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
+            <span v-if="requestRow(r).detail" class="item__meta">{{ requestRow(r).detail }}</span>
           </RouterLink>
         </div>
       </section>
@@ -245,7 +241,7 @@ async function toggleLunch(e) {
       <section v-if="data.latestIssue" class="section" aria-labelledby="news-title">
         <div class="section__head">
           <h2 id="news-title" class="section__title">Bản tin mới nhất</h2>
-          <RouterLink :to="{ name: 'news' }" class="section__go" aria-label="Xem tất cả bản tin" title="Tất cả bản tin"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
+          <RouterLink :to="{ name: 'news' }" class="section__link" aria-label="Xem tất cả bản tin">Tất cả</RouterLink>
         </div>
         <RouterLink :to="{ name: 'issue', params: { id: data.latestIssue.id } }" class="issue news-card">
           <span class="issue__meta meta num">
@@ -256,19 +252,6 @@ async function toggleLunch(e) {
         </RouterLink>
       </section>
 
-      <section v-if="data.latestJobs.length" class="section" aria-labelledby="jobs-title">
-        <div class="section__head">
-          <h2 id="jobs-title" class="section__title">Vị trí đang tuyển</h2>
-          <RouterLink :to="{ name: 'news', query: { tab: 'jobs' } }" class="section__go" aria-label="Xem tất cả tin tuyển dụng" title="Tất cả tin tuyển dụng"><ArrowUpRight :size="20" aria-hidden="true" /></RouterLink>
-        </div>
-        <div class="group">
-          <RouterLink v-for="j in data.latestJobs" :key="j.id" :to="{ name: 'job', params: { id: j.id } }" class="item">
-            <span class="item__title">{{ j.title }}</span>
-            <span class="item__line">{{ j.department }}</span>
-            <span class="item__meta num">Đăng ngày {{ fmtDate(j.postedOn) }}</span>
-          </RouterLink>
-        </div>
-      </section>
     </template>
   </main>
 </template>
@@ -327,7 +310,7 @@ async function toggleLunch(e) {
 .leave__next { display: grid; justify-items: center; color: var(--on-ink-2); font-size: var(--fs-meta); line-height: var(--lh-meta); margin-block-start: 8px; text-align: center; text-wrap: balance; }
 .leave__next-line { display: block; max-inline-size: 100%; }
 
-.row--task .row__title b { font-weight: 700; margin-inline-end: 2px; }
+.row--task .row__title b { font-weight: 600; margin-inline-end: 2px; }
 
 /* Chấm công hôm nay: hai giờ lớn cạnh nhau, ghi chú quỹ đi muộn ở dưới. */
 .att {
@@ -355,5 +338,5 @@ async function toggleLunch(e) {
 .issue:active { background: var(--news-paper-pressed); }
 .issue__title { font-weight: 600; font-size: var(--fs-group); line-height: var(--lh-group); }
 .issue__lead { font-size: var(--fs-secondary); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-secondary); }
-.meta strong.att__over { color: var(--rejected-text); }
+.meta strong.att__over { color: var(--warning-text); }
 </style>

@@ -16,7 +16,7 @@ import { fmtScore } from '@/lib/format.js'
 const route = useRoute()
 const { data: m, error, loading, run } = useAsync(() => api.getMemberAppraisal(route.params.id))
 const back = { name: 'manage-appraisal' }
-const fbLine = computed(() => (m.value?.feedback?.status === 'submitted' ? 'Đã gửi, bấm để xem' : 'Chưa gửi, bấm để viết nhận xét'))
+const fbLine = computed(() => (m.value?.feedback?.status === 'submitted' ? 'Đã gửi' : 'Chưa gửi'))
 </script>
 
 <template>
@@ -31,7 +31,7 @@ const fbLine = computed(() => (m.value?.feedback?.status === 'submitted' ? 'Đã
         <p v-if="m.inCycle" class="meta num">{{ m.cycle }} · {{ fmtRange(m.period.from, m.period.to) }} · {{ m.template.title }}</p>
       </header>
 
-      <States v-if="!m.inCycle" title="Chưa có kỳ đánh giá đang mở" text="Phòng Nhân sự mở kỳ đánh giá và gán mẫu cho nhân viên này trên Frappe HR." />
+      <States v-if="!m.inCycle" title="Chưa có kỳ đánh giá đang mở" text="Cần Phòng Nhân sự mở kỳ và gán mẫu cho người này trên Frappe HR." />
       <template v-else>
         <section class="section" aria-labelledby="st-title">
           <h2 id="st-title" class="section__title">Tình hình</h2>

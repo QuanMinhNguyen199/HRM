@@ -25,11 +25,11 @@ const applicantLine = computed(() => {
   if (!list) return ''
   if (!isHr.value) {
     const waiting = list.filter((a) => a.canReview).length
-    return waiting ? `${waiting} hồ sơ chờ ý kiến của bạn` : 'Chưa có hồ sơ nào chờ ý kiến của bạn'
+    return waiting ? `${waiting} hồ sơ chờ ý kiến của bạn` : 'Không có hồ sơ chờ ý kiến của bạn'
   }
   const fresh = list.filter(isTodo).length
-  if (!list.length) return 'Chưa có hồ sơ nào'
-  return fresh ? `${list.length} hồ sơ, ${fresh} hồ sơ cần bạn xử lý` : `${list.length} hồ sơ`
+  if (!list.length) return 'Chưa có hồ sơ'
+  return fresh ? `${list.length} hồ sơ, ${fresh} cần xử lý` : `${list.length} hồ sơ`
 })
 const postedAt = computed(() => job.value && (job.value.postedAt ?? `${job.value.postedOn}T02:00:00Z`))
 const facts = computed(() => {
@@ -62,7 +62,7 @@ async function confirmRemove() {
     await api.unpublishJob(job.value.id)
     removeSheet.value.close()
     toast('Đã gỡ tin tuyển dụng', 'success')
-    router.replace({ name: 'news', query: { tab: 'jobs' } })
+    router.replace({ name: 'manage-hiring', query: { xem: 'tin-dang' } })
   } catch (e) {
     removeSheet.value.close()
     toast(e.message, 'error')
@@ -73,7 +73,7 @@ async function confirmRemove() {
 </script>
 
 <template>
-  <AppBar :heading="false" title="Tin tuyển dụng" :back="{ name: 'news', query: { tab: 'jobs' } }">
+  <AppBar :heading="false" title="Tin tuyển dụng" :back="{ name: 'manage-hiring', query: { xem: 'tin-dang' } }">
     <template v-if="isHr && job" #actions>
       <RouterLink :to="{ name: 'job-edit', params: { id: job.id } }" class="icon-btn" aria-label="Sửa tin" title="Sửa tin">
         <Pencil :size="20" aria-hidden="true" />
@@ -143,7 +143,7 @@ async function confirmRemove() {
   </main>
 
   <BottomSheet ref="removeSheet" title="Gỡ tin này?">
-    <p class="lead">Nhân viên sẽ không còn thấy tin này trong app. Muốn tuyển lại thì đăng một tin mới.</p>
+    <p class="lead">Tin sẽ không còn hiện trong app. Muốn tuyển lại thì đăng tin mới.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="removeSheet.close()">Giữ tin</button>

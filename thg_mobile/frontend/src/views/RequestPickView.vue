@@ -59,13 +59,13 @@ async function next() {
             <span class="row__icon" aria-hidden="true"><DoorOpen :size="20" /></span>
             <span class="row__body">
               <span class="row__title">Đơn xin nghỉ việc</span>
-              <span class="row__sub">Trưởng bộ phận, Nhân sự, Ban Giám đốc duyệt</span>
+              <span class="row__sub">Trưởng bộ phận, Phòng Nhân sự, Ban Giám đốc duyệt</span>
             </span>
             <input v-model="kind" type="radio" name="kind" value="resignation" class="radio-dot" />
           </label>
         </div>
       </fieldset>
-      <p v-if="showError" id="pick-error" class="field__error pick__error" role="alert">Chọn một loại đơn để tiếp tục</p>
+      <p v-if="showError" id="pick-error" class="field__error pick__error" role="alert">Chọn một loại đơn</p>
     </form>
   </main>
 

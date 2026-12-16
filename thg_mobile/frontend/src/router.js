@@ -14,6 +14,13 @@ function fromOldTab(to) {
   const { tab: old, ...query } = to.query
   return OLD_TABS[old] ? { name: OLD_TABS[old], query, replace: true } : true
 }
+// Tin tuyển dụng chuyển từ Tin tức sang Quản lý → Tuyển dụng → Tin đăng (16/12/2026). Link cũ /tin-tuc?tab=jobs
+// mở phần Tin đăng; người không có mục Tuyển dụng thì ở lại Tin tức (chỉ còn bản tin).
+function fromJobsTab(to) {
+  const { tab: old, ...query } = to.query
+  if (old !== 'jobs') return true
+  return allowed(HIRING_ACCESS) ? { name: 'manage-hiring', query: { xem: 'tin-dang' }, replace: true } : { name: 'news', query, replace: true }
+}
 
 const routes = [
   { path: '/ra-ngoai', name: 'outings', component: () => import('@/views/OutingsView.vue'), meta: { tracked: true } },
@@ -58,10 +65,11 @@ const routes = [
   { path: '/danh-gia/tu-danh-gia', name: 'self-appraisal', component: () => import('@/views/SelfAppraisalView.vue') },
   { path: '/danh-gia/nhan-xet/:id', name: 'feedback', component: () => import('@/views/FeedbackView.vue') },
 
-  { path: '/tin-tuc', name: 'news', component: () => import('@/views/NewsView.vue'), meta: tab('news') },
+  { path: '/tin-tuc', name: 'news', component: () => import('@/views/NewsView.vue'), meta: tab('news'), beforeEnter: fromJobsTab },
   { path: '/tin-tuc/ban-tin/:id', name: 'issue', component: () => import('@/views/IssueView.vue') },
   { path: '/tin-tuc/ban-tin/:id/:article', name: 'article', component: () => import('@/views/ArticleView.vue') },
   { path: '/tin-tuc/ban-tin/dang', name: 'issue-upload', component: () => import('@/views/IssueUploadView.vue'), meta: { role: 'news.publish' } },
+  // Tin tuyển dụng: danh sách ở Quản lý → Tuyển dụng → Tin đăng (?xem=tin-dang); đường dẫn chi tiết giữ nguyên cho link cũ, thông báo.
   { path: '/tin-tuc/tuyen-dung/moi', name: 'job-new', component: () => import('@/views/JobEditView.vue'), meta: { role: 'jobs.manage' } },
   { path: '/tin-tuc/tuyen-dung/:id/sua', name: 'job-edit', component: () => import('@/views/JobEditView.vue'), meta: { role: 'jobs.manage' } },
   { path: '/tin-tuc/tuyen-dung/:id', name: 'job', component: () => import('@/views/JobView.vue'), meta: { role: ['manager', 'hr', 'director', 'jobs.manage'] } },

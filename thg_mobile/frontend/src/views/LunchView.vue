@@ -74,7 +74,7 @@ function explain(c) {
   const m = LUNCH_MARK[c.reason]
   let msg = m?.explain
   if (msg && m.cancel && !c.locked) msg += ` Muốn ăn thì cần hủy đơn ${m.cancel} trước.`
-  if (!msg) msg = c.today ? `Đã qua giờ chốt ${l.value.cutoff}, không đổi được nữa.` : 'Ngày đã qua, không đổi được nữa.'
+  if (!msg) msg = c.today ? `Đã qua giờ chốt ${l.value.cutoff}, không đổi được` : 'Ngày đã qua, không đổi được'
   toast(msg, 'info', { key: 'lunch' })
 }
 
@@ -110,13 +110,13 @@ async function toggleAll() {
   const changed = await save(openDays.value.filter((c) => c.eat !== eat).map((c) => c.date), eat)
   bulkBusy.value = false
   if (!changed?.length) return
-  toast(eat ? `Đã đăng ký ăn ${changed.length} ngày.` : `Đã bỏ ăn ${changed.length} ngày.`, 'info',
+  toast(eat ? `Đã đăng ký ăn ${changed.length} ngày` : `Đã bỏ ăn ${changed.length} ngày`, 'info',
     { key: 'lunch', action: { label: 'Hoàn tác', run: () => undo(changed, !eat) } })
 }
 async function undo(dates, eat) {
   const back = await save(dates, eat)
   if (!back) return
-  toast(back.length === dates.length ? 'Đã hoàn tác.' : `Đã hoàn tác ${back.length}/${dates.length} ngày, các ngày còn lại đã qua giờ chốt.`, 'info', { key: 'lunch' })
+  toast(back.length === dates.length ? 'Đã hoàn tác' : `Đã hoàn tác ${back.length}/${dates.length} ngày, số còn lại đã qua giờ chốt`, 'info', { key: 'lunch' })
 }
 </script>
 
@@ -153,7 +153,7 @@ async function undo(dates, eat) {
           <div><dt>Sắp tới</dt><dd>{{ l.planned }}</dd></div>
           <div><dt>Không ăn</dt><dd>{{ skipped }}</dd></div>
         </dl>
-        <p v-if="!l.billing" class="notice notice--info">Chưa áp dụng trừ lương.</p>
+        <p v-if="!l.billing" class="notice notice--info">Chưa áp dụng trừ lương</p>
       </section>
 
       <section class="section cal" aria-labelledby="cal-title">
@@ -188,7 +188,7 @@ async function undo(dates, eat) {
             <ul class="legend__list" aria-label="Chú giải">
               <li v-for="[k, m] in legend" :key="k" :class="`is-${k}`"><component :is="m.icon" :size="16" aria-hidden="true" />{{ m.short }}</li>
             </ul>
-            <p v-if="hasAuto" class="meta legend__note">Lễ, nghỉ, từ xa, công tác tự tính không ăn, không trừ tiền.</p>
+
           </div>
         </div>
       </section>
@@ -203,7 +203,8 @@ async function undo(dates, eat) {
 .sum .notice { margin: 0; }
 
 /* Số chính của màn: tiền trừ lương cả kỳ, kèm phép tính để người đọc tự đối chiếu số suất. */
-.hero { display: grid; gap: 2px; padding: 16px; border-radius: 14px; background: var(--surface-2); }
+/* Nằm thẳng trong khối tổng hợp, không thêm nền: không lồng thẻ trong thẻ. Lề 4px như hàng số liệu bên dưới. */
+.hero { display: grid; gap: 2px; padding-inline: 4px; }
 .hero__label { font-size: var(--fs-meta); font-weight: 500; line-height: var(--lh-meta); color: var(--text-2); }
 .hero__value { font-size: 2rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .hero__calc { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--text-2); margin-block-start: 2px; }

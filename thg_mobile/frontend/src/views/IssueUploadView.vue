@@ -24,7 +24,7 @@ const excluded = ref(new Set())
 const STAGES = [
   { key: 'uploading', label: 'Tải file lên' },
   { key: 'reading', label: 'Đọc chữ trong PDF' },
-  { key: 'rendering', label: 'Bản scan: chuyển từng trang thành ảnh', optional: true },
+  { key: 'rendering', label: 'Chuyển trang scan thành ảnh', optional: true },
   { key: 'structuring', label: 'Tách thành từng bài' },
 ]
 const visibleStages = computed(() => STAGES.filter((s) => !s.optional || seen.value.includes(s.key)))
@@ -126,12 +126,11 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
   <AppBar :title="phase === 'preview' ? 'Xem trước bản tin' : 'Đăng bản tin'" :back="{ name: 'news' }" />
   <main id="main" class="page" :class="{ 'page--with-action': phase === 'preview' }">
     <template v-if="phase === 'idle'">
-      <p class="lead intro">App đọc file PDF và tách từng mục thành một bài. Bạn xem trước, chọn bài rồi mới đăng. Nhân viên đọc trong app, không phải tải file.</p>
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="issue-title">Tên bản tin</label>
-          <input id="issue-title" v-model="title" class="input" :placeholder="`Bản tin ngày ${fmtDate(todayStr())}`" aria-describedby="issue-title-hint" />
-          <span id="issue-title-hint" class="field__hint">Để trống thì app lấy tiêu đề lớn nhất trong PDF. Sửa được ở bước xem trước.</span>
+          <input id="issue-title" v-model="title" class="input" :placeholder="`Bản tin ngày ${fmtDate(todayStr())}`"  />
+
         </div>
         <label
           class="drop"
@@ -142,7 +141,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
         >
           <FileUp :size="28" aria-hidden="true" />
           <span class="drop__title">Chọn file PDF</span>
-          <span class="meta">Tối đa 20 MB. Bản scan vẫn đăng được nhưng hiện dạng ảnh trang.</span>
+          <span class="meta">Tối đa 20 MB. Bản scan sẽ hiện dạng ảnh trang.</span>
           <input type="file" accept="application/pdf,.pdf" class="visually-hidden" @change="onChange" />
         </label>
       </div>
@@ -173,7 +172,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
 
     <template v-else-if="phase === 'preview' && draft">
       <p class="notice notice--info preview-note" role="status">
-        Bản tin chưa đăng. Kiểm tra tên và các bài bên dưới, rồi bấm Đăng bản tin.
+        Chưa đăng. Kiểm tra tên và các bài rồi bấm Đăng bản tin.
       </p>
 
       <div class="form-card">
@@ -189,7 +188,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
           <h2 id="arts-h" class="section__title">Các bài sẽ đăng</h2>
           <span class="meta num">{{ chosen.length }}/{{ draft.articles.length }} bài</span>
         </div>
-        <p class="field__hint arts-hint">Bỏ chọn những mục không phải bài, ví dụ lời mở đầu hay mục lục. Chạm vào tên bài để đọc thử.</p>
+
         <ul class="group arts">
           <li v-for="a in draft.articles" :key="a.id" class="art" :class="{ 'is-off': excluded.has(a.id) }">
             <input
@@ -215,7 +214,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
       <section v-else class="section" aria-labelledby="pages-h">
         <h2 id="pages-h" class="section__title">Bản tin hiện dạng ảnh trang</h2>
         <p class="notice notice--warn">
-          <CircleAlert :size="18" aria-hidden="true" />PDF không có lớp chữ nên app không tách được bài. Nhân viên sẽ xem từng trang dạng ảnh. Nếu được, hãy xuất PDF trực tiếp từ Word, PowerPoint hoặc Google Docs rồi tải lại.
+          <CircleAlert :size="18" aria-hidden="true" />PDF không có lớp chữ nên app không tách được bài. Muốn tách bài, hãy xuất PDF trực tiếp từ Word, PowerPoint hoặc Google Docs rồi tải lại.
         </p>
         <div v-if="pagesShown.length" class="pages">
           <img v-for="(p, i) in pagesShown" :key="i" :src="p.src ?? p" :alt="`Trang ${i + 1}`" class="page-img" loading="lazy" />
@@ -229,7 +228,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
 
     <section v-else-if="phase === 'published' && result" class="progress" aria-live="polite">
       <p>Đã đăng <strong>{{ result.title }}</strong></p>
-      <p class="meta num">{{ result.parse === 'text' ? `${result.articleCount} bài` : 'Dạng ảnh trang' }} · nhân viên đã xem được trong mục Tin tức</p>
+      <p class="meta num">{{ result.parse === 'text' ? `${result.articleCount} bài` : 'Dạng ảnh trang' }} · nhân viên xem được ở mục Tin tức</p>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" @click="reset">Đăng thêm</button>
         <RouterLink :to="{ name: 'issue', params: { id: result.id } }" class="btn btn--primary">Xem bản tin</RouterLink>

@@ -46,13 +46,6 @@ const errors = reactive({})
 const leaveTypes = computed(() => (opts.value?.leaveTypes ?? []).filter((t) => t.role !== 'annual' || opts.value.annual?.official !== false))
 const selectedType = computed(() => leaveTypes.value.find((t) => t.name === form.leaveType))
 const unpaidType = computed(() => leaveTypes.value.find((t) => t.role === 'lwp')?.name ?? '')
-const typeHint = computed(() => {
-  const t = selectedType.value
-  if (!t) return 'Chọn loại nghỉ để xem số ngày còn lại.'
-  if (t.remaining != null) return `Còn ${fmtNumber(t.remaining)} ngày, đã trừ đơn chờ duyệt.`
-  if (t.role === 'sick' || t.role === 'maternity') return 'Không trừ phép năm. Gửi được sau khi nghỉ.'
-  return 'Không trừ phép năm.'
-})
 
 // Giấy chứng nhận của bệnh viện: bắt buộc với loại nghỉ role 'sick'. File chỉ giữ trong bộ nhớ, không lưu vào bản nháp.
 const CERT_MAX = 10 * 1024 * 1024
@@ -69,7 +62,7 @@ function onCertChange(e) {
     return
   }
   if (f.size > CERT_MAX) {
-    errors.cert = 'File lớn hơn 10 MB. Hãy chụp lại hoặc nén file.'
+    errors.cert = 'File quá 10 MB. Chụp lại hoặc nén file.'
     submitted.value = true
     return
   }
@@ -118,6 +111,8 @@ const plan = computed(() => {
     .sort((a, b) => a.start.localeCompare(b.start))
   return planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods, choice: form.choice, allowAdvance: FEATURES.leaveAdvance })
 })
+// Tóm tắt cuối form chỉ hiện khi đã chọn ít nhất một ngày (form trống thì "Tổng cộng 0 ngày" không nói gì).
+const hasDate = computed(() => form.periods.some((p) => periodStart(p)))
 const rowOf = (i) => plan.value.rows.find((r) => r.i === i)
 const suddenRows = computed(() => plan.value.rows.filter((r) => r.notice === 'sudden'))
 const lateRows = computed(() => plan.value.rows.filter((r) => r.late))
@@ -195,14 +190,14 @@ function validate() {
     if (form.mode === 'full') {
       if (!p.from) errors[`p${i}-from`] = 'Chọn ngày bắt đầu.'
       else if (p.to && compareDates(p.to, p.from) < 0) errors[`p${i}-to`] = 'Ngày kết thúc phải sau ngày bắt đầu.'
-      else if (maxTo(p) && p.to && compareDates(p.to, maxTo(p)) > 0) errors[`p${i}-to`] = `Phép năm chỉ đủ tới hết ${fmtDate(maxTo(p))}. Những ngày sau tạo thêm một đơn ${unpaidType.value || 'Nghỉ không lương'}.`
+      else if (maxTo(p) && p.to && compareDates(p.to, maxTo(p)) > 0) errors[`p${i}-to`] = `Phép năm chỉ đủ đến hết ${fmtDate(maxTo(p))}. Ngày sau đó tạo thêm đơn ${unpaidType.value || 'Nghỉ không lương'}.`
       else if (!workDates(p.from, p.to || p.from).length) errors[`p${i}-from`] = 'Khoảng ngày này chỉ có ngày cuối tuần hoặc ngày lễ.'
     } else {
       if (!p.date) errors[`p${i}-date`] = 'Chọn ngày nghỉ.'
       else if (isOff(p.date)) errors[`p${i}-date`] = isWeekend(p.date) ? 'Ngày này là cuối tuần.' : 'Ngày này là ngày lễ.'
       else if (dates.includes(p.date)) errors[`p${i}-date`] = 'Ngày này đã có trong một kỳ nghỉ khác. Nghỉ cả hai buổi thì chọn hình thức Cả ngày.'
       dates.push(p.date)
-      if (!HALF_SESSIONS[p.session]) errors[`p${i}-session`] = 'Chọn nghỉ buổi sáng hay buổi chiều.'
+      if (!HALF_SESSIONS[p.session]) errors[`p${i}-session`] = 'Chọn buổi sáng hoặc buổi chiều.'
     }
   })
   // Các kỳ nghỉ không được chồng nhau.
@@ -212,11 +207,11 @@ function validate() {
       if (compareDates(sorted[k].from, sorted[k - 1].to) <= 0) errors[`p${sorted[k].i}-from`] = 'Kỳ nghỉ này trùng với một kỳ khác.'
     }
   }
-  if (shortBlocked.value) errors.choice = `Còn ${fmtNumber(selectedType.value.remaining)} ngày phép năm, không đủ cho kỳ này. Chọn hình thức hoặc ngày khác, hoặc gửi đơn ${unpaidType.value || 'Nghỉ không lương'}.`
+  if (shortBlocked.value) errors.choice = `Còn ${fmtNumber(selectedType.value.remaining)} ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn ${unpaidType.value || 'Nghỉ không lương'}.`
   else if (needsChoice.value && !form.choice) errors.choice = 'Chọn tạm ứng phép hoặc nghỉ không lương.'
   if (!shortBlocked.value && plan.value.rows.some((r) => r.unpaidDays > 0) && !unpaidType.value) errors.choice = 'Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.'
   if (needsCert.value && !cert.value) errors.cert = 'Đính kèm giấy chứng nhận của bệnh viện.'
-  if (!form.reason.trim()) errors.reason = 'Nhập lý do để người duyệt nắm thông tin.'
+  if (!form.reason.trim()) errors.reason = 'Nhập lý do.'
   return Object.keys(errors)
 }
 
@@ -226,7 +221,7 @@ const sentPeriods = ref([])
 let batchId = ''
 let uploaded = null
 const periodLabel = (p) => (form.mode === 'full' ? fmtRange(p.from, p.to || p.from) : halfLabel(p))
-// Các kỳ đã chọn ngày, cho phần "Trước khi gửi". Chỉ một kỳ thì dòng Tổng cộng ngay dưới đã nói số ngày,
+// Các kỳ đã chọn ngày, cho phần "Thông tin đơn". Chỉ một kỳ thì dòng Tổng cộng ngay dưới đã nói số ngày,
 // nên dòng kỳ chỉ ghi khoảng ngày; nhiều kỳ thì mỗi dòng giữ số ngày để đối chiếu với tổng.
 const recapPeriods = computed(() => {
   const list = form.periods.filter((p) => (form.mode === 'full' ? p.from : p.date))
@@ -311,7 +306,7 @@ function clearErr(k) { delete errors[k] }
         <CircleAlert :size="18" aria-hidden="true" />
         <span>
           Đã gửi <span class="num">{{ sentPeriods.length }}</span> kỳ: <span class="num">{{ sentPeriods.join('; ') }}</span>.
-          Các kỳ còn lại bên dưới chưa gửi được. Bấm gửi lại để gửi tiếp, các kỳ đã gửi không bị gửi lần nữa.
+          Các kỳ bên dưới chưa gửi được. Bấm Gửi lại để gửi tiếp, kỳ đã gửi không bị gửi trùng.
         </span>
       </div>
 
@@ -322,14 +317,13 @@ function clearErr(k) { delete errors[k] }
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="leaveType">Loại nghỉ <span class="field__req" aria-hidden="true">*</span></label>
-          <select id="leaveType" v-model="form.leaveType" class="select" required :aria-invalid="!!err('leaveType') || undefined" aria-describedby="leaveType-help leaveType-err" @change="clearErr('leaveType')">
+          <select id="leaveType" v-model="form.leaveType" class="select" required :aria-invalid="!!err('leaveType') || undefined" aria-describedby="leaveType-err" @change="clearErr('leaveType')">
             <option value="" disabled>Chọn loại nghỉ</option>
             <option v-for="t in leaveTypes" :key="t.name" :value="t.name">
               {{ t.name }}
             </option>
           </select>
-          <!-- Số dư nằm ở dòng gợi ý, không gắn vào tên loại nghỉ (quy tắc DESIGN.md). -->
-          <span id="leaveType-help" class="field__hint num">{{ typeHint }}</span>
+
           <span v-if="err('leaveType')" id="leaveType-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('leaveType') }}</span>
         </div>
 
@@ -350,7 +344,7 @@ function clearErr(k) { delete errors[k] }
         <template v-if="form.mode === 'full'">
           <div class="field-row">
             <div class="field">
-              <label class="field__label" :for="`p${i}-from`">Từ ngày</label>
+              <label class="field__label" :for="`p${i}-from`">Từ ngày <span class="field__req" aria-hidden="true">*</span></label>
               <DateInput :id="`p${i}-from`" v-model="p.from" type="date" :min="addDays(todayStr(), -30)" required :aria-invalid="!!err(`p${i}-from`) || undefined" :aria-describedby="`p${i}-from-err`" @change="onFromChange(p); clearErr(`p${i}-from`)" />
             </div>
             <div class="field">
@@ -360,16 +354,13 @@ function clearErr(k) { delete errors[k] }
           </div>
           <span v-if="err(`p${i}-from`)" :id="`p${i}-from-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-from`) }}</span>
           <!-- Phép năm: nói rõ ngày cuối còn đủ phép và cách xin những ngày sau. -->
-          <p v-if="maxTo(p) && !err(`p${i}-to`)" class="field__hint num">
-            Phép còn {{ fmtNumber(selectedType.remaining) }} ngày<template v-if="capFactor(p.from) > 1"> (báo muộn trừ x{{ String(POLICY.latePenalty).replace('.', ',') }})</template>: nghỉ cả ngày tối đa đến hết {{ fmtDate(maxTo(p)) }}.
-            Những ngày sau tạo thêm một đơn {{ unpaidType || 'Nghỉ không lương' }}<template v-if="selectedType.remaining / capFactor(p.from) % 1 >= 0.5">; nửa ngày phép lẻ còn lại dùng hình thức Nửa ngày ở một đơn khác</template>.
-          </p>
+
           <span v-if="err(`p${i}-to`)" :id="`p${i}-to-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-to`) }}</span>
         </template>
 
         <template v-else>
           <div class="field">
-            <label class="field__label" :for="`p${i}-date`">Ngày nghỉ</label>
+            <label class="field__label" :for="`p${i}-date`">Ngày nghỉ <span class="field__req" aria-hidden="true">*</span></label>
             <DateInput :id="`p${i}-date`" v-model="p.date" type="date" required :aria-invalid="!!err(`p${i}-date`) || undefined" :aria-describedby="`p${i}-date-err`" @change="clearErr(`p${i}-date`)" />
             <span v-if="err(`p${i}-date`)" :id="`p${i}-date-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`p${i}-date`) }}</span>
           </div>
@@ -388,9 +379,6 @@ function clearErr(k) { delete errors[k] }
           </fieldset>
         </template>
 
-        <p v-if="form.mode === 'full'" class="meta num" aria-live="polite">
-          <template v-if="p.from">{{ fmtNumber(periodDays(p)) }} ngày làm việc<template v-if="holidaysIn(p.from, p.to).length">, không tính ngày lễ {{ holidaysIn(p.from, p.to).map((d) => fmtDate(d).slice(0, 5)).join(', ') }}</template></template>
-        </p>
       </fieldset>
 
       <button v-if="FEATURES.leavePeriods" type="button" class="btn btn--secondary btn--block" @click="addPeriod">
@@ -414,7 +402,7 @@ function clearErr(k) { delete errors[k] }
       <!-- Thiếu phép năm: tạm ứng (nếu đủ điều kiện) hoặc chuyển thành nghỉ không lương. -->
       <p v-if="shortBlocked" id="choice" class="notice notice--warn" role="status" tabindex="-1">
         <CircleAlert :size="18" aria-hidden="true" />
-        <span>Còn <span class="num">{{ fmtNumber(selectedType.remaining) }}</span> ngày phép năm, không đủ cho kỳ này. Chọn hình thức hoặc ngày khác, hoặc gửi đơn {{ unpaidType || 'Nghỉ không lương' }}.</span>
+        <span>Còn <span class="num">{{ fmtNumber(selectedType.remaining) }}</span> ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn {{ unpaidType || 'Nghỉ không lương' }}.</span>
       </p>
       <!-- Tạm ứng và tự tách đơn chỉ dùng khi bật tạm ứng (lib/features.js). Đang tắt: mỗi đơn nằm trong số phép còn lại. -->
       <fieldset v-else-if="plan.short > 0 && FEATURES.leaveAdvance" class="form-card short" :aria-describedby="err('choice') ? 'choice-err' : undefined">
@@ -424,7 +412,7 @@ function clearErr(k) { delete errors[k] }
             <input id="choice" v-model="form.choice" type="radio" name="choice" value="advance" class="radio-dot" aria-describedby="choice-err" @change="clearErr('choice')" />
             <span>
               <span class="option__title">Xin tạm ứng <span class="num">{{ fmtNumber(plan.short) }}</span> ngày phép</span>
-              <span class="option__desc">Quản lý trực tiếp và Công ty duyệt. Số ngày ứng được tính là nợ phép cho tới khi bạn tích lũy đủ.</span>
+              <span class="option__desc">Trưởng bộ phận và Công ty duyệt. Ngày ứng tính là nợ phép đến khi bạn tích lũy đủ.</span>
             </span>
           </label>
           <label class="option">
@@ -437,7 +425,7 @@ function clearErr(k) { delete errors[k] }
         </template>
         <!-- Tạm ứng đang tắt (lib/features.js): hết phép năm thì phần thiếu tự thành nghỉ không lương. -->
         <p v-else-if="!FEATURES.leaveAdvance" class="short__text">
-          {{ shortUnpaidTitle }}. Hết phép năm thì phần thiếu tính là nghỉ không lương, gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng, cùng người duyệt.
+          {{ shortUnpaidTitle }}. Phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng, cùng người duyệt.
         </p>
         <p v-else class="short__text">
           Chưa tạm ứng được vì {{ plan.blockers.join('; ') }}. {{ shortUnpaidTitle }}: phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng.
@@ -482,8 +470,8 @@ function clearErr(k) { delete errors[k] }
       </div>
 
       <!-- Tóm tắt hệ quả trước khi gửi: tổng ngày nghỉ, phần trừ phép năm, tạm ứng, nghỉ không lương. -->
-      <section class="form-card recap" aria-labelledby="recap-h">
-        <h3 id="recap-h" class="card-legend">Trước khi gửi</h3>
+      <section v-if="hasDate" class="form-card recap" aria-labelledby="recap-h">
+        <h3 id="recap-h" class="card-legend">Thông tin đơn</h3>
         <!-- Từng kỳ nghỉ viết đủ một dòng, gồm buổi và khung giờ khi nghỉ nửa ngày. -->
         <ul v-if="recapPeriods.length" class="recap__periods num" aria-label="Các kỳ nghỉ sẽ gửi">
           <li v-for="(t, k) in recapPeriods" :key="k">{{ t }}</li>
@@ -518,9 +506,9 @@ function clearErr(k) { delete errors[k] }
         </dl>
         <p v-if="overBalance" class="notice notice--warn">
           <CircleAlert :size="18" aria-hidden="true" />
-          <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác để gửi được.</span>
+          <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác.</span>
         </p>
-        <p class="meta recap__note">Không tính cuối tuần và ngày lễ theo lịch nghỉ trên Frappe HR.</p>
+
       </section>
 
       <p v-if="serverError" id="server-error" class="notice notice--error" role="alert" tabindex="-1">
@@ -541,7 +529,7 @@ function clearErr(k) { delete errors[k] }
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ đơn</button>
-        <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Tiếp tục soạn</button>
+        <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>
   </BottomSheet>

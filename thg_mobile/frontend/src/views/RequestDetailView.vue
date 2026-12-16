@@ -73,7 +73,7 @@ const details = computed(() => {
       return [...base, ...policy]
     }
     case 'wfh':
-      return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
+      return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
     case 'checkin':
       return [['Ngày', fmtDate(f.date)], ['Giờ vào đúng', f.timeIn || 'Giữ nguyên'], ['Giờ ra đúng', f.timeOut || 'Giữ nguyên']]
     case 'ot':
@@ -149,7 +149,7 @@ function openDecide(d) {
 }
 async function confirmDecide() {
   if (decision.value === 'rejected' && !note.value.trim()) {
-    noteError.value = 'Nhập lý do từ chối để người gửi biết cần sửa gì.'
+    noteError.value = 'Nhập lý do để người gửi biết cần sửa gì.'
     await nextTick()
     document.getElementById('decide-note')?.focus()
     return
@@ -174,7 +174,7 @@ async function confirmDecide() {
 
 <template>
   <AppBar :heading="false" :title="kind ? kind.title : 'Chi tiết đơn'" :back="backTo" />
-  <main id="main" class="page" :class="{ 'page--with-action': r && (r.canDecide || (r.mine && r.status === 'open')) }">
+  <main id="main" class="page" :class="{ 'page--with-action': r?.canDecide }">
     <States v-if="loading && !r" kind="loading" :rows="3" />
     <States v-else-if="error && !r" kind="error" :error="error" @retry="run" />
 
@@ -206,8 +206,11 @@ async function confirmDecide() {
             </template>
             <dt>Lý do</dt>
             <dd class="pre">{{ r.fields.reason }}</dd>
-            <dt>Người duyệt</dt>
-            <dd>{{ r.approver }}</dd>
+            <!-- Đơn còn chờ: dòng "Chờ … duyệt" ở Quá trình xử lý đã nói người duyệt. -->
+            <template v-if="r.status !== 'open'">
+              <dt>Người duyệt</dt>
+              <dd>{{ r.approver }}</dd>
+            </template>
             <template v-if="r.fields.pairId">
               <dt>Đi cùng đơn</dt>
               <dd>
@@ -248,6 +251,9 @@ async function confirmDecide() {
           </li>
         </ol>
       </section>
+
+      <!-- Hủy đơn là thao tác hiếm và không hoàn tác được: nút nằm cuối nội dung, không ghim ở thanh dưới. -->
+      <button v-if="r.mine && r.status === 'open'" type="button" class="btn btn--danger btn--block cancel" @click="cancelSheet.open()">Hủy đơn</button>
     </template>
   </main>
 
@@ -260,15 +266,12 @@ async function confirmDecide() {
       </button>
     </div>
   </div>
-  <div v-else-if="r?.mine && r.status === 'open'" class="action-bar" v-bar-height="'--action-space'">
-    <button type="button" class="btn btn--secondary btn--block" @click="cancelSheet.open()">Hủy đơn</button>
-  </div>
 
   <AdjustSheet v-if="r?.kind === 'checkin' && asApprover" ref="adjSheet" @approved="onFixed" />
 
   <BottomSheet ref="cancelSheet" :title="together ? 'Hủy kỳ nghỉ này?' : 'Hủy đơn này?'">
-    <p v-if="together" class="lead">Cả 2 đơn của kỳ nghỉ, phần phép năm và phần nghỉ không lương, sẽ chuyển sang “Đã hủy”. Phòng Nhân sự nhận thông báo. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
-    <p v-else class="lead">Đơn sẽ chuyển sang “Đã hủy” và người duyệt không cần xử lý nữa. Muốn nghỉ lại thì bạn tạo đơn mới.</p>
+    <p v-if="together" class="lead">Cả 2 đơn (phần phép năm và phần nghỉ không lương) chuyển sang “Đã hủy”. Phòng Nhân sự nhận thông báo. Muốn nghỉ lại thì tạo đơn mới.</p>
+    <p v-else class="lead">Đơn chuyển sang “Đã hủy”, người duyệt không cần xử lý nữa. Cần lại thì tạo đơn mới.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="cancelSheet.close()">Giữ đơn</button>
@@ -283,7 +286,7 @@ async function confirmDecide() {
     <p v-if="r" class="lead sheet-lead">{{ r.employeeName }} · {{ kind?.label }}</p>
     <p v-if="r && together" class="notice notice--info sheet-pair">
       <Info :size="18" aria-hidden="true" />
-      <span>Áp dụng cho cả 2 đơn của kỳ nghỉ: phần phép năm và phần nghỉ không lương. Phòng Nhân sự nhận thông báo.</span>
+      <span>Áp dụng cho cả 2 đơn: phần phép năm và phần nghỉ không lương. Phòng Nhân sự nhận thông báo.</span>
     </p>
     <div class="field">
       <label class="field__label" for="decide-note">
@@ -318,6 +321,7 @@ async function confirmDecide() {
 .kv--card { padding: 2px 12px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 14px; }
+.cancel { margin-block-start: 24px; }
 .sheet-pair { margin-block-end: 14px; }
 .pair-sub { display: block; color: var(--text-2); font-weight: 400; font-size: var(--fs-secondary); }
 

@@ -20,13 +20,13 @@ doc_events = {
     "THG Overtime Request": {"on_update": "thg_mobile.notify.on_request_update"},
 }
 
-# Nhắc quên chấm công: 5 phút một lần, 08:00–20:59, T2–T6. Hàm tự dừng khi công tắc chung
+# Nhắc quên chấm công vào: 5 phút một lần, 08:00–18:59, T2–T6 (muộn nhất là nhắc vào buổi chiều, tới 18:30). Hàm tự dừng khi công tắc chung
 # thg_attendance_reminder trong site_config chưa bật (mặc định tắt, chờ IT xác nhận tốc độ đồng bộ log).
 scheduler_events = {
     "cron": {
         # Nhắc cơm trưa trước giờ khóa 20 phút; hàm tự bỏ ngày nghỉ và chống gửi trùng.
         "* * * * 1-5": ["thg_mobile.lunch_reminders.run"],
-        "*/5 8-20 * * 1-5": ["thg_mobile.reminders.run"],
+        "*/5 8-18 * * 1-5": ["thg_mobile.reminders.run"],
         # Phiếu xác nhận ngày công: từ ngày 25 tự phát hành kỳ vừa kết thúc (15/12/2026).
         "30 0 * * *": ["thg_mobile.api.auto_publish_workdays"],
     },

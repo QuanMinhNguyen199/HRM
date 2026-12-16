@@ -102,9 +102,9 @@ async function save() {
   else if (!form.in) errors.in = 'Nhập giờ vào.'
   if (bad.out) errors.out = BAD_TIME
   else if (form.out && form.in && form.out <= form.in) errors.out = 'Giờ ra phải sau giờ vào.'
-  if (!form.reason.trim()) errors.reason = 'Nhập lý do sửa. Người này sẽ thấy lý do trong thông báo.'
+  if (!form.reason.trim()) errors.reason = 'Nhập lý do sửa.'
   // Duyệt đơn thì giờ có thể trùng giờ đang tính (vd. máy đã có giờ đúng): vẫn duyệt được.
-  if (!req.value && !errors.in && !errors.out && !errors.reason && !changed.value) errors.in = 'Giờ chưa thay đổi so với hiện tại.'
+  if (!req.value && !errors.in && !errors.out && !errors.reason && !changed.value) errors.in = 'Giờ vẫn như cũ, hãy đổi giờ vào hoặc giờ ra.'
   const first = ['in', 'out', 'reason'].find((k) => errors[k])
   if (first) {
     await nextTick()
@@ -120,7 +120,7 @@ async function save() {
       row.value = null
       req.value = null
       sheet.value.close()
-      toast(`Đã duyệt đơn và chốt giờ cho ${r.employee.name}.`, 'success')
+      toast(`Đã duyệt đơn và chốt giờ cho ${r.employee.name}`, 'success')
       emit('approved', done)
       emit('saved')
       return
@@ -129,7 +129,7 @@ async function save() {
     drafts.delete(keyOf(r))
     row.value = null
     sheet.value.close()
-    toast(`Đã sửa giờ của ${r.employee.name} và báo cho người này.`, 'success')
+    toast(`Đã sửa giờ và báo cho ${r.employee.name}`, 'success')
     emit('saved', updated)
   } catch (e) {
     failure.value = e.message
@@ -154,7 +154,7 @@ async function save() {
         <p class="machine__label">Nhân viên đề nghị · đơn {{ req.id }}</p>
         <p class="asked__time num">{{ reqAsked }}</p>
         <p class="asked__reason">{{ req.fields.reason }}</p>
-        <RouterLink v-if="reqLink" :to="{ name: 'approval-detail', params: { id: req.id } }" class="asked__link">Xem đơn, hoặc từ chối</RouterLink>
+        <RouterLink v-if="reqLink" :to="{ name: 'approval-detail', params: { id: req.id } }" class="asked__link">Xem đơn hoặc từ chối</RouterLink>
       </div>
       <p v-else-if="reqFailed" class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
@@ -170,27 +170,26 @@ async function save() {
         <div class="field">
           <label class="field__label" for="adj-in">Giờ vào <span class="field__req" aria-hidden="true">*</span></label>
           <TimeInput id="adj-in" v-model="form.in" required enterkeyhint="next"
-                     :aria-invalid="!!errors.in" :aria-describedby="errors.in ? 'adj-in-err adj-time-hint' : 'adj-time-hint'"
+                     :aria-invalid="!!errors.in" :aria-describedby="errors.in ? 'adj-in-err' : undefined"
                      @update:invalid="onBad('in', $event)" />
         </div>
         <div class="field">
           <label class="field__label" for="adj-out">Giờ ra</label>
           <TimeInput id="adj-out" v-model="form.out" :after="form.in" enterkeyhint="next"
-                     :aria-invalid="!!errors.out" :aria-describedby="errors.out ? 'adj-out-err adj-time-hint' : 'adj-time-hint'"
+                     :aria-invalid="!!errors.out" :aria-describedby="errors.out ? 'adj-out-err' : undefined"
                      @update:invalid="onBad('out', $event)" />
         </div>
       </div>
       <p v-if="errors.in" id="adj-in-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.in }}</p>
       <p v-if="errors.out" id="adj-out-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.out }}</p>
-      <p id="adj-time-hint" class="field__hint">Chỉ cần gõ số, ví dụ 830 hoặc 5:30. App tự hiểu sáng hay chiều. Để trống giờ ra nếu người này chưa về.</p>
 
       <div class="field">
         <label class="field__label" for="adj-reason">Lý do sửa <span class="field__req" aria-hidden="true">*</span></label>
         <textarea id="adj-reason" v-model="form.reason" class="textarea" maxlength="280" rows="2" required
-                  :aria-invalid="!!errors.reason" :aria-describedby="errors.reason ? 'adj-reason-err' : 'adj-reason-hint'"
+                  :aria-invalid="!!errors.reason" :aria-describedby="errors.reason ? 'adj-reason-err' : undefined"
                   placeholder="Ví dụ: Máy chấm công tầng 3 lỗi sáng nay, đã đối chiếu camera" />
         <p v-if="errors.reason" id="adj-reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.reason }}</p>
-        <p v-else id="adj-reason-hint" class="field__hint">{{ req ? 'Người gửi đơn sẽ thấy giờ đã chốt và lý do này.' : 'Người được sửa sẽ thấy lý do này.' }} Log máy vẫn được giữ lại.</p>
+
       </div>
 
       <div class="after" aria-live="polite">

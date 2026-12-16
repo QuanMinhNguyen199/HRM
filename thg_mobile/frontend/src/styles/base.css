@@ -330,6 +330,8 @@ html, * { scrollbar-width: none; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-block-end: 8px; padding-inline: 4px;
 }
+/* Tiêu đề nhóm trong một mục (Đi muộn, Chờ xác nhận, nhóm theo ngày…): một cỡ chung cho mọi màn, nhỏ hơn tiêu đề mục. */
+.grp__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); margin: 0 0 8px; padding-inline: 4px; }
 .section__title { font-size: var(--fs-section); font-weight: 600; line-height: var(--lh-section); letter-spacing: -0.01em; margin-block-end: 10px; padding-inline: 4px; }
 .section__head .section__title { min-inline-size: 0; overflow-wrap: anywhere; margin: 0; padding: 0; }
 /* Nút "đi tới" ở đầu mục (Bảng công, Tất cả…): icon mũi tên trong ô tròn như ảnh Inspire, tên đầy đủ ở aria-label. */
@@ -569,6 +571,17 @@ dd { margin-inline-start: 0; }
 
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Chọn nhiều để duyệt (Duyệt đơn, Ra ngoài): ô chọn tất cả và cột ô chọn bên trái mỗi đơn (vùng chạm 48px). */
+.sel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; padding: 0 4px 8px; }
+.sel-check { display: inline-flex; align-items: center; gap: 10px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
+.sel-check input, .sel-row__check input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--brand-red); }
+.sel-count { text-align: start; }
+.sel-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.sel-row:has(> .sel-row__check) { grid-template-columns: 48px minmax(0, 1fr); }
+.sel-row + .sel-row::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 12px; border-block-start: 1px solid var(--hairline); }
+.sel-row__check { display: grid; place-items: start center; padding-block-start: 16px; cursor: pointer; }
+.sel-row:has(> .sel-row__check) > .sel-row__item { padding-inline-start: 0; }
 
 /* Thanh hành động cố định cuối form */
 .action-bar {
@@ -890,11 +903,11 @@ button.section__link { border: 0; background: none; font-family: inherit; cursor
 .bar-action {
   display: inline-grid; place-items: center; flex: none;
   inline-size: var(--target-size); block-size: var(--target-size); border-radius: 50%;
-  border: 0; background: var(--brand-red); color: var(--on-brand); text-decoration: none; cursor: pointer;
+  border: 0; background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer;
   transition: background-color var(--dur) var(--ease-out);
 }
-@media (hover: hover) { .bar-action:hover:not(:disabled) { background: var(--brand-red-hover); } }
-.bar-action:active:not(:disabled) { background: var(--brand-red-pressed); }
+@media (hover: hover) { .bar-action:hover:not(:disabled) { background: var(--interactive-hover); } }
+.bar-action:active:not(:disabled) { background: var(--interactive-pressed); }
 .bar-action:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .bar-action:disabled { cursor: progress; }
 /* Xuất Excel: màu xanh của Excel để nhận ra ngay là file bảng tính. Chữ trắng trên #107c41 đạt 5.3:1. */

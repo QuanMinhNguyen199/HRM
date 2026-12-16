@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, CheckCheck, Inbox, Newspaper, ClipboardCheck, CircleCheck, BriefcaseBusiness, UserList, BellRinging, Clock, DoorOpen, ForkKnife } from '@/lib/icons.js'
+import { Bell, CheckCheck, Inbox, Newspaper, ClipboardCheck, CircleCheck, CircleX, BriefcaseBusiness, UserList, BellRinging, Clock, DoorOpen, ForkKnife } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -12,6 +12,9 @@ import { relativeTime } from '@/lib/dates.js'
 const router = useRouter()
 const { data, error, loading, run } = useAsync(() => api.listNotifications())
 const ICON = { approval: Inbox, newsletter: Newspaper, appraisal: ClipboardCheck, result: CircleCheck, job: BriefcaseBusiness, applicant: UserList, reminder: BellRinging, attendance: Clock, resignation: DoorOpen, workday: ClipboardCheck, lunch: ForkKnife }
+// Kết quả đơn không có trường trạng thái riêng: server (notify.py) và bản minh họa ghi "bị từ chối" trong tiêu đề.
+const isRejected = (n) => n.kind === 'result' && (n.rejected ?? /từ chối/i.test(n.title ?? ''))
+const iconOf = (n) => (isRejected(n) ? CircleX : ICON[n.kind] ?? Bell)
 const unread = computed(() => (data.value ?? []).filter((n) => !n.read).length)
 const marking = ref(false)
 
@@ -48,11 +51,10 @@ async function markAll() {
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
     <States v-else-if="!data?.length" :icon="Bell" title="Chưa có thông báo" text="Kết quả duyệt đơn, bản tin mới và việc cần làm sẽ hiện ở đây." />
     <template v-else>
-      <p class="meta count">{{ unread ? `${unread} thông báo chưa đọc` : 'Đã đọc hết' }}</p>
       <ul class="group list" role="list">
         <li v-for="n in data" :key="n.id">
           <button type="button" class="row row--has-icon n" :class="{ 'n--unread': !n.read }" @click="open(n)">
-            <span class="row__icon" :class="{ 'row__icon--brand': !n.read }" aria-hidden="true"><component :is="ICON[n.kind] ?? Bell" :size="20" /></span>
+            <span class="row__icon" :class="{ 'row__icon--brand': !n.read }" aria-hidden="true"><component :is="iconOf(n)" :size="20" /></span>
             <span class="row__body">
               <span class="row__title">{{ n.title }}</span>
               <span v-if="n.body" class="row__sub">{{ n.body }}</span>

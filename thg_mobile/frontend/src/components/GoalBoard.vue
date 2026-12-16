@@ -118,8 +118,8 @@ async function remove() {
 
 <template>
   <div class="goals">
-    <p v-if="!kras.length && canManage" class="text-card is-empty">Mẫu đánh giá của nhân viên chưa có KRA. Phòng Nhân sự thêm KRA vào mẫu trên Frappe HR thì mới giao được mục tiêu.</p>
-    <p v-else-if="!goals.length && !canManage" class="text-card is-empty">Chưa có mục tiêu. Trưởng bộ phận giao mục tiêu cho bạn trong kỳ này.</p>
+    <p v-if="!kras.length && canManage" class="text-card is-empty">Mẫu đánh giá chưa có KRA nên chưa giao được mục tiêu. Nhờ Phòng Nhân sự thêm KRA trên Frappe HR.</p>
+    <p v-else-if="!goals.length && !canManage" class="text-card is-empty">Chưa có mục tiêu. Trưởng bộ phận sẽ giao trong kỳ này.</p>
 
     <section v-for="k in groups" :key="k.title" class="kra" :aria-label="`KRA ${k.title}`">
       <p class="kra__head"><span class="kra__title">{{ k.title }}</span><span v-if="k.weight != null" class="meta num">{{ fmtNumber(k.weight) }}%</span></p>
@@ -158,7 +158,7 @@ async function remove() {
         </select>
       </div>
       <!-- % từng KRA cho riêng người này (Appraisal → bảng KRA). Tổng 100%; KRA không dùng để 0. -->
-      <fieldset class="field weights" aria-describedby="goal-weights-hint goal-weights-err">
+      <fieldset class="field weights" aria-describedby="goal-weights-err">
         <legend class="field__label">% từng KRA <span class="field__req" aria-hidden="true">*</span></legend>
         <label v-for="k in kras" :key="k.title" class="weight">
           <span class="weight__name">{{ k.title }}</span>
@@ -167,7 +167,7 @@ async function remove() {
             <span aria-hidden="true">%</span>
           </span>
         </label>
-        <span id="goal-weights-hint" class="field__hint num" :class="{ 'is-off': Math.abs(weightTotal - 100) > 0.01 }">Tổng: {{ fmtNumber(weightTotal) }}%<template v-if="Math.abs(weightTotal - 100) > 0.01">, cần đúng 100%</template>. Điểm mục tiêu tính theo % này.</span>
+
         <span v-if="errors.weights" id="goal-weights-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.weights }}</span>
       </fieldset>
       <div class="field">
@@ -185,7 +185,7 @@ async function remove() {
         </div>
       </div>
       <span v-if="errors.to" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.to }}</span>
-      <p v-if="period" class="field__hint num">Kỳ đánh giá: {{ fmtDate(period.from) }} – {{ fmtDate(period.to) }}</p>
+
     </template>
     <div v-if="mode !== 'new'" class="field">
       <label class="field__label" for="goal-progress">Tiến độ: <span class="num">{{ fmtNumber(Number(form.progress)) }}%</span></label>
@@ -193,7 +193,7 @@ async function remove() {
     </div>
     <p v-if="errors.server" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ errors.server }}</p>
     <button v-if="mode === 'edit'" type="button" class="btn btn--ghost btn--sm del" :disabled="busy" @click="remove">
-      <Trash2 :size="18" aria-hidden="true" /> {{ confirmDelete ? 'Bấm lần nữa để xóa mục tiêu' : 'Xóa mục tiêu' }}
+      <Trash2 :size="18" aria-hidden="true" /> {{ confirmDelete ? 'Bấm lần nữa để xóa' : 'Xóa mục tiêu' }}
     </button>
     <template #footer>
       <button type="button" class="btn btn--primary btn--block" :disabled="busy" @click="save">

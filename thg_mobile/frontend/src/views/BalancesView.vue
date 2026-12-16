@@ -56,7 +56,7 @@ const free = computed(() => (data.value ?? []).filter((t) => t.remaining == null
       </section>
       <p class="notice notice--info hint">
         <Info :size="18" aria-hidden="true" />
-        Số ngày lấy từ Frappe HR. Ngày đang chờ duyệt đã được tạm trừ khỏi số còn lại.
+        Số còn lại đã tạm trừ các ngày đang chờ duyệt.
       </p>
     </template>
   </main>

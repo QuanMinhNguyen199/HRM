@@ -24,7 +24,7 @@ const ROLE_NOTE = {
   manager: { role: 'Trưởng bộ phận', does: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng' },
   // Đơn xin nghỉ việc đang tạm ẩn (lib/features.js) thì không nhắc tới.
   director: { role: 'Ban Giám đốc', does: FEATURES.resignation ? 'Quản lý nhân viên và quyền, duyệt cuối nghỉ việc và tuyển dụng' : 'Quản lý nhân viên và quyền, duyệt cuối tuyển dụng' },
-  hr: { role: 'Nhân sự – Kế toán', does: FEATURES.resignation ? 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
+  hr: { role: 'Phòng Nhân sự', does: FEATURES.resignation ? 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
 }
 const DEMO_GROUPS = [
   { key: 'staff', label: 'Cấp nhân viên', keys: ['staff'] },
@@ -139,7 +139,7 @@ async function submit() {
         <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
         {{ busy ? 'Đang đăng nhập…' : 'Đăng nhập' }}
       </button>
-      <p v-if="!accounts.length" class="meta login__help">Quên mật khẩu? Liên hệ Phòng Nhân sự để được cấp lại.</p>
+      <p v-if="!accounts.length" class="meta login__help">Quên mật khẩu? Liên hệ Phòng Nhân sự.</p>
     </form>
 
     <fieldset v-if="accounts.length" class="demo">

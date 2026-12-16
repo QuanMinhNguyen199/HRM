@@ -9,7 +9,7 @@ import { useQueryState } from '@/composables/useQueryState.js'
 import { useProgressiveList } from '@/composables/useProgressiveList.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
+import { REQUEST_KINDS, requestRow, mixedKinds } from '@/lib/requests.js'
 import { relativeTime, instantToDate, fmtDate } from '@/lib/dates.js'
 import { RES_STATUS } from '@/lib/resignation.js'
 import { FEATURES } from '@/lib/features.js'
@@ -22,6 +22,8 @@ const myResign = computed(() => resign.data.value?.mine ?? [])
 // Nhóm đang chọn lưu ở ?nhom= để mở một đơn rồi quay lại vẫn đúng nhóm.
 const filter = useQueryState('nhom', ['all', 'open', 'done'], 'all')
 const filtered = computed(() => (data.value ?? []).filter((r) => filter.value === 'all' || (filter.value === 'open' ? r.status === 'open' : r.status !== 'open')))
+// Mọi đơn đang lọc cùng một loại thì bỏ icon loại đơn.
+const mixed = computed(() => mixedKinds(filtered.value))
 // Vẽ dần khi cuộn (useProgressiveList), rồi mới chia theo tháng.
 const { shown: visible, more, sentinel, supported, loadMore } = useProgressiveList(filtered, { resetOn: filter })
 const groups = computed(() => {
@@ -60,6 +62,7 @@ const options = computed(() => [
           <span class="item__title">Nghỉ việc</span>
           <StatusChip :tone="RES_STATUS[r.status].tone" :label="RES_STATUS[r.status].label" />
           <span class="item__line num">Làm đến {{ fmtDate(r.lastDay) }}</span>
+          <span v-if="r.reasonCategory" class="item__line reason">Lý do: {{ r.reasonCategory }}<template v-if="r.reasonNote"> · {{ r.reasonNote }}</template></span>
           <span class="item__meta">Gửi {{ relativeTime(r.createdAt) }}</span>
         </RouterLink>
       </div>
@@ -74,20 +77,20 @@ const options = computed(() => [
         <States
           v-if="!groups.length"
           :icon="FileText"
-          :title="filter === 'open' ? 'Không có đơn nào đang chờ duyệt' : filter === 'done' ? 'Chưa có đơn nào đã xử lý' : 'Chưa có đơn nào'"
-          text="Đơn bạn gửi sẽ hiện ở đây kèm trạng thái duyệt."
+          :title="filter === 'open' ? 'Không có đơn chờ duyệt' : filter === 'done' ? 'Chưa có đơn đã xử lý' : 'Chưa có đơn'"
+          text="Đơn bạn gửi sẽ hiện ở đây."
         />
         <div v-for="[month, items] in groups" :key="month" class="month">
           <h3 class="month__title">{{ month }}</h3>
           <div class="group">
             <RouterLink v-for="r in items" :key="r.id" :to="{ name: 'request', params: { id: r.id } }" class="item">
-              <span class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
-              <span class="item__title">{{ REQUEST_KINDS[r.kind].label }}</span>
+              <span v-if="mixed" class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
+              <span class="item__title">{{ requestRow(r).title }}</span>
               <!-- Đang lọc "Chờ duyệt" thì trạng thái giống nhau ở mọi dòng, đã nói ở tab: không gắn chip. -->
               <StatusChip v-if="filter !== 'open'" :status="r.status" />
-              <span class="item__line num">{{ requestParts(r).when }}</span>
+              <span class="item__line num">{{ requestRow(r).when }}</span>
               <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
-              <span class="item__meta">{{ [requestParts(r).detail, `Gửi ${relativeTime(r.createdAt)}`].filter(Boolean).join(' · ') }}</span>
+              <span class="item__meta">{{ [requestRow(r).detail, `Gửi ${relativeTime(r.createdAt)}`].filter(Boolean).join(' · ') }}</span>
             </RouterLink>
           </div>
         </div>

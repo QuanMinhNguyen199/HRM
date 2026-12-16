@@ -78,11 +78,7 @@ const clear = () => router.replace({ query: {} })
         </div>
       </div>
 
-      <p v-if="filtered" class="meta num chips-meta" aria-live="polite">
-        <template v-if="filtered">{{ rows.length }} trên {{ data.length }} nhân viên khớp bộ lọc</template>
-      </p>
-
-      <States v-if="!rows.length" :icon="UserList" title="Không có nhân viên nào khớp" text="Thử tên khác, hoặc chọn Tất cả bộ phận." />
+      <States v-if="!rows.length" :icon="UserList" title="Không tìm thấy nhân viên" text="Thử tên khác hoặc chọn Tất cả bộ phận." />
       <button v-if="!rows.length && filtered" type="button" class="btn btn--secondary btn--block" @click="clear">Xóa bộ lọc</button>
 
       <section v-for="[name, list] in groups" :key="name" class="section" :aria-label="name">

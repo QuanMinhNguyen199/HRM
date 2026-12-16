@@ -54,6 +54,36 @@ class AttendanceOutingTests(unittest.TestCase):
     def test_lunch_is_excluded(self):
         self.assertEqual(self.total([self.row("11:50:00", "12:10:00"), self.row("13:20:00", "13:40:00"), self.row("12:20:00", "13:00:00")])["minutes"], 20)
 
+    def test_scan_outing_counts_without_approval(self):
+        self.assertEqual(self.total([self.row("10:00:00", "10:12:00", source="scan", review="pending")])["minutes"], 12)
+
+    def scans(self, *pairs):
+        return [(datetime.fromisoformat(f"{self.day} {t}"), k) for t, k in pairs]
+
+    def test_scan_pairs_take_first_scan_of_each_run(self):
+        logs = self.scans(("08:01:00", "IN"), ("10:00:00", "OUT"), ("10:00:30", "OUT"), ("10:14:00", "IN"),
+                          ("10:14:20", "IN"), ("17:40:00", "OUT"), ("17:41:00", "OUT"))
+        pairs = module.scan_pairs(logs)
+        self.assertEqual([(str(a), str(b)) for a, b in pairs], [(f"{self.day} 10:00:00", f"{self.day} 10:14:00")])
+
+    def test_scan_pairs_ignore_untyped_and_never_cross_midnight(self):
+        logs = self.scans(("09:00:00", None), ("17:30:00", "OUT")) + [(datetime.fromisoformat("2026-12-16 08:00:00"), "IN")]
+        self.assertEqual(module.scan_pairs(logs), [])
+
+    def clock(self, *pairs):
+        return module.day_clock(("EMP", datetime.fromisoformat(f"{self.day} {t}"), k) for t, k in pairs)[("EMP", self.day)]
+
+    def test_day_clock_earliest_in_latest_out(self):
+        self.assertEqual(self.clock(("08:05:00", "IN"), ("08:06:00", "IN"), ("10:00:00", "OUT"), ("10:15:00", "IN"),
+                                    ("17:40:00", "OUT"), ("17:42:00", "OUT")), {"in": 485, "out": 1062})
+
+    def test_out_followed_by_in_is_an_outing_not_check_out(self):
+        # Đang ra ngoài rồi quay lại, chưa quét ra về: không có giờ ra, không bị tính về sớm lúc 10:00.
+        self.assertEqual(self.clock(("08:05:00", "IN"), ("10:00:00", "OUT"), ("10:15:00", "IN")), {"in": 485, "out": None})
+
+    def test_untyped_device_keeps_first_in_last_out(self):
+        self.assertEqual(self.clock(("08:05:00", None), ("12:00:00", None), ("17:40:00", None)), {"in": 485, "out": 1060})
+
     def test_clip_to_clock_in_and_clock_out(self):
         rows = [self.row("07:50:00", "08:10:00"), self.row("17:25:00", "17:45:00")]
         self.assertEqual(self.total(rows, time_in="08:05", time_out="17:30")["minutes"], 10)

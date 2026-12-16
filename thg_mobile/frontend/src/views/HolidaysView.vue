@@ -41,7 +41,7 @@ const past = computed(() => (data.value?.periods ?? []).filter((p) => p.to < dat
     <States v-if="loading && !data" kind="loading" :rows="3" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
     <States v-else-if="data && !data.periods.length" :icon="Flag" :title="`Chưa có ngày lễ năm ${year}`"
-            text="Phòng Nhân sự chưa nhập lịch nghỉ lễ năm này trên Frappe HR." />
+            text="Phòng Nhân sự chưa nhập lịch nghỉ lễ năm này." />
     <template v-else-if="data">
       <section v-if="upcoming.length" class="section" aria-labelledby="up-title">
         <div class="section__head"><h2 id="up-title" class="section__title">Sắp tới</h2></div>
@@ -55,7 +55,7 @@ const past = computed(() => (data.value?.periods ?? []).filter((p) => p.to < dat
           <HolidayItem v-for="p in past" :key="p.from" :period="p" :today="data.today" />
         </div>
       </section>
-      <p class="meta note">Theo lịch nghỉ lễ Phòng Nhân sự nhập trên Frappe HR, không gồm ngày nghỉ hằng tuần.</p>
+
     </template>
   </main>
 </template>

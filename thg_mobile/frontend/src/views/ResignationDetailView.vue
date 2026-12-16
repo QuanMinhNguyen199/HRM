@@ -11,7 +11,6 @@ import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import NextStep from '@/components/NextStep.vue'
 import SlotPicker from '@/components/SlotPicker.vue'
-import { SLOT_HINT } from '@/lib/slots.js'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
@@ -89,7 +88,7 @@ const decision = ref('approved')
 const note = ref('')
 const noteError = ref('')
 const deciding = ref(false)
-const STEP_DONE = { pending_manager: 'Đã duyệt. Đơn chuyển tới Phòng Nhân sự.', pending_hr: 'Đã duyệt. Đơn chuyển tới Ban Giám đốc.', pending_director: 'Đã duyệt đơn. Phòng Nhân sự và Kế toán bắt đầu bàn giao.' }
+const STEP_DONE = { pending_manager: 'Đã duyệt, đơn chuyển tới Phòng Nhân sự', pending_hr: 'Đã duyệt, đơn chuyển tới Ban Giám đốc', pending_director: 'Đã duyệt, Phòng Nhân sự bắt đầu bàn giao' }
 function openDecide(d) {
   decision.value = d
   noteError.value = ''
@@ -189,8 +188,8 @@ function openSchedule() {
 async function saveSchedule() {
   const err = { at: '', place: '' }
   if (!slot.value.at) err.at = 'Chọn ngày và giờ phỏng vấn.'
-  else if (!isFutureLocal(slot.value.at)) err.at = 'Thời gian phỏng vấn phải sau thời điểm hiện tại.'
-  if (!slot.value.place.trim()) err.place = 'Nhập địa điểm hoặc link họp để người nghỉ biết chỗ gặp.'
+  else if (!isFutureLocal(slot.value.at)) err.at = 'Giờ này đã qua, chọn giờ khác.'
+  if (!slot.value.place.trim()) err.place = 'Nhập địa điểm hoặc link họp.'
   slotError.value = err
   if (err.at || err.place) {
     await nextTick()
@@ -203,7 +202,7 @@ async function saveSchedule() {
   try {
     r.value = await api.scheduleExitInterview(r.value.id, slot.value.at, slot.value.place)
     scheduleSheet.value.close()
-    toast(again ? 'Đã đổi lịch, người nghỉ nhận được thông báo' : 'Đã hẹn lịch, người nghỉ nhận được thông báo', 'success')
+    toast(again ? 'Đã đổi lịch và báo người nghỉ' : 'Đã hẹn lịch và báo người nghỉ', 'success')
   } catch (e) {
     slotError.value = { at: e.message, place: '' }
   } finally {
@@ -365,8 +364,8 @@ async function saveSchedule() {
         {{ decision === 'rejected' ? 'Lý do từ chối' : 'Ghi chú' }}
         <span v-if="decision === 'rejected'" class="field__req" aria-hidden="true">*</span>
       </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-hint decide-err" @input="noteError = ''" />
-      <span id="decide-hint" class="field__hint">Người gửi và các bước duyệt sau sẽ thấy ghi chú này.</span>
+      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
+
       <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
     <template #footer>
@@ -378,7 +377,7 @@ async function saveSchedule() {
   </BottomSheet>
 
   <BottomSheet ref="withdrawSheet" title="Rút đơn xin nghỉ việc?">
-    <p class="lead">Đơn dừng ở bước hiện tại và không ai duyệt tiếp. Muốn nghỉ việc sau này thì gửi đơn mới.</p>
+    <p class="lead">Đơn dừng ở bước hiện tại. Muốn nghỉ việc sau này, bạn gửi đơn mới.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="withdrawSheet.close()">Giữ đơn</button>
@@ -399,8 +398,8 @@ async function saveSchedule() {
     </fieldset>
     <div class="field">
       <label class="field__label" for="clear-note">Ghi chú</label>
-      <textarea id="clear-note" v-model="clearNote" class="textarea" rows="2" maxlength="300" aria-describedby="clear-hint" />
-      <span id="clear-hint" class="field__hint">Ví dụ: đã nhận laptop và sạc, còn tạm ứng 2 triệu.</span>
+      <textarea id="clear-note" v-model="clearNote" class="textarea" rows="2" maxlength="300"  />
+
     </div>
     <template #footer>
       <button type="button" class="btn btn--primary btn--block" :disabled="clearing" @click="saveClear">
@@ -414,13 +413,13 @@ async function saveSchedule() {
     <fieldset class="field slot-field">
       <legend class="field__label">Thời gian <span class="field__req" aria-hidden="true">*</span></legend>
       <SlotPicker id="exit-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="exit-at-hint exit-at-err" @update:model-value="slotError.at = ''" />
-      <span id="exit-at-hint" class="field__hint">{{ SLOT_HINT }}</span>
+
       <span v-if="slotError.at" id="exit-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
     </fieldset>
     <div class="field">
       <label class="field__label" for="exit-place">Địa điểm hoặc link họp <span class="field__req" aria-hidden="true">*</span></label>
-      <input id="exit-place" v-model="slot.place" type="text" class="input" maxlength="300" autocomplete="off" required :aria-invalid="!!slotError.place || undefined" aria-describedby="exit-place-hint exit-place-err" @input="slotError.place = ''" />
-      <span id="exit-place-hint" class="field__hint">Người nghỉ nhận thông báo kèm thời gian và địa điểm này.</span>
+      <input id="exit-place" v-model="slot.place" type="text" class="input" maxlength="300" autocomplete="off" required :aria-invalid="!!slotError.place || undefined" aria-describedby="exit-place-err" @input="slotError.place = ''" />
+
       <span v-if="slotError.place" id="exit-place-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.place }}</span>
     </div>
     <template #footer>

@@ -7,8 +7,8 @@ import { halfText, halfFrame, HALF_SESSIONS } from './attendance.js'
 // THG Checkin Correction và THG Overtime Request là doctype đề xuất trong thg_mobile (chưa có trong Frappe HR chuẩn).
 // Không có đơn đổi ca: THG không có chính sách làm ngoài giờ hành chính, làm thêm gửi đơn OT (người dùng chốt 14/12/2026).
 export const REQUEST_KINDS = {
-  leave: { key: 'leave', desc: 'Cả ngày hoặc nửa ngày, nhiều kỳ nghỉ', title: 'Đơn nghỉ phép', label: 'Nghỉ phép', verb: 'Gửi đơn nghỉ', icon: CalendarDays, doctype: 'Leave Application', route: 'leave-new' },
-  wfh: { key: 'wfh', desc: 'Làm việc từ xa hoặc đi công tác', title: 'Đơn công tác / WFH', label: 'Công tác / WFH', verb: 'Gửi đơn', icon: Laptop, doctype: 'Attendance Request', route: 'request-new' },
+  leave: { key: 'leave', desc: 'Cả ngày hoặc nửa ngày', title: 'Đơn nghỉ phép', label: 'Nghỉ phép', verb: 'Gửi đơn nghỉ', icon: CalendarDays, doctype: 'Leave Application', route: 'leave-new' },
+  wfh: { key: 'wfh', desc: 'Theo ngày', title: 'Đơn công tác / làm từ xa', label: 'Công tác / Làm từ xa', verb: 'Gửi đơn', icon: Laptop, doctype: 'Attendance Request', route: 'request-new' },
   checkin: { key: 'checkin', desc: 'Quên chấm công hoặc máy chấm công lỗi', title: 'Đơn sửa giờ vào – ra', label: 'Sửa giờ vào – ra', verb: 'Gửi đơn sửa giờ', icon: Clock, doctype: 'THG Checkin Correction', route: 'request-new' },
   ot: { key: 'ot', desc: 'Làm thêm ngoài giờ hành chính', title: 'Đơn làm thêm giờ (OT)', label: 'Làm thêm giờ (OT)', verb: 'Gửi đơn OT', icon: Timer, doctype: 'THG Overtime Request', route: 'request-new' },
 }
@@ -38,7 +38,7 @@ export function requestSummary(r) {
       return `${f.leaveType} · ${fmtRange(f.from, f.to)} · ${days} ngày${tag}`
     }
     case 'wfh':
-      return `${f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa'} · ${fmtRange(f.from, f.to)}`
+      return `${f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa'} · ${fmtRange(f.from, f.to)}`
     case 'checkin':
       return `${fmtDate(f.date)} · vào ${f.timeIn || '—'} · ra ${f.timeOut || '—'}`
     case 'ot':
@@ -63,7 +63,7 @@ export function requestParts(r) {
       return { when, detail: [f.leaveType, tag, pair].filter(Boolean).join(' · ') }
     }
     case 'wfh':
-      return { when: fmtRange(f.from, f.to), detail: f.reasonType === 'On Duty' ? 'Công tác' : 'Làm việc từ xa' }
+      return { when: fmtRange(f.from, f.to), detail: f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa' }
     case 'checkin':
       return { when: `${fmtDate(f.date)} · vào ${f.timeIn || '—'} · ra ${f.timeOut || '—'}`, detail: '' }
     case 'ot':
@@ -71,6 +71,20 @@ export function requestParts(r) {
     default:
       return { when: '', detail: '' }
   }
+}
+
+// Dòng đơn trong danh sách của chính mình: đơn nghỉ lấy loại nghỉ làm tiêu đề ("Nghỉ có phép"), dòng chi tiết
+// chỉ còn ghi chú cần để ý, không nhắc lại loại nghỉ. Loại đơn khác giữ tên loại đơn.
+export function requestRow(r) {
+  const { when, detail } = requestParts(r)
+  if (r.kind !== 'leave' || !r.fields.leaveType) return { title: REQUEST_KINDS[r.kind].label, when, detail }
+  const rest = detail.split(' · ').filter((s) => s && s !== r.fields.leaveType).join(' · ')
+  return { title: r.fields.leaveType, when, detail: rest }
+}
+
+// Icon loại đơn chỉ giúp khi danh sách có nhiều loại; mọi dòng cùng một loại thì bỏ icon.
+export function mixedKinds(list) {
+  return new Set((list ?? []).map((r) => r.kind)).size > 1
 }
 
 // Dòng thời gian trên danh sách đơn: nửa ngày một buổi ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", bỏ khung giờ

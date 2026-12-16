@@ -39,7 +39,7 @@ async function request(path, { method = 'POST', body, form } = {}) {
   let data = null
   try { data = await res.json() } catch {}
   if (res.status === 401 || res.status === 403) {
-    const err = new ApiError(serverMessage(data) || 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.', res.status)
+    const err = new ApiError(serverMessage(data) || 'Phiên đăng nhập đã hết, hãy đăng nhập lại', res.status)
     err.auth = true
     throw err
   }
@@ -50,10 +50,10 @@ async function request(path, { method = 'POST', body, form } = {}) {
 const call = (fn, args) => request(`/api/method/thg_mobile.api.${fn}`, { body: args ?? {} })
 const outingCall = (fn, args) => request(`/api/method/thg_mobile.outings.${fn}`, { body: args ?? {} })
 export const listOutings = (manage = false) => outingCall('list_outings', { manage: manage ? 1 : 0 })
-export const startOuting = (fields) => outingCall('start_outing', { fields })
-export const finishOuting = (id, reason) => outingCall('finish_outing', { name: id, reason })
-export const proposeOuting = (fields, id) => outingCall('propose_outing', { fields, name: id })
+// Giờ ra ngoài lấy từ máy quét mặt; nhân viên chỉ ghi mục đích, nội dung, lý do.
+export const updateOuting = (id, fields) => outingCall('update_outing', { name: id, fields })
 export const reviewOuting = (id, decision, note, modified) => outingCall('review_outing', { name: id, decision, note, modified })
+export const reviewOutings = (items, decision = 'approved', note = '') => outingCall('review_outings', { items, decision, note })
 
 export async function getSession() {
   try { return await call('get_session') } catch (e) { if (e.auth) return null; throw e }
@@ -157,7 +157,7 @@ export const listIssues = () => call('list_issues')
 export const getIssue = (id) => call('get_issue', { name: id })
 // Bản tin: Phòng Nhân sự tải PDF lên, server tách thành từng bài (thg_mobile.api.create_issue_from_pdf).
 export async function uploadIssuePdf(file, { title, onStage } = {}) {
-  if (file.type && file.type !== 'application/pdf') throw new Error('Chỉ nhận file PDF.')
+  if (file.type && file.type !== 'application/pdf') throw new Error('Chỉ nhận file PDF')
   onStage?.('uploading')
   const form = new FormData()
   form.append('file', file, file.name)

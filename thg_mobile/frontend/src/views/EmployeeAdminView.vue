@@ -5,7 +5,7 @@ import { FEATURES } from '@/lib/features.js'
 // Đổi xong bấm Lưu, xem lại danh sách thay đổi rồi mới ghi, vì mỗi công tắc là một quyền thật trên Frappe HR.
 import { computed, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { CircleAlert, Info, LoaderCircle } from '@/lib/icons.js'
+import { ChevronDown, CircleAlert, Info, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -102,7 +102,7 @@ const summary = computed(() => {
     if (was !== now) out.push(`${now ? 'Thêm' : 'Bỏ'} vai trò ${r.label}`)
   }
   if ('department' in changes.value) out.push(`Bộ phận: ${deptOf(x.department) || 'chưa có'} → ${deptOf(form.department)}`)
-  if ('reportsTo' in changes.value) out.push(`Quản lý trực tiếp: ${nameOf(x.reportsTo)} → ${nameOf(form.reportsTo)}`)
+  if ('reportsTo' in changes.value) out.push(`Trưởng bộ phận: ${nameOf(x.reportsTo)} → ${nameOf(form.reportsTo)}`)
   for (const p of x.perms) {
     const now = effective(p.key)
     const label = `${p.label.charAt(0).toLowerCase()}${p.label.slice(1)}`
@@ -113,6 +113,8 @@ const summary = computed(() => {
   return out
 })
 const directorOn = computed(() => form.roles.includes('director'))
+// Quyền riêng (16/12/2026): luôn thu gọn khi mở màn, vì quyền đã đi theo vai trò; dòng phụ nói có ngoại lệ hay không.
+const hasOverrides = computed(() => Object.keys(form.overrides).length > 0)
 
 // ----- Lưu -----
 const confirmSheet = ref(null)
@@ -173,12 +175,12 @@ function discard() {
 
       <p v-if="!e.hasUser" class="notice notice--warn">
         <CircleAlert :size="18" aria-hidden="true" />
-        <span>Người này chưa có tài khoản đăng nhập nên chưa gắn được vai trò và quyền. Nhờ quản trị Frappe tạo User trước. Bộ phận và người quản lý vẫn đổi được.</span>
+        <span>Chưa có tài khoản đăng nhập nên chưa gắn được vai trò và quyền. Nhờ quản trị Frappe tạo User trước; bộ phận và trưởng bộ phận vẫn đổi được.</span>
       </p>
 
       <section class="section" aria-labelledby="r-title">
         <h2 id="r-title" class="section__title">Vai trò trên app</h2>
-        <p class="meta hint">Ai cũng có vai trò Nhân viên. Mỗi vai trò cho sẵn một bộ quyền ở mục dưới.</p>
+
         <div class="group">
           <div v-for="r in APP_ROLES" :key="r.key" class="row toggle">
             <label class="row__body" :for="`role-${r.key}`">
@@ -204,7 +206,7 @@ function discard() {
       </section>
 
       <section class="section" aria-labelledby="o-title">
-        <h2 id="o-title" class="section__title">Bộ phận và người quản lý</h2>
+        <h2 id="o-title" class="section__title">Bộ phận và trưởng bộ phận</h2>
         <div class="form-card">
           <div class="field">
             <label class="field__label" for="adm-dept">Bộ phận</label>
@@ -214,19 +216,23 @@ function discard() {
             </select>
           </div>
           <div class="field">
-            <label class="field__label" for="adm-mgr">Quản lý trực tiếp</label>
-            <select id="adm-mgr" v-model="form.reportsTo" class="select" aria-describedby="adm-mgr-hint">
+            <label class="field__label" for="adm-mgr">Trưởng bộ phận</label>
+            <select id="adm-mgr" v-model="form.reportsTo" class="select">
               <option value="">Không có</option>
               <option v-for="m in e.options.managers" :key="m.id" :value="m.id">{{ m.name }}</option>
             </select>
-            <p id="adm-mgr-hint" class="field__hint">Người được chọn tự có vai trò Trưởng bộ phận trên app.</p>
           </div>
         </div>
       </section>
 
-      <section class="section" aria-labelledby="p-title">
-        <h2 id="p-title" class="section__title">Quyền theo tính năng</h2>
-        <p class="meta hint">Mặc định theo vai trò. Bật hoặc tắt riêng khi người này cần khác vai trò của mình.</p>
+      <details class="section perms">
+        <summary class="perms__sum">
+          <span class="perms__text">
+            <span class="perms__title">Quyền riêng cho người này</span>
+            <span class="perms__meta">{{ hasOverrides ? `Đang bật hoặc tắt riêng ${Object.keys(form.overrides).length} quyền` : 'Đang theo vai trò' }}</span>
+          </span>
+          <ChevronDown :size="20" class="perms__chev" aria-hidden="true" />
+        </summary>
         <div class="group">
           <div v-for="p in PERMS" :key="p.key" class="row toggle">
             <label class="row__body" :for="`perm-${p.key}`">
@@ -245,8 +251,7 @@ function discard() {
             />
           </div>
         </div>
-        <p class="meta after">Duyệt đơn của nhóm{{ FEATURES.resignation ? ', các bước duyệt đơn nghỉ việc' : '' }} và bước cuối của đề nghị tuyển dụng đi theo vai trò, không bật riêng được.</p>
-      </section>
+      </details>
     </template>
   </main>
 
@@ -273,7 +278,7 @@ function discard() {
   </BottomSheet>
 
   <BottomSheet ref="leaveSheet" title="Bỏ thay đổi chưa lưu?">
-    <p class="lead">Vai trò, quyền và người quản lý sẽ giữ như trước khi bạn sửa.</p>
+    <p class="lead">Vai trò, quyền, bộ phận và trưởng bộ phận giữ như cũ.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="discard">Bỏ thay đổi</button>
@@ -295,6 +300,19 @@ function discard() {
 .toggle { cursor: default; }
 .toggle .row__body { cursor: pointer; }
 .toggle:has(.toggle-switch:disabled) .row__body { cursor: default; }
+.perms__sum {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-block-size: var(--target-size); padding: 8px 4px; margin-block-end: 8px; cursor: pointer; list-style: none;
+  border-radius: var(--r-inner);
+}
+.perms__sum::-webkit-details-marker { display: none; }
+.perms__sum:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
+.perms__text { display: grid; gap: 2px; min-inline-size: 0; }
+.perms__title { font-size: var(--fs-section); font-weight: 600; line-height: var(--lh-section); letter-spacing: -0.01em; }
+.perms__meta { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); }
+.perms__chev { flex: none; color: var(--text-2); transition: transform var(--dur) var(--ease-out); }
+.perms[open] .perms__chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .perms__chev { transition: none; } }
 .changes { display: grid; gap: 8px; margin: 0; padding-inline-start: 1.25em; }
 .changes li { line-height: var(--lh-secondary); }
 </style>

@@ -6,10 +6,9 @@
 // Phòng Nhân sự xem trước email trong sheet trước khi xác nhận. Lý do loại không đưa vào email.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleAlert, ExternalLink, FileText, Info, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
+import { CircleAlert, ExternalLink, FileText, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import SlotPicker from '@/components/SlotPicker.vue'
-import { SLOT_HINT } from '@/lib/slots.js'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -36,18 +35,28 @@ const opinion = computed(() => {
   return { ...OPINION[x.opinion], by: step?.by ?? x.reviewer, at: step?.at, note: step?.note }
 })
 const hasBar = computed(() => a.value?.canScreen || a.value?.canReview)
+// Khối "Ý kiến trưởng bộ phận" chỉ cần khi Phòng Nhân sự chưa quyết định (16/12/2026); sau khi mời phỏng vấn hoặc loại,
+// ý kiến đã nằm trong Quá trình xử lý.
+const showOpinion = computed(() => isHr && !!opinion.value && !['interview', 'rejected'].includes(a.value?.stage))
 
+const source = computed(() => (a.value ? SOURCE[a.value.source] ?? SOURCE.other : ''))
 const details = computed(() => {
   const x = a.value
   if (!x) return []
-  // Vị trí và ngày nộp đã có ở thẻ đầu trang, không nhắc lại ở đây.
+  // Vị trí và ngày nộp đã có ở thẻ đầu trang, không nhắc lại ở đây. Đã có ý kiến thì tên trưởng bộ phận đã nằm ở ý kiến
+  // và Quá trình xử lý. Lịch phỏng vấn ghi cả giờ và nơi (thay cho thông báo riêng phía trên).
+  const interview = x.stage === 'interview' && (x.interviewAt || x.interviewPlace)
+    ? [x.interviewAt ? fmtPlainDateTime(x.interviewAt) : '', x.interviewPlace].filter(Boolean).join('\n') : ''
   return [
-    ['Nguồn', SOURCE[x.source] ?? SOURCE.other],
+    ['Nguồn', source.value],
     x.referrer && ['Người giới thiệu', x.referrer],
-    isHr && x.reviewer && ['Trưởng bộ phận xem hồ sơ', x.reviewer],
-    x.interviewAt && ['Lịch phỏng vấn', fmtPlainDateTime(x.interviewAt)],
+    isHr && x.reviewer && !x.opinion && ['Trưởng bộ phận xem hồ sơ', x.reviewer],
+    // Giờ và nơi (thường là link họp dài) mỗi thứ một dòng, nhãn ở trên như Email.
+    interview && ['Lịch phỏng vấn', interview, 'stack'],
   ].filter(Boolean)
 })
+// Chỉ còn mỗi nguồn hồ sơ: đưa lên dòng meta ở đầu trang, bỏ mục Thông tin.
+const onlySource = computed(() => details.value.length === 1 && !a.value?.email && !a.value?.phone)
 const timeline = computed(() => {
   const x = a.value
   if (!x) return []
@@ -74,9 +83,9 @@ const slotKey = ref(0) // dựng lại ô chọn lịch (mốc 30 phút) mỗi l
 const DECIDE = computed(() => {
   const reviewer = a.value?.reviewer
   return {
-    shortlisted: { title: 'Đạt vòng hồ sơ', note: 'Ghi chú cho trưởng bộ phận', hint: `${reviewer} nhận thông báo trên app, rồi xem hồ sơ và ghi chú này.`, button: `Chuyển cho ${reviewer}`, cls: 'btn--primary', done: `Đã chuyển hồ sơ cho ${reviewer}` },
+    shortlisted: { title: 'Đạt vòng hồ sơ', note: 'Ghi chú cho trưởng bộ phận', hint: `${reviewer} nhận thông báo và xem được ghi chú này.`, button: `Chuyển cho ${reviewer}`, cls: 'btn--primary', done: `Đã chuyển hồ sơ cho ${reviewer}` },
     interview: { title: 'Mời phỏng vấn', note: 'Ghi chú nội bộ', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Mời phỏng vấn và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true, mailNote: 'không kèm ghi chú' },
-    hold: { title: 'Tạm giữ hồ sơ', note: 'Lý do tạm giữ', hint: 'Hồ sơ vẫn nằm trong nhóm Cần sàng lọc. Ứng viên không nhận email.', button: 'Tạm giữ', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
+    hold: { title: 'Tạm giữ hồ sơ', note: 'Lý do tạm giữ', hint: 'Hồ sơ vẫn ở nhóm Cần xử lý. Ứng viên không nhận email.', button: 'Tạm giữ', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
     rejected: { title: 'Loại hồ sơ', note: 'Lý do loại (nội bộ)', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Loại hồ sơ và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', required: true, mail: true, mailNote: 'không kèm lý do' },
     opinion: {
       title: 'Gửi ý kiến cho Phòng Nhân sự', note: pick.value === 'unfit' ? 'Lý do chưa phù hợp' : 'Nhận xét',
@@ -133,7 +142,7 @@ function checkSlot() {
   const err = { at: '', place: '' }
   if (!slot.value.at) err.at = 'Chọn ngày và giờ phỏng vấn.'
   else if (!isFutureLocal(slot.value.at)) err.at = 'Thời gian phỏng vấn phải sau thời điểm hiện tại.'
-  if (!slot.value.place.trim()) err.place = 'Nhập địa điểm hoặc link họp để ứng viên biết chỗ phỏng vấn.'
+  if (!slot.value.place.trim()) err.place = 'Nhập địa điểm hoặc link họp.'
   slotError.value = err
   if (err.at) return document.getElementById('decide-at')?.value ? 'decide-at-time' : 'decide-at'
   return err.place ? 'decide-place' : null
@@ -154,7 +163,7 @@ async function confirmDecide() {
     }
   }
   if (d.value.required && !note.value.trim()) {
-    noteError.value = decision.value === 'opinion' ? 'Ghi lý do chưa phù hợp để Phòng Nhân sự nắm được.' : 'Nhập lý do để người xem sau hiểu vì sao hồ sơ dừng lại.'
+    noteError.value = decision.value === 'opinion' ? 'Nhập lý do chưa phù hợp.' : 'Nhập lý do loại hồ sơ.'
     await nextTick()
     document.getElementById('decide-note')?.focus()
     return
@@ -187,16 +196,10 @@ async function confirmDecide() {
       <section class="card head" aria-labelledby="ap-name">
         <StatusChip :tone="STAGE[a.stage].tone" :label="STAGE[a.stage].label" />
         <h1 id="ap-name" class="head__title">{{ a.name }}</h1>
-        <p class="meta">{{ a.jobTitle }} · nộp {{ relativeTime(a.appliedAt) }}</p>
+        <p class="meta">{{ a.jobTitle }} · nộp {{ relativeTime(a.appliedAt) }}<template v-if="onlySource"> · nguồn {{ source }}</template></p>
       </section>
 
-      <p v-if="a.stage === 'interview'" class="notice notice--info">
-        <Info :size="18" aria-hidden="true" />
-        <span v-if="a.interviewPlace">Đã gửi thư mời cho ứng viên. Phỏng vấn tại: <span class="place">{{ a.interviewPlace }}</span></span>
-        <span v-else>Phòng Nhân sự đã mời ứng viên phỏng vấn.</span>
-      </p>
-
-      <section v-if="opinion && isHr" class="section" aria-labelledby="ap-op">
+      <section v-if="showOpinion" class="section" aria-labelledby="ap-op">
         <h2 id="ap-op" class="section__title">Ý kiến trưởng bộ phận</h2>
         <div class="card opinion">
           <StatusChip :tone="opinion.tone" :label="opinion.label" />
@@ -205,18 +208,18 @@ async function confirmDecide() {
         </div>
       </section>
 
-      <section class="section" aria-labelledby="ap-info">
+      <section v-if="!onlySource" class="section" aria-labelledby="ap-info">
         <h2 id="ap-info" class="section__title">Thông tin</h2>
         <div class="group">
           <dl class="kv">
-            <template v-for="[k, v] in details" :key="k">
-              <dt>{{ k }}</dt>
-              <dd class="num">{{ v }}</dd>
+            <template v-for="[k, v, layout] in details" :key="k">
+              <dt :class="{ 'kv-stack': layout === 'stack' }">{{ k }}</dt>
+              <dd class="num" :class="{ 'kv-stack place': layout === 'stack' }">{{ v }}</dd>
             </template>
             <template v-if="a.email">
-              <dt>Email</dt>
-              <!-- Cho xuống dòng ngay sau @ thay vì bẻ giữa tên miền. -->
-              <dd><a class="contact" :href="`mailto:${a.email}`">{{ a.email.split('@')[0] }}@<wbr />{{ a.email.split('@').slice(1).join('@') }}</a></dd>
+              <!-- Email dài: nhãn ở trên, địa chỉ ở dưới chiếm cả hàng, không bẻ giữa địa chỉ ở 375px. -->
+              <dt class="kv-stack">Email</dt>
+              <dd class="kv-stack"><a class="contact" :href="`mailto:${a.email}`">{{ a.email.split('@')[0] }}@<wbr />{{ a.email.split('@').slice(1).join('@') }}</a></dd>
             </template>
             <template v-if="a.phone">
               <dt>Điện thoại</dt>
@@ -224,7 +227,6 @@ async function confirmDecide() {
             </template>
           </dl>
         </div>
-        <p v-if="!isHr" class="meta aside">Phòng Nhân sự là đầu mối liên hệ ứng viên nên app không hiện email và số điện thoại cho bạn.</p>
       </section>
 
       <section class="section" aria-labelledby="ap-cv">
@@ -295,13 +297,13 @@ async function confirmDecide() {
       <fieldset class="field slot-field">
         <legend class="field__label">Thời gian phỏng vấn <span class="field__req" aria-hidden="true">*</span></legend>
         <SlotPicker id="decide-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="decide-at-hint decide-at-err" @update:model-value="slotError.at = ''" />
-        <span id="decide-at-hint" class="field__hint">{{ SLOT_HINT }}</span>
+
         <span v-if="slotError.at" id="decide-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
       </fieldset>
       <div class="field">
         <label class="field__label" for="decide-place">Địa điểm hoặc link họp <span class="field__req" aria-hidden="true">*</span></label>
-        <input id="decide-place" v-model="slot.place" type="text" class="input" maxlength="300" autocomplete="off" required :aria-invalid="!!slotError.place || undefined" aria-describedby="decide-place-hint decide-place-err" @input="slotError.place = ''" />
-        <span id="decide-place-hint" class="field__hint">Địa chỉ phòng họp hoặc link họp trực tuyến, đưa nguyên văn vào email.</span>
+        <input id="decide-place" v-model="slot.place" type="text" class="input" maxlength="300" autocomplete="off" required :aria-invalid="!!slotError.place || undefined" aria-describedby="decide-place-err" @input="slotError.place = ''" />
+
         <span v-if="slotError.place" id="decide-place-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.place }}</span>
       </div>
     </template>
@@ -310,8 +312,8 @@ async function confirmDecide() {
         {{ d.note }}
         <span v-if="d.required" class="field__req" aria-hidden="true">*</span>
       </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="d.required" :aria-invalid="!!noteError || undefined" aria-describedby="decide-hint decide-err" @input="noteError = ''" />
-      <span id="decide-hint" class="field__hint">{{ d.hint }}</span>
+      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="d.required" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
+
       <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
     <details v-if="d.mail && a" class="mail" :open="previewOpen" @toggle="onPreviewToggle">
@@ -320,7 +322,7 @@ async function confirmDecide() {
         <span class="meta mail__to">{{ a.email }}</span>
       </summary>
       <div class="mail__body" aria-live="polite">
-        <p v-if="!canPreview" class="meta">Nhập thời gian và địa điểm để xem đủ nội dung thư mời.</p>
+        <p v-if="!canPreview" class="meta">Nhập thời gian và địa điểm để xem thư mời.</p>
         <p v-else-if="previewError" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ previewError }}</p>
         <p v-else-if="previewLoading && !preview" class="meta">Đang tạo bản xem trước…</p>
         <template v-else-if="preview">
@@ -342,7 +344,6 @@ async function confirmDecide() {
 .card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); }
 .head { padding: 16px; margin-block-end: 8px; display: grid; gap: 8px; justify-items: start; }
 .head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }
-.head + .notice { margin-block-end: 8px; }
 .text-card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); padding: 12px 16px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 16px; }
@@ -351,7 +352,7 @@ async function confirmDecide() {
 .opinion__note { white-space: pre-wrap; }
 .pick { border: 0; padding: 0; margin: 0 0 12px; }
 .pick__opt { display: flex; align-items: center; gap: 12px; min-block-size: var(--target-size); font-weight: 500; cursor: pointer; }
-.place { overflow-wrap: anywhere; font-weight: 500; }
+.place { overflow-wrap: anywhere; font-weight: 500; white-space: pre-line; }
 .mail { margin-block-start: 4px; border-radius: var(--r-inner); background: var(--surface); }
 .mail__sum { padding: 12px 16px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
 .mail__to { display: block; font-weight: 400; padding-inline-start: 1.1em; overflow-wrap: anywhere; }
@@ -360,6 +361,8 @@ async function confirmDecide() {
 .mail__text { color: var(--text-2); }
 .contact { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: break-word; }
 .kv dd:has(.contact) { min-inline-size: 0; }
+.kv dt.kv-stack { grid-column: 1 / -1; padding-block-end: 0; }
+.kv dd.kv-stack { grid-column: 1 / -1; text-align: start; padding-inline-start: 0; padding-block: 2px 12px; border-block-start: 0; }
 
 .file { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-block-size: var(--target-size); color: var(--ink); text-decoration: none; }
 .file__icon { flex: none; color: var(--text-2); }

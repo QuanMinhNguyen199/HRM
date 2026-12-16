@@ -141,7 +141,7 @@ const reviewers = computed(() => {
   return [...list.filter((r) => r.department === form.department), ...list.filter((r) => r.department !== form.department)]
 })
 const reviewerDefault = computed(() => (form.requisitionId ? 'Người gửi đề nghị tuyển dụng' : 'Phòng Nhân sự tự sàng lọc'))
-const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } : { name: 'news', query: { tab: 'jobs' } }))
+const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } : { name: 'manage-hiring', query: { xem: 'tin-dang' } }))
 </script>
 
 <template>
@@ -195,32 +195,30 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
         <span v-if="err('positions')" id="positions-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('positions') }}</span>
         <div class="field">
           <label class="field__label" for="summary">Tóm tắt</label>
-          <textarea id="summary" v-model="form.summary" class="textarea" rows="2" aria-describedby="summary-hint" />
-          <span id="summary-hint" class="field__hint">Một hai câu, hiện dưới tên vị trí trong danh sách tin.</span>
+          <textarea id="summary" v-model="form.summary" class="textarea" rows="2" />
         </div>
       </div>
 
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="reviewer">Trưởng bộ phận cho ý kiến hồ sơ</label>
-          <select id="reviewer" v-model="form.reviewerId" class="select" aria-describedby="reviewer-hint">
+          <select id="reviewer" v-model="form.reviewerId" class="select">
             <option :value="null">{{ reviewerDefault }}</option>
             <option v-for="r in reviewers" :key="r.id" :value="r.id">{{ r.name }} · {{ r.department }}</option>
           </select>
-          <span id="reviewer-hint" class="field__hint">Hồ sơ đạt vòng sàng lọc được gửi người này cho ý kiến trước khi Phòng Nhân sự mời phỏng vấn. Người được chọn nhận thông báo khi có hồ sơ chờ.</span>
         </div>
       </div>
 
       <h2 class="section__title sections-title">Nội dung tin</h2>
-      <p class="field__hint sections-hint">Mỗi dòng là một ý. Viết liền một đoạn thì hiện thành đoạn văn.</p>
 
       <fieldset v-for="(s, i) in form.sections" :key="i" class="form-card sec">
         <legend class="visually-hidden">Mục {{ i + 1 }}</legend>
         <div class="field">
           <div class="sec__top">
             <label class="field__label" :for="`sec-h-${i}`">Tên mục</label>
-            <button type="button" class="btn btn--ghost btn--sm sec__remove" :aria-label="`Xóa mục ${s.heading || i + 1}`" @click="removeSection(i)">
-              <Trash2 :size="16" aria-hidden="true" /> Xóa
+            <!-- Nút xóa trung tính (16/12/2026): bốn mục mặc định đều có, nên không tô đỏ cho đỡ rối. -->
+            <button type="button" class="icon-btn icon-btn--plain sec__remove" :aria-label="`Xóa mục ${s.heading.trim() || i + 1}`" :title="`Xóa mục ${s.heading.trim() || i + 1}`" @click="removeSection(i)">
+              <Trash2 :size="20" aria-hidden="true" />
             </button>
           </div>
           <input :id="`sec-h-${i}`" v-model="s.heading" class="input" :aria-invalid="!!err(`h${i}`) || undefined" :aria-describedby="`sec-h-${i}-err`" @input="clearErr(`h${i}`)" />
@@ -248,7 +246,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
   </div>
 
   <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ nội dung đang soạn?">
-    <p class="lead">Những gì bạn vừa nhập sẽ không được lưu.</p>
+    <p class="lead">Nội dung vừa nhập sẽ không được lưu.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ thay đổi</button>
@@ -264,5 +262,5 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
 .sections-hint { padding-inline: 4px; margin-block-start: -8px; }
 .sec { gap: 16px; }
 .sec__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sec__remove { color: var(--rejected-text); margin-block: -8px; margin-inline-end: -8px; }
+.sec__remove { color: var(--text-2); margin-block: -12px; margin-inline-end: -12px; }
 </style>
