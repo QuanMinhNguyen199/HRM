@@ -13,10 +13,9 @@ import { toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, STATUS } from '@/lib/requests.js'
-import { fmtDate, fmtRange, fmtDateTime, relativeTime, workingDaysBetween } from '@/lib/dates.js'
+import { fmtDate, fmtRange, fmtDateTime } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
-import { NOTICE_LABEL } from '@/lib/leavePolicy.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 
 const route = useRoute()
@@ -63,17 +62,21 @@ const details = computed(() => {
         : f.halfDay
           ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.from)], ['Buổi nghỉ', f.halfDaySession ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())} ${halfFrame(f.halfDaySession)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
           : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+      const leaveMode = f.mode === 'hours' ? 'Theo giờ'
+        : (f.halfDay || f.mode === 'half')
+          ? (f.from && f.to && f.from !== f.to ? 'Cả ngày và nửa ngày' : 'Nửa ngày')
+          : 'Cả ngày'
+      base.splice(1, 0, ['Hình thức nghỉ', leaveMode])
       // Thông tin theo chính sách nghỉ phép của THG (lib/leavePolicy.js).
       const policy = []
-      if (f.notice) policy.push(['Hình thức', f.late ? 'Nghỉ đột xuất, báo muộn quá 24 giờ' : NOTICE_LABEL[f.notice]])
       if (f.deductDays != null && f.deductDays !== f.totalDays) policy.push(['Trừ phép năm', `${fmtNumber(f.deductDays)} ngày (x1,5 do báo muộn)`])
-      if (f.advanceDays) policy.push(['Tạm ứng phép', `${fmtNumber(f.advanceDays)} ngày, cần cả Công ty duyệt`])
+      if (f.advanceDays) policy.push(['Tạm ứng phép', `${fmtNumber(f.advanceDays)} ngày`])
       if (f.convertedFrom) policy.push(['Ghi chú', f.pairId ? `Phần thiếu ${f.convertedFrom.toLowerCase()} của kỳ nghỉ, gửi thành nghỉ không lương` : `Thiếu ${f.convertedFrom.toLowerCase()} nên gửi thành nghỉ không lương`])
       if (f.handover) policy.push(['Bàn giao việc gấp', f.handover])
       return [...base, ...policy]
     }
     case 'wfh':
-      return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa'], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(workingDaysBetween(f.from, f.to))} ngày làm việc`]]
+      return [['Hình thức', f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa'], ['Thời gian', fmtRange(f.from, f.to)]]
     case 'checkin':
       return [['Ngày', fmtDate(f.date)], ['Giờ vào đúng', f.timeIn || 'Giữ nguyên'], ['Giờ ra đúng', f.timeOut || 'Giữ nguyên']]
     case 'ot':
@@ -179,14 +182,13 @@ async function confirmDecide() {
     <States v-else-if="error && !r" kind="error" :error="error" @retry="run" />
 
     <template v-else-if="r">
-      <!-- Đầu đơn: một khối trắng gom loại đơn, trạng thái, mã và người gửi (khi xem với tư cách người duyệt). -->
+      <!-- Đầu đơn: một khối trắng gom loại đơn, trạng thái và người gửi (khi xem với tư cách người duyệt). Ngày gửi đã có ở Quá trình xử lý, mã đơn là mã nội bộ nên không hiện (16/12/2026). -->
       <section class="card head" aria-labelledby="req-title">
         <div class="head__top">
           <span class="head__icon" aria-hidden="true"><component :is="kind.icon" :size="22" /></span>
           <StatusChip :status="r.status" />
         </div>
         <h1 id="req-title" class="head__title">{{ kind.label }}</h1>
-        <p class="meta">Gửi {{ relativeTime(r.createdAt) }} · <span class="num">{{ r.id }}</span></p>
         <div v-if="!r.mine" class="head__person">
           <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
           <span class="row__body">
@@ -206,11 +208,7 @@ async function confirmDecide() {
             </template>
             <dt>Lý do</dt>
             <dd class="pre">{{ r.fields.reason }}</dd>
-            <!-- Đơn còn chờ: dòng "Chờ … duyệt" ở Quá trình xử lý đã nói người duyệt. -->
-            <template v-if="r.status !== 'open'">
-              <dt>Người duyệt</dt>
-              <dd>{{ r.approver }}</dd>
-            </template>
+            <!-- Không có dòng Người duyệt: Quá trình xử lý đã ghi "Chờ … duyệt" hoặc "Đã duyệt · …", như các màn chi tiết khác (16/12/2026). -->
             <template v-if="r.fields.pairId">
               <dt>Đi cùng đơn</dt>
               <dd>

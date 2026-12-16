@@ -245,7 +245,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
     </button>
   </div>
 
-  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ nội dung đang soạn?">
+  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" @close="guard.keepEditing" title="Bỏ nội dung đang soạn?">
     <p class="lead">Nội dung vừa nhập sẽ không được lưu.</p>
     <template #footer>
       <div class="btn-row">

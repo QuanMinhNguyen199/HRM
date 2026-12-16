@@ -485,7 +485,6 @@ const reqChip = (r) => {
                 <span class="bar__used" :style="{ inlineSize: `${(m.used / m.allocated) * 100}%` }" />
                 <span class="bar__pending" :style="{ inlineSize: `${(m.pending / m.allocated) * 100}%` }" />
               </div>
-              <p v-if="m.probation" class="meta">Đang thử việc, có phép năm từ khi ký hợp đồng chính thức.</p>
             </div>
           </div>
         </section>

@@ -113,6 +113,14 @@ def _sync_scans(employees, since):
             frappe.delete_doc(DOCTYPE, r.name, ignore_permissions=True, force=True)
 
 
+def _full_name(user):
+    # Hiện họ tên như các màn khác, không hiện email tài khoản.
+    if not user:
+        return None
+    from frappe.utils import get_fullname
+    return get_fullname(user)
+
+
 def _out(doc, me):
     start = get_datetime(doc.started_at)
     duration = max(0, int(((get_datetime(doc.ended_at) if doc.ended_at else now_datetime()) - start).total_seconds() // 60))
@@ -121,7 +129,7 @@ def _out(doc, me):
         "kind": doc.kind, "detail": doc.detail, "start": str(doc.started_at), "end": str(doc.ended_at) if doc.ended_at else None,
         "minutes": duration, "over": max(0, duration - LIMIT_MIN) if doc.kind == "personal" else 0,
         "review": doc.review, "reason": doc.reason, "reviewNote": doc.review_note,
-        "reviewedBy": doc.reviewed_by, "reviewedAt": str(doc.reviewed_at) if doc.reviewed_at else None,
+        "reviewedBy": _full_name(doc.reviewed_by), "reviewedAt": str(doc.reviewed_at) if doc.reviewed_at else None,
         "proposal": frappe.parse_json(doc.proposal) if doc.proposal else None,
         "mine": doc.employee == me, "modified": str(doc.modified),
         "source": getattr(doc, "time_source", None),

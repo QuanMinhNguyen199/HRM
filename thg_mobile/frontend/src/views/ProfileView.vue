@@ -140,7 +140,6 @@ async function resetDemo() {
       <li>Chạm nút <strong>⋮</strong> ở góc trên bên phải.</li>
       <li>Chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</li>
     </ol>
-    <p class="meta">Sau khi cài, mở app từ biểu tượng THG.</p>
   </BottomSheet>
 </template>
 

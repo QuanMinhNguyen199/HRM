@@ -16,7 +16,7 @@ import { api } from '@/api/index.js'
 import { can, toast } from '@/stores/session.js'
 import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDateTime, fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
+import { fmtDateTime, fmtPlainDateTime, isFutureLocal } from '@/lib/dates.js'
 import { markSeen } from '@/lib/seen.js'
 import { STAGE, SOURCE, STEP, OPINION } from '@/lib/applicants.js'
 
@@ -196,7 +196,7 @@ async function confirmDecide() {
       <section class="card head" aria-labelledby="ap-name">
         <StatusChip :tone="STAGE[a.stage].tone" :label="STAGE[a.stage].label" />
         <h1 id="ap-name" class="head__title">{{ a.name }}</h1>
-        <p class="meta">{{ a.jobTitle }} · nộp {{ relativeTime(a.appliedAt) }}<template v-if="onlySource"> · nguồn {{ source }}</template></p>
+        <p class="meta">{{ a.jobTitle }}<template v-if="onlySource"> · nguồn {{ source }}</template></p>
       </section>
 
       <section v-if="showOpinion" class="section" aria-labelledby="ap-op">
@@ -296,7 +296,7 @@ async function confirmDecide() {
     <template v-if="decision === 'interview'">
       <fieldset class="field slot-field">
         <legend class="field__label">Thời gian phỏng vấn <span class="field__req" aria-hidden="true">*</span></legend>
-        <SlotPicker id="decide-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="decide-at-hint decide-at-err" @update:model-value="slotError.at = ''" />
+        <SlotPicker id="decide-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="decide-at-err" @update:model-value="slotError.at = ''" />
 
         <span v-if="slotError.at" id="decide-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
       </fieldset>

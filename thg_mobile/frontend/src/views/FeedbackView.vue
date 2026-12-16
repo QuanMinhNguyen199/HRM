@@ -139,7 +139,7 @@ async function submit() {
     </button>
   </div>
 
-  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ phần đang soạn?">
+  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" @close="guard.keepEditing" title="Bỏ phần đang soạn?">
     <p class="lead">Nhận xét chưa gửi. Rời màn thì phần đã chấm và viết sẽ mất.</p>
     <template #footer>
       <div class="btn-row">

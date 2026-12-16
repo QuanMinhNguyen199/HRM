@@ -25,9 +25,8 @@ const leaveLabel = (p) => p.leaves.map((l) => `${l.half ? halfOff(l.session) : '
     <h2 id="leave-outlook-title" class="section__title">Nghỉ phép sắp tới</h2>
     <States v-if="loading && !data" kind="loading" :rows="3" />
     <States v-else-if="error" kind="error" :error="error" @retry="run" />
-    <p v-else-if="data && nobody" class="meta num leave-outlook__hint">{{ days.length }} ngày làm việc tới không ai nghỉ · chỉ tính đơn đã duyệt</p>
+    <div v-else-if="data && nobody" class="group"><p class="leave-outlook__empty">Không ai nghỉ trong {{ days.length }} ngày làm việc tới</p></div>
     <template v-else-if="data">
-    <p class="meta num leave-outlook__hint">{{ days.length }} ngày làm việc tới · chỉ tính đơn đã duyệt</p>
     <div class="group">
       <template v-for="day in days" :key="day.date">
         <details v-if="day.people.length" class="leave-outlook__day" :open="day.date === todayStr()">
@@ -45,7 +44,7 @@ const leaveLabel = (p) => p.leaves.map((l) => `${l.half ? halfOff(l.session) : '
 
 <style scoped>
 .leave-outlook { margin-block: 8px 28px; }
-.leave-outlook__hint { padding-inline: 4px; margin-block: -4px 8px; }
+.leave-outlook__empty { padding: 12px; }
 .leave-outlook__day + .leave-outlook__day { border-block-start: 1px solid var(--hairline); }
 .leave-outlook__summary { min-block-size: var(--target-size); padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 summary.leave-outlook__summary { cursor: pointer; list-style: none; }

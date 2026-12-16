@@ -179,6 +179,7 @@ export async function getFormOptions() {
     annual: annualSummary(),
     holidays: DEMO_HOLIDAYS,
     approver: state.me.reportsTo,
+    managerApprover: state.me.reportsTo, // người duyệt Công tác / Làm từ xa (trưởng bộ phận trực tiếp)
   })
 }
 const isFemale = () => ['female', 'nữ'].includes((state.me.gender ?? '').toLowerCase())
@@ -1181,7 +1182,6 @@ export async function publishIssue(id, { title, exclude = [] } = {}) {
   if (pages) memory.pageImages.set(id, pages)
   memory.drafts.delete(id)
   state.issues = [issue, ...(state.issues ?? [])]
-  state.notifications.unshift({ id: `n-${id}`, kind: 'newsletter', title: 'Bản tin mới', body: issue.title, at: nowIso(), read: true, to: { name: 'issue', params: { id } } })
   save()
   return clone(issueSummary(issue))
 }
@@ -1283,7 +1283,6 @@ export async function createJob(data) {
       r.history.push({ at: nowIso(), by: state.me.name, action: 'posted' })
     }
   }
-  state.notifications.unshift({ id: `n-${id}`, kind: 'job', title: 'Tin tuyển dụng mới', body: job.title, at: nowIso(), read: true, to: { name: 'job', params: { id } } })
   save()
   return clone(job)
 }

@@ -89,7 +89,7 @@ async function confirmRemove() {
 
     <article v-else-if="job" class="job">
       <header class="card job__head">
-        <p class="meta num">Đăng {{ relativeTime(postedAt) }}<template v-if="job.updatedAt"> · sửa {{ relativeTime(job.updatedAt) }}</template></p>
+        <p class="meta num">Đăng {{ relativeTime(postedAt) }}</p>
         <h1 class="job__title">{{ job.title }}</h1>
         <p v-if="job.summary" class="job__sum">{{ job.summary }}</p>
         <dl v-if="facts.length" class="facts">

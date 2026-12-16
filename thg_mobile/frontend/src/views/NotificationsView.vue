@@ -49,7 +49,7 @@ async function markAll() {
   <main id="main" class="page">
     <States v-if="loading && !data" kind="loading" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
-    <States v-else-if="!data?.length" :icon="Bell" title="Chưa có thông báo" text="Kết quả duyệt đơn, bản tin mới và việc cần làm sẽ hiện ở đây." />
+    <States v-else-if="!data?.length" :icon="Bell" title="Chưa có thông báo" text="Kết quả duyệt đơn và việc cần làm sẽ hiện ở đây." />
     <template v-else>
       <ul class="group list" role="list">
         <li v-for="n in data" :key="n.id">

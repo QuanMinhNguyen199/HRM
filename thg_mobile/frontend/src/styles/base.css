@@ -603,7 +603,6 @@ dd { margin-inline-start: 0; }
 .slot-field legend { padding: 0; margin-block-end: 6px; }
 .field__label { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--ink); padding-inline: 2px; }
 .field__req { color: var(--brand-red-dark); }
-.field__hint { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text-2); padding-inline: 2px; }
 .field__error { display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-hint); font-weight: 500; line-height: var(--lh-hint); color: var(--rejected-text); }
 .field__error svg { flex: none; margin-block-start: 0.15em; }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

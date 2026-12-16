@@ -121,7 +121,7 @@ async function save() {
     </button>
   </div>
 
-  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ phần đang soạn?">
+  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" @close="guard.keepEditing" title="Bỏ phần đang soạn?">
     <p class="lead">Phần vừa chấm và viết chưa lưu sẽ mất.</p>
     <template #footer>
       <div class="btn-row">

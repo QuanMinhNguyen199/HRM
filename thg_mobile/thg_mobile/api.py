@@ -368,7 +368,14 @@ def get_form_options():
         "holidays": holidays,
         "annual": _annual_info(me, balances),
         "approver": _user_name(approver),
+        # Attendance Request không có người duyệt riêng: trưởng bộ phận trực tiếp duyệt (_approver_user).
+        "managerApprover": _user_name(_manager_user(me)),
     }
+
+
+def _manager_user(employee):
+    manager = frappe.db.get_value("Employee", employee, "reports_to")
+    return frappe.db.get_value("Employee", manager, "user_id") if manager else None
 
 
 # Nhãn ghi vào đầu mô tả đơn, theo cách gọi của quy trình Leave Advance, để Phòng Nhân sự đọc được trên Frappe.
@@ -534,8 +541,7 @@ def _approver_user(kind, doc):
     if kind in ("checkin", "ot"):
         return doc.approver
     # Attendance Request không có trường người duyệt: dùng quản lý trực tiếp.
-    manager = frappe.db.get_value("Employee", doc.employee, "reports_to")
-    return frappe.db.get_value("Employee", manager, "user_id") if manager else None
+    return _manager_user(doc.employee)
 
 
 HR_DESK = "Phòng Nhân sự"
@@ -561,6 +567,11 @@ def _serialize(kind, doc, me=None):
     history = [{"at": _iso(doc.creation), "by": doc.employee_name, "action": "submitted"}]
     if status in ("approved", "rejected", "cancelled"):
         note = doc.get("decision_note") or ""
+        if not note and status in ("approved", "rejected") and not doc.meta.has_field("decision_note"):
+            # decide_request ghi lý do thành Comment khi doctype không có decision_note (Leave Application).
+            note = frappe.utils.strip_html(frappe.db.get_value(
+                "Comment", {"reference_doctype": doc.doctype, "reference_name": doc.name, "comment_type": "Comment"},
+                "content", order_by="creation desc") or "")
         by = doc.employee_name if status == "cancelled" else _user_name(approver)
         history.append({"at": _iso(doc.modified), "by": by, "action": status, "note": note or None})
     me = me or _employee(required=False)

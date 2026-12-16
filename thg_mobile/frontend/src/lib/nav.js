@@ -15,8 +15,8 @@ export async function finishTo(router, target) {
   const back = window.history.state?.back
   if (typeof back === 'string' && back.startsWith(PICKER_PATH)) {
     await goBackOnce(router)
-    // Màn đích chính là màn trước bước chọn (vd. danh sách Đơn từ): lùi thêm một bước, không tạo mục trùng.
-    if (window.history.state?.back === router.resolve(target).fullPath) return goBackOnce(router)
   }
+  // Khi đích là màn ngay trước form, quay về mục có sẵn thay vì tạo bản sao của màn đó.
+  if (window.history.state?.back === router.resolve(target).fullPath) return goBackOnce(router)
   return router.replace(target)
 }

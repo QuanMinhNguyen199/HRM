@@ -48,7 +48,7 @@ const details = computed(() => {
     ['Bộ phận', x.department],
     ['Số lượng', `${x.positions} người`],
     ['Cần người trước', x.expectedBy ? fmtDate(x.expectedBy) : 'Không đặt hạn'],
-    ['Mức lương dự kiến', x.compensation ? `${fmtNumber(x.compensation)}\u00A0đ/tháng` : 'Chưa ghi'],
+    ['Mức lương dự kiến', x.compensation ? `${fmtNumber(x.compensation)}\u00A0đ` : 'Chưa ghi'],
     // Người xem là người gửi thì không cần ghi tên mình.
     !mine.value && ['Người đề nghị', x.requestedBy],
   ].filter(Boolean)
@@ -63,7 +63,6 @@ const ACTION = {
   cancelled: { label: 'Đã hủy', tone: 'neutral' },
   on_hold: { label: 'Tạm hoãn', tone: 'hold' },
   posted: { label: 'Đăng tin tuyển dụng', tone: 'approved' },
-  unpublished: { label: 'Gỡ tin tuyển dụng', tone: 'neutral' },
   filled: { label: 'Đã tuyển đủ', tone: 'approved' },
 }
 const timeline = computed(() => {
@@ -188,7 +187,6 @@ async function confirmCancel() {
         <StatusChip v-if="chip" :tone="chip.tone" :label="chip.label" />
         <StatusChip v-else :status="r.status" />
         <h1 id="req-title" class="head__title">{{ r.designation }}</h1>
-        <p class="meta">Gửi {{ relativeTime(r.createdAt) }} · <span class="num">{{ r.id }}</span></p>
       </section>
 
       <NextStep v-if="next" :last="next.last" :steps="next.steps" />

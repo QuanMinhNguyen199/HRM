@@ -141,7 +141,6 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
         >
           <FileUp :size="28" aria-hidden="true" />
           <span class="drop__title">Chọn file PDF</span>
-          <span class="meta">Tối đa 20 MB. Bản scan sẽ hiện dạng ảnh trang.</span>
           <input type="file" accept="application/pdf,.pdf" class="visually-hidden" @change="onChange" />
         </label>
       </div>
@@ -247,7 +246,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
     <p class="lead">
       <strong>{{ title }}</strong>
       <template v-if="draft?.parse === 'text'"> gồm {{ chosen.length }} bài</template>
-      sẽ hiện ngay trong mục Tin tức của mọi nhân viên, kèm thông báo.
+      sẽ hiện ngay trong mục Tin tức của mọi nhân viên.
     </p>
     <template #footer>
       <div class="btn-row">

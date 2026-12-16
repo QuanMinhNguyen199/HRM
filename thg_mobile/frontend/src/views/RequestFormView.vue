@@ -187,7 +187,7 @@ async function submit() {
         </div>
         <dl class="kv">
           <dt>Người duyệt</dt>
-          <dd>{{ kind === 'checkin' ? 'Phòng Nhân sự' : opts.approver || 'Chưa đặt người duyệt, Phòng Nhân sự xử lý' }}</dd>
+          <dd>{{ kind === 'checkin' ? 'Phòng Nhân sự' : (kind === 'wfh' ? opts.managerApprover : opts.approver) || 'Chưa đặt người duyệt. Liên hệ Phòng Nhân sự' }}</dd>
         </dl>
       </div>
 
@@ -204,7 +204,7 @@ async function submit() {
     </button>
   </div>
 
-  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ đơn đang soạn?">
+  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" @close="guard.keepEditing" title="Bỏ đơn đang soạn?">
     <p class="lead">Nội dung bạn đã nhập sẽ bị xóa.</p>
     <template #footer>
       <div class="btn-row">

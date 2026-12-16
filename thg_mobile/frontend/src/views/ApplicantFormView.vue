@@ -123,7 +123,7 @@ async function submit() {
           <label class="field__label" for="position">Vị trí <span class="field__req" aria-hidden="true">*</span></label>
           <SuggestInput
             id="position" v-model="form.position" v-model:open="posOpen" :options="jobTitles" group-label="Tin đang đăng"
-            :invalid="!!err('position')" describedby="position-hint position-err" @input="clearErr('position')" @pick="clearErr('position')"
+            :invalid="!!err('position')" describedby="position-err" @input="clearErr('position')" @pick="clearErr('position')"
           />
           <span v-if="err('position')" id="position-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('position') }}</span>
 
@@ -175,7 +175,6 @@ async function submit() {
           <label v-else class="drop" :class="{ 'is-invalid': err('cv') }">
             <FileUp :size="24" aria-hidden="true" />
             <span class="drop__title">Chọn file CV</span>
-            <span class="meta">PDF, Word hoặc ảnh, tối đa 10 MB</span>
             <input id="cv" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" class="visually-hidden" aria-labelledby="cv-label" :aria-invalid="!!err('cv') || undefined" aria-describedby="cv-err" @change="onCvChange" />
           </label>
           <span v-if="err('cv')" id="cv-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('cv') }}</span>
@@ -200,7 +199,7 @@ async function submit() {
     </button>
   </div>
 
-  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ hồ sơ đang nhập?">
+  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" @close="guard.keepEditing" title="Bỏ hồ sơ đang nhập?">
     <p class="lead">Thông tin bạn đã nhập sẽ bị xóa.</p>
     <template #footer>
       <div class="btn-row">

@@ -1,5 +1,5 @@
-import { ref, watch, onMounted } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
 const PREFIX = 'draft-'
 
@@ -9,12 +9,12 @@ const PREFIX = 'draft-'
 // manual: form tải dữ liệu từ server sau khi mở màn. Không tự khôi phục lúc mount; gọi restore() sau khi đã đặt
 // giá trị từ server, để nháp không bị dữ liệu server ghi đè và không lưu nhầm giá trị server thành nháp.
 export function useFormGuard(key, state, { isDirty, manual = false } = {}) {
-  const router = useRouter()
   const restored = ref(false)
   const confirmSheet = ref(null)
   const keyOf = () => PREFIX + (typeof key === 'function' ? key() || '' : key).replace(/^draft-/, '')
   let ready = !manual
-  let pendingRoute = null
+  let pendingLeave = null
+  let resolveLeave = null
   let allowLeave = false
 
   function restore() {
@@ -32,32 +32,44 @@ export function useFormGuard(key, state, { isDirty, manual = false } = {}) {
   onMounted(() => { if (!manual) restore() })
 
   watch(state, (v) => {
-    if (!ready || keyOf() === PREFIX) return
+    if (allowLeave || !ready || keyOf() === PREFIX) return
     if (isDirty()) sessionStorage.setItem(keyOf(), JSON.stringify(v))
     else sessionStorage.removeItem(keyOf())
   }, { deep: true })
 
-  onBeforeRouteLeave((to) => {
+  // Giữ chính thao tác đang chờ (Back, push hoặc replace), không hủy rồi push lại trang đích.
+  onBeforeRouteLeave(() => {
     if (allowLeave || !isDirty()) return true
-    pendingRoute = to
-    confirmSheet.value?.open()
-    return false
+    if (!confirmSheet.value) return false
+    if (!pendingLeave) pendingLeave = new Promise((resolve) => { resolveLeave = resolve })
+    confirmSheet.value.open()
+    return pendingLeave
   })
 
+  function settleLeave(leave) {
+    const resolve = resolveLeave
+    resolveLeave = null
+    pendingLeave = null
+    resolve?.(leave)
+  }
+  onBeforeUnmount(() => settleLeave(false))
+
   function discard() {
+    if (!resolveLeave) return
     sessionStorage.removeItem(keyOf())
     allowLeave = true
+    settleLeave(true)
     confirmSheet.value?.close()
-    if (pendingRoute) router.push(pendingRoute)
   }
   function keepEditing() {
-    pendingRoute = null
+    settleLeave(false)
     confirmSheet.value?.close()
   }
   // Gọi sau khi gửi thành công: xóa nháp và cho phép rời màn.
   function done() {
     sessionStorage.removeItem(keyOf())
     allowLeave = true
+    settleLeave(true)
   }
   return { restored, confirmSheet, discard, keepEditing, done, restore }
 }

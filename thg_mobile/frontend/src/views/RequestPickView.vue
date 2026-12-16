@@ -14,7 +14,7 @@ const ATTENDANCE_KINDS = ['wfh', 'checkin', 'ot']
 const kinds = !attendanceTracked() ? KIND_LIST.filter((k) => !ATTENDANCE_KINDS.includes(k.key)) : KIND_LIST
 const router = useRouter()
 
-// Giữ lựa chọn trong URL: quay lại từ form thì loại đơn vừa chọn vẫn được tích.
+// Giữ lựa chọn khi tải lại bước chọn loại đơn. Mở form bằng replace để Back thoát luồng soạn.
 const kind = ref(REQUEST_KINDS[route.query.loai] || (FEATURES.resignation && route.query.loai === 'resignation') ? route.query.loai : '')
 const showError = ref(false)
 watch(kind, (k) => {
@@ -29,8 +29,8 @@ async function next() {
     document.querySelector('.radio-dot')?.focus()
     return
   }
-  if (kind.value === 'resignation') return router.push({ name: 'resignation-new' })
-  router.push(kind.value === 'leave' ? { name: 'leave-new' } : { name: 'request-new', params: { kind: kind.value } })
+  if (kind.value === 'resignation') return router.replace({ name: 'resignation-new' })
+  return router.replace(kind.value === 'leave' ? { name: 'leave-new' } : { name: 'request-new', params: { kind: kind.value } })
 }
 </script>
 

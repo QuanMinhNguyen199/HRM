@@ -125,7 +125,6 @@ async function submit() {
 
 <style scoped>
 .outing { min-inline-size: 0; }
-.outing__intro { margin-block-end: 4px; padding-inline: 4px; }
 .outing__empty { padding: 16px; }
 .outing__day { margin-block-start: 16px; }
 .outing__date { font-size: var(--fs-group); margin-block-end: 8px; padding-inline: 4px; }
@@ -137,7 +136,6 @@ async function submit() {
 .outing__over { color: var(--warning-text); font-weight: 600; }
 .outing__btn { flex: none; }
 .outing__text { white-space: pre-wrap; }
-.outing__hint { margin-block-start: 8px; padding-inline: 4px; }
 .outing__form { display: grid; gap: 16px; }
 .outing__switch { justify-self: start; margin-inline-start: -12px; }
 </style>

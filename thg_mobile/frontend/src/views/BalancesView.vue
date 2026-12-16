@@ -1,6 +1,5 @@
 <script setup>
 import { computed } from 'vue'
-import { Info } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
@@ -42,22 +41,17 @@ const free = computed(() => (data.value ?? []).filter((t) => t.remaining == null
         </li>
       </ul>
 
-      <!-- Loại nghỉ không trừ quỹ: nói "không trừ quỹ" một lần ở tiêu đề mục, mỗi dòng chỉ còn số ngày đã nghỉ. -->
+      <!-- Loại nghỉ không trừ quỹ: chỉ tên loại (Frappe không trả số ngày đã nghỉ của các loại này, 16/12/2026). -->
       <section v-if="free.length" class="section" aria-labelledby="free-title">
         <h2 id="free-title" class="section__title">Không trừ quỹ phép</h2>
         <ul class="group">
           <li v-for="t in free" :key="t.name" class="row">
             <span class="row__body">
               <span class="row__title">{{ t.name }}</span>
-              <span class="row__sub num">Đã nghỉ năm nay: {{ fmtNumber(t.used) }} ngày</span>
             </span>
           </li>
         </ul>
       </section>
-      <p class="notice notice--info hint">
-        <Info :size="18" aria-hidden="true" />
-        Số còn lại đã tạm trừ các ngày đang chờ duyệt.
-      </p>
     </template>
   </main>
 </template>
@@ -70,5 +64,4 @@ const free = computed(() => (data.value ?? []).filter((t) => t.remaining == null
 .bal__remain { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
 .bal__remain b { color: var(--ink); font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin-inline-end: 2px; }
 .bal__stats { margin-block: 12px 4px; padding-block-start: 12px; border-block-start: 1px solid var(--hairline); }
-.hint { margin-block-start: 16px; }
 </style>

@@ -412,7 +412,7 @@ function clearErr(k) { delete errors[k] }
             <input id="choice" v-model="form.choice" type="radio" name="choice" value="advance" class="radio-dot" aria-describedby="choice-err" @change="clearErr('choice')" />
             <span>
               <span class="option__title">Xin tạm ứng <span class="num">{{ fmtNumber(plan.short) }}</span> ngày phép</span>
-              <span class="option__desc">Trưởng bộ phận và Công ty duyệt. Ngày ứng tính là nợ phép đến khi bạn tích lũy đủ.</span>
+              <span class="option__desc">Ngày ứng tính là nợ phép đến khi bạn tích lũy đủ.</span>
             </span>
           </label>
           <label class="option">
@@ -450,7 +450,6 @@ function clearErr(k) { delete errors[k] }
           <label v-else class="drop" :class="{ 'is-invalid': err('cert') }">
             <FileUp :size="24" aria-hidden="true" />
             <span class="drop__title">Chụp ảnh hoặc chọn file</span>
-            <span class="meta">Ảnh hoặc PDF, tối đa 10 MB. Chỉ người duyệt và Phòng Nhân sự xem được.</span>
             <input id="cert" type="file" accept="image/*,application/pdf,.pdf" class="visually-hidden" aria-labelledby="cert-label" :aria-invalid="!!err('cert') || undefined" aria-describedby="cert-err" @change="onCertChange" />
           </label>
           <span v-if="err('cert')" id="cert-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('cert') }}</span>
@@ -502,7 +501,7 @@ function clearErr(k) { delete errors[k] }
           </template>
           <dt>Người duyệt</dt>
           <!-- Không có người duyệt (vd. Ban Giám đốc không có quản lý trực tiếp): nói rõ thay vì để trống. -->
-          <dd>{{ opts.approver || 'Chưa đặt người duyệt, Phòng Nhân sự xử lý' }}<template v-if="form.choice === 'advance' && plan.canAdvance"> và Công ty</template></dd>
+          <dd>{{ opts.approver || 'Chưa đặt người duyệt. Liên hệ Phòng Nhân sự' }}</dd>
         </dl>
         <p v-if="overBalance" class="notice notice--warn">
           <CircleAlert :size="18" aria-hidden="true" />
@@ -524,7 +523,7 @@ function clearErr(k) { delete errors[k] }
     </button>
   </div>
 
-  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" title="Bỏ đơn đang soạn?">
+  <BottomSheet :ref="(el) => (guard.confirmSheet.value = el)" @close="guard.keepEditing" title="Bỏ đơn đang soạn?">
     <p class="lead">Nội dung bạn đã nhập sẽ bị xóa.</p>
     <template #footer>
       <div class="btn-row">
@@ -543,7 +542,6 @@ function clearErr(k) { delete errors[k] }
 .check input { inline-size: 20px; block-size: 20px; }
 .summary { padding: 0; }
 .recap { display: grid; gap: 10px; }
-.recap__note { color: var(--text-2); }
 .recap__periods { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-weight: 600; }
 .recap__periods li + li { padding-block-start: 6px; border-block-start: 1px solid var(--hairline); }
 .session { display: grid; gap: 0; margin-block-start: 4px; }

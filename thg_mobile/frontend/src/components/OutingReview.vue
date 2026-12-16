@@ -184,7 +184,6 @@ async function submit() {
 .review__calm { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .review__calm svg { flex: none; color: var(--approved-text, var(--text-2)); }
 .review__over { color: var(--warning-text); font-weight: 600; }
-.review__note { margin-block-end: 8px; padding-inline: 4px; }
 .review__form { display: grid; gap: 18px; }
 .review__facts { display: grid; gap: 6px; }
 </style>

@@ -222,7 +222,6 @@ async function saveSchedule() {
         <StatusChip :tone="status.tone" :label="status.label" />
         <h1 id="res-title" class="head__title">{{ r.mine ? 'Đơn của bạn' : r.employee.name }}</h1>
         <p class="meta">{{ [r.employee.designation, r.employee.department].filter(Boolean).join(' · ') }}</p>
-        <p class="meta">Gửi {{ relativeTime(r.createdAt) }} · <span class="num">{{ r.id }}</span></p>
       </section>
 
       <NextStep v-if="next" :last="next.last" :steps="next.steps" />
@@ -412,7 +411,7 @@ async function saveSchedule() {
     <p v-if="r" class="lead sheet-lead">{{ r.employee.name }} · làm đến <span class="num">{{ fmtDate(r.lastDay) }}</span></p>
     <fieldset class="field slot-field">
       <legend class="field__label">Thời gian <span class="field__req" aria-hidden="true">*</span></legend>
-      <SlotPicker id="exit-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="exit-at-hint exit-at-err" @update:model-value="slotError.at = ''" />
+      <SlotPicker id="exit-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="exit-at-err" @update:model-value="slotError.at = ''" />
 
       <span v-if="slotError.at" id="exit-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
     </fieldset>
