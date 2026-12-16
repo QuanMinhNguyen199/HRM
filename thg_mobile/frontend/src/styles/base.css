@@ -332,6 +332,7 @@ html, * { scrollbar-width: none; }
 }
 /* Tiêu đề nhóm trong một mục (Đi muộn, Chờ xác nhận, nhóm theo ngày…): một cỡ chung cho mọi màn, nhỏ hơn tiêu đề mục. */
 .grp__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); margin: 0 0 8px; padding-inline: 4px; }
+.section__head .grp__title { min-inline-size: 0; margin: 0; padding: 0; }
 .section__title { font-size: var(--fs-section); font-weight: 600; line-height: var(--lh-section); letter-spacing: -0.01em; margin-block-end: 10px; padding-inline: 4px; }
 .section__head .section__title { min-inline-size: 0; overflow-wrap: anywhere; margin: 0; padding: 0; }
 /* Nút "đi tới" ở đầu mục (Bảng công, Tất cả…): icon mũi tên trong ô tròn như ảnh Inspire, tên đầy đủ ở aria-label. */

@@ -40,11 +40,12 @@ export function lunchSheets(data) {
   const row2 = [head, head, head, ...overDays(`(Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)})`), head, head, head]
   // Số ngày ghi dạng số (Excel không báo "số lưu dạng chữ").
   const row3 = [head, head, head, ...days.map((d) => ({ v: pd(d).day, s: off(d) ? STYLE.boxHeaderOff : STYLE.boxHeader })), head, head, head]
-  // Số suất từng ngày (để đối chiếu với số suất đã đặt), tổng suất cả kỳ. Không cộng tiền trừ lương.
+  // Số suất từng ngày (để đối chiếu với số suất đã đặt), tổng suất cả kỳ và tổng tiền thu hồi cả kỳ (Phòng Nhân sự, 16/12/2026).
   const perDay = days.map((d) => people.filter((r) => r.marks?.[d] === 1).length)
   const rowSum = [{ v: '', s: STYLE.boxTotal }, { v: '', s: STYLE.boxTotal }, { v: 'Số suất theo ngày', s: STYLE.boxTotal },
     ...days.map((d, i) => ({ f: `SUM(${col(FIRST + i)}${firstRow}:${col(FIRST + i)}${lastRow})`, v: perDay[i], s: STYLE.boxTotal })),
-    { f: `SUM(${col(cTotal)}${firstRow}:${col(cTotal)}${lastRow})`, v: data.total, s: STYLE.boxTotal }, { v: '', s: STYLE.boxTotal }, { v: '', s: STYLE.boxTotal }]
+    { f: `SUM(${col(cTotal)}${firstRow}:${col(cTotal)}${lastRow})`, v: data.total, s: STYLE.boxTotal }, { v: '', s: STYLE.boxTotal },
+    { f: `SUM(${col(cAmount)}${firstRow}:${col(cAmount)}${lastRow})`, v: people.reduce((n, r) => n + (r.amount ?? 0), 0), s: STYLE.boxMoneyTotal }]
   const rows = [row1, row2, row3, rowSum]
   people.forEach((r, k) => {
     const n = firstRow + k

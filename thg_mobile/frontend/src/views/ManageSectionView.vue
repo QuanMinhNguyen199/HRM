@@ -143,7 +143,7 @@ const hiringOptions = computed(() => [
   ...(showApplicants ? [{ value: 'applicants', label: 'Hồ sơ', alert: applicantTodo.value ? 'có hồ sơ cần xử lý' : undefined }] : []),
   ...(canSeeJobs ? [{ value: 'jobs', label: 'Tin đăng' }] : []),
 ])
-// Tiêu đề phần đề nghị trùng chip đang chọn thì chỉ còn cho trình đọc màn hình.
+// Giữ cấp chữ tiêu đề nhóm khi có hàng chip; tiêu đề mô tả nội dung, chip mô tả trạng thái.
 const reqTitleIsChip = computed(() => reqOptions.value.length > 1 && reqOptions.value.some((o) => o.value === reqView.value))
 // ----- Duyệt nhiều đơn (15/12/2026): chọn từng đơn hoặc chọn tất cả, duyệt hoặc từ chối một lần -----
 // Đơn sửa giờ vào – ra không chọn được: khi duyệt phải nhập giờ đã chốt cho từng đơn (mở đơn để duyệt).
@@ -382,7 +382,7 @@ const reqChip = (r) => {
       <template v-else-if="hiring.data.value">
         <FilterChips v-if="reqOptions.length > 1" v-model="reqView" :options="reqOptions" legend="Nhóm đề nghị tuyển dụng" />
         <div v-if="reqView !== 'mine' || !reqTasks.length" class="section__head">
-          <h2 class="section__title" :class="{ 'visually-hidden': reqTitleIsChip }">{{ reqView === 'processed' ? 'Đã xử lý' : reqView === 'open' ? 'Đang xét duyệt' : 'Việc của bạn' }}</h2>
+          <h2 :class="reqTitleIsChip ? 'grp__title' : 'section__title'">{{ reqView === 'processed' ? 'Đề nghị đã xử lý' : 'Nhu cầu tuyển dụng' }}</h2>
           <RouterLink v-if="reqView !== 'processed' && processedOthers.length" :to="{ query: { ...$route.query, nhom: 'processed' } }" class="section__link">Đã xử lý<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
           <RouterLink v-else-if="reqView === 'processed' && reqOptions.length < 2" :to="{ query: { ...$route.query, nhom: 'open' } }" class="section__link">Đang xét duyệt<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
         </div>

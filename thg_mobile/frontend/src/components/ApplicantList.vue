@@ -73,6 +73,7 @@ const current = computed(() => visibleGroups.value.find((g) => g.key === view.va
 const chipOptions = computed(() => visibleGroups.value.filter((g) => !g.archive).map((g) => ({ value: g.key, label: g.short ?? g.title, alert: g.rows.some(todo) ? 'có hồ sơ cần xử lý' : undefined })))
 const archive = computed(() => visibleGroups.value.find((g) => g.archive && g.rows.length))
 // Nhóm đang mở đã có chip được chọn ở trên thì tiêu đề nhóm chỉ còn cho trình đọc màn hình (không lặp chữ).
+const scheduleHead = computed(() => current.value?.key === 'schedule' && schedule.value.length > 0)
 const titleIsChip = computed(() => chipOptions.value.length > 1 && chipOptions.value.some((o) => o.value === view.value))
 // Nhãn trên dòng: ở "Cần xử lý" nói hồ sơ đang ở đâu (Mới, Tạm giữ, hoặc ý kiến của trưởng bộ phận); ở nhóm khác chỉ
 // gắn cho kết quả đã có.
@@ -111,18 +112,26 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
     />
     <template v-else>
       <FilterChips v-if="chipOptions.length > 1" v-model="view" :options="chipOptions" legend="Nhóm hồ sơ" />
-      <div v-if="current" class="section__head">
-        <h2 :id="`ap-${current.key}`" class="section__title" :class="{ 'visually-hidden': titleIsChip }">{{ current.title }}</h2>
+      <!-- Lịch PV có tiêu đề nhóm riêng (Sắp tới…): link lưu trữ nằm ở hàng tiêu đề nhóm đầu tiên, không thêm một tiêu đề nữa. -->
+      <div v-if="current && !scheduleHead" class="section__head">
+        <!-- Có hàng chip: tên nhóm cỡ tiêu đề nhóm (như "Sắp tới" ở Lịch PV), link lưu trữ bên phải (16/12/2026). -->
+        <h2 :id="`ap-${current.key}`" :class="titleIsChip ? 'grp__title' : 'section__title'">{{ current.archive ? 'Ứng viên đã loại' : 'Ứng viên' }}</h2>
         <RouterLink v-if="archive && view !== archive.key" :to="{ query: { ...$route.query, nhom: archive.key } }" class="section__link">
           {{ archive.title }}<ChevronRight :size="16" aria-hidden="true" />
         </RouterLink>
       </div>
-      <section v-if="current" :key="current.key" :aria-labelledby="`ap-${current.key}`">
+      <section v-if="current" :key="current.key" :aria-labelledby="scheduleHead ? undefined : `ap-${current.key}`" :aria-label="scheduleHead ? current.title : undefined">
         <p v-if="!current.rows.length" class="meta empty-line">{{ current.empty }}</p>
         <!-- Lịch phỏng vấn: giờ hẹn là dòng chính, vị trí và địa điểm ở dòng phụ. -->
         <template v-else-if="current.key === 'schedule'">
-          <section v-for="g in schedule" :key="g.key" class="sched" :aria-labelledby="`sc-${g.key}`">
-            <h3 :id="`sc-${g.key}`" class="grp__title">{{ g.title }}</h3>
+          <section v-for="(g, i) in schedule" :key="g.key" class="sched" :aria-labelledby="`sc-${g.key}`">
+            <div v-if="i === 0 && archive" class="section__head">
+              <h3 :id="`sc-${g.key}`" class="grp__title">{{ g.title }}</h3>
+              <RouterLink :to="{ query: { ...$route.query, nhom: archive.key } }" class="section__link">
+                {{ archive.title }}<ChevronRight :size="16" aria-hidden="true" />
+              </RouterLink>
+            </div>
+            <h3 v-else :id="`sc-${g.key}`" class="grp__title">{{ g.title }}</h3>
             <div class="group">
               <RouterLink v-for="a in g.rows" :key="a.id" :to="{ name: 'applicant', params: { id: a.id } }" class="item">
                 <span class="avatar" aria-hidden="true">{{ initials(a.name) }}</span>
@@ -160,9 +169,8 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
 .filter span { flex: 1 1 12rem; }
 .filter__clear { display: inline-flex; align-items: center; min-block-size: var(--target-size); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .sched + .sched { margin-block-start: 20px; }
-/* Tiêu đề nhóm ẩn (trùng chip) thì link "Đã loại" vẫn nằm bên phải. */
+/* Tên nhóm bên trái, link "Đã loại" bên phải. */
 .section__head .section__link { margin-inline-start: auto; }
-.section__head:has(> .visually-hidden:only-child) { margin-block-end: 0; }
 .place { overflow-wrap: anywhere; }
 .empty-line { padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); }
 </style>
