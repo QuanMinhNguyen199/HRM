@@ -2,7 +2,6 @@
 // - Làm 8 tiếng, nghỉ trưa 1,5 tiếng (tự trừ, không cần chấm) nên cần có mặt 9,5 tiếng kể từ giờ vào.
 // - Giờ vào tính sớm nhất từ 08:00. Vào 08:00 thì đủ công lúc 17:30, vào 09:00 thì 18:30.
 // - Vào sau 09:00 là chấm công muộn. Giờ ra muộn nhất cần có là 18:30; làm thêm không được cộng.
-//   Từ 15/12: cộng thêm tổng việc riêng trong giờ làm vào mốc này, kể cả sau 18:30.
 // - Mỗi tháng có quỹ 2 giờ cho phần thiếu do vào muộn hoặc về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu
 //   sau đó bị phạt theo quy định công ty (app chỉ báo, không tính tiền phạt).
 // Server tính lại đúng quy tắc này trong api.py (_work_day).
@@ -21,11 +20,11 @@ export const requiredOutLabel = (day) => `${day.requiredOut}${day.requiredOutDay
 
 // Một ngày làm việc tại văn phòng. inTime/outTime dạng 'HH:MM' hoặc null.
 // Trả: giờ cần ra để đủ công, số phút vào muộn, về sớm, và phần thiếu trừ vào quỹ (= muộn + sớm).
-export function workDay(inTime, outTime, personalMinutes = 0) {
+export function workDay(inTime, outTime) {
   if (!inTime) return { requiredOut: null, requiredOutDayOffset: 0, late: 0, early: 0, short: 0 }
   const start = Math.max(toMin(inTime), DAY_START)
   const late = Math.max(0, start - LATE_AFTER)
-  const requiredEnd = Math.min(start, LATE_AFTER) + WORK_MIN + LUNCH_MIN + Math.max(0, personalMinutes)
+  const requiredEnd = Math.min(start, LATE_AFTER) + WORK_MIN + LUNCH_MIN
   const requiredOut = toHhmm(requiredEnd % 1440), requiredOutDayOffset = Math.floor(requiredEnd / 1440)
   if (!outTime) return { requiredOut, requiredOutDayOffset, late, early: 0, short: late }
   const early = Math.max(0, requiredEnd - toMin(outTime))
@@ -64,7 +63,6 @@ export function classifyDay(a, leave = {}, today = '') {
   const ap = leave.approved ?? null
   const out = {
     ...a, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null, requiredOutDayOffset: 0,
-    personalOutingMinutes: 0, personalOutingSeconds: 0,
     half: null, pendingLeave: ap ? null : leave.pending ?? null, halfMark: false, halfGap: null,
   }
   if (a.status === 'wfh') return { ...out, status: 'wfh' }
@@ -78,10 +76,10 @@ export function classifyDay(a, leave = {}, today = '') {
   }
   out.halfMark = a.mark === 'Half Day'
   if (!a.in) return { ...out, status: 'absent' }
-  const w = workDay(a.in, a.out, a.personalOutingMinutes ?? 0)
+  const w = workDay(a.in, a.out)
   // Hôm nay chưa chấm ra: đang trong ngày làm, chưa tính đủ công hay thiếu giờ.
   const status = w.late ? 'late' : w.early ? 'early' : a.out ? 'present' : a.date === today ? 'working' : 'incomplete'
   return { ...out, status, lateMinutes: w.late, earlyMinutes: w.early, shortMinutes: w.short, requiredOut: w.requiredOut,
-    requiredOutDayOffset: w.requiredOutDayOffset, personalOutingMinutes: a.personalOutingMinutes ?? 0, personalOutingSeconds: a.personalOutingSeconds ?? 0 }
+    requiredOutDayOffset: w.requiredOutDayOffset }
 }
 export const isHalfStatus = (s) => s === 'half' || s === 'half_am' || s === 'half_pm'

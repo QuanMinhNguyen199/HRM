@@ -4,7 +4,7 @@
 // (người dùng chọn 14/12/2026); số việc xem khi mở mục. Dòng phụ chỉ có khi nói thêm điều tên mục chưa nói
 // (DESIGN.md, Bớt dòng phụ; 16/12/2026).
 import { computed } from 'vue'
-import { ChevronRight, Inbox, UsersThree, Award, Clock, UserPlus, DoorOpen, Walk, UserList, ClipboardCheck, ForkKnife } from '@/lib/icons.js'
+import { ChevronRight, Inbox, UsersThree, Award, Clock, UserPlus, DoorOpen, UserList, ClipboardCheck, ForkKnife } from '@/lib/icons.js'
 import { FEATURES } from '@/lib/features.js'
 import AppBar from '@/components/AppBar.vue'
 import AlertText from '@/components/AlertText.vue'
@@ -33,7 +33,6 @@ const items = computed(() => {
     list.push({ to: 'manage-appraisal', icon: Award, title: 'Đánh giá', todo: t.appraisal })
   }
   if (can('attendance.company')) list.push({ to: 'manage-attendance', icon: Clock, title: 'Chấm công công ty', sub: 'Đi muộn, thiếu giờ, sửa giờ chấm công' })
-  if (allowed(['manager', 'director'])) list.push({ to: 'manage-outings', icon: Walk, title: 'Ra ngoài' })
   if (allowed(HIRING_ACCESS)) list.push({ to: 'manage-hiring', icon: UserPlus, title: 'Tuyển dụng', todo: t.hiring, sub: 'Đề nghị, hồ sơ ứng tuyển, tin đăng' })
   // Cơm trưa: số suất theo ngày để đặt cơm, tổng theo kỳ lương (Phòng Nhân sự, Kế toán).
   if (allowed(['hr', 'accounts'])) list.push({ to: 'manage-lunch', icon: ForkKnife, title: 'Cơm trưa', sub: 'Số suất theo ngày, trừ lương theo kỳ' })

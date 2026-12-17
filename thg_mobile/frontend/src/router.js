@@ -23,8 +23,6 @@ function fromJobsTab(to) {
 }
 
 const routes = [
-  { path: '/ra-ngoai', name: 'outings', component: () => import('@/views/OutingsView.vue'), meta: { tracked: true } },
-  { path: '/quan-ly/ra-ngoai', name: 'manage-outings', component: () => import('@/views/OutingsView.vue'), props: { manage: true }, meta: { role: ['manager', 'director'] } },
   { path: '/dang-nhap', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
 
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: tab('home') },

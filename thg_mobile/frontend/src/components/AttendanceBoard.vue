@@ -65,7 +65,6 @@ function line(r) {
   // holiday: ngày nghỉ trong lịch nghỉ của công ty (Holiday List trên Frappe). Bản minh họa không có ngày này.
   if (r.group === 'off') return r.status === 'wfh' ? 'Làm từ xa' : r.status === 'holiday' ? 'Ngày nghỉ theo lịch công ty' : 'Nghỉ phép'
   const parts = []
-  if (r.personalOutingMinutes && r.requiredOut) parts.push(`việc riêng ${fmtDuration(r.personalOutingMinutes)}${r.out ? `, đủ công ${requiredOutLabel(r)}` : ''}`)
   // Nghỉ nửa ngày đã duyệt: ghi buổi nghỉ và giờ thực tế, không ghi số phút muộn, sớm.
   if (isHalfStatus(r.status)) {
     parts.push(r.half?.session ? `${halfOff(r.half.session)} ${halfFrame(r.half.session)}` : 'Nghỉ nửa ngày, chưa xác định buổi')

@@ -14,7 +14,7 @@ from html import unescape as html_unescape
 from zoneinfo import ZoneInfo
 
 import frappe
-from thg_mobile.attendance_outings import day_clock, personal_outing_time, load_scan_kinds, scan_outing_rows
+from thg_mobile.attendance_outings import day_clock
 from frappe import _
 from frappe.utils import (
     add_days,
@@ -1065,7 +1065,6 @@ def get_team_leave_outlook():
 # - Làm 8 tiếng, nghỉ trưa 1,5 tiếng (tự trừ, không cần chấm): cần có mặt 9,5 tiếng kể từ giờ vào.
 # - Giờ vào tính sớm nhất từ 08:00. Vào 08:00 đủ công lúc 17:30, vào 09:00 đủ công lúc 18:30.
 # - Vào sau 09:00 là chấm công muộn; giờ ra cần có muộn nhất là 18:30. Làm thêm không được cộng.
-#   Ngoại lệ làm bù việc riêng (15/12): cộng dồn thời gian đã dùng vào mốc đủ công, không cắt ở 18:30.
 # - Quỹ 2 giờ mỗi tháng trừ phần thiếu do vào muộn và về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu sau đó
 #   bị phạt theo quy định công ty (app chỉ báo, không tự tính tiền phạt).
 # Áp chung cho mọi người, không đọc Shift Type. Ngày nghỉ phép, nửa ngày, làm từ xa không tính.
@@ -1080,11 +1079,11 @@ def _hhmm(minutes):
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def _work_day(in_min, out_min, personal_minutes=0):
+def _work_day(in_min, out_min):
     """(giờ cần ra, phút vào muộn, phút về sớm). out_min None khi chưa chấm ra."""
     start = max(in_min, DAY_START_MIN)
     late = max(0, start - LATE_AFTER_MIN)
-    required_end = min(start, LATE_AFTER_MIN) + WORK_MIN + LUNCH_MIN + max(0, personal_minutes)
+    required_end = min(start, LATE_AFTER_MIN) + WORK_MIN + LUNCH_MIN
     early = max(0, required_end - out_min) if out_min is not None else 0
     return _hhmm(required_end), late, early
 
@@ -1178,11 +1177,6 @@ def _rows_by_employee(employees, start, end):
         mark_range(ar.employee, ar.from_date, ar.to_date, "wfh" if ar.reason == "Work From Home" else "duty")
     holidays = _holidays(employees, start, end)
     adjustments = _latest_adjustments(employees, start, end)
-    # Ra ngoài lấy từ log quét mặt (cặp OUT → IN trong ngày); THG Outing chỉ đổi mục đích sang việc công ty.
-    scan_kinds = load_scan_kinds(employees, start, end)
-    scans = {}
-    for log in logs:
-        scans.setdefault(log.employee, []).append((log.time, log.log_type))
     # Đơn sửa giờ vào – ra đang chờ: ghi chú trên bảng công để Phòng Nhân sự duyệt đơn thay vì sửa tay lần nữa.
     pending_fix = {(c.employee, str(c.date)): c.name for c in frappe.get_all(
         "THG Checkin Correction", filters={"employee": ["in", employees], "status": "Open", "docstatus": 0,
@@ -1197,13 +1191,12 @@ def _rows_by_employee(employees, start, end):
     for emp in employees:
         rows = out.setdefault(emp, [])
         off_days = holidays.get(emp, set())
-        emp_outings = scan_outing_rows(scans.get(emp, []), scan_kinds, emp)
         d = getdate(end)
         while d >= getdate(start):
             ds = str(d)
             if d.weekday() < 5 and ds not in off_days:
                 item = _day_item(ds, days.get((emp, ds)), marks.get((emp, ds)), excused.get((emp, ds)),
-                                 adjustments.get((emp, ds)), today, leaves.get((emp, ds)), emp_outings)
+                                 adjustments.get((emp, ds)), today, leaves.get((emp, ds)))
                 item["pendingFix"] = pending_fix.get((emp, ds))
                 rows.append(item)
             d = getdate(add_days(d, -1))
@@ -1233,7 +1226,7 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None, outings=None):
             "adjusted": adjusted, "excused": excused, "half": None, "halfMark": False, "halfGap": None,
             "pendingLeave": {"kind": pending["kind"], "session": pending.get("session")} if pending else None,
             "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None, "requiredOutDayOffset": 0,
-            "personalOutingMinutes": 0, "personalOutingSeconds": 0}
+            }
     status = mark.status if mark else None
     is_half = bool(approved and approved["kind"] == "half")
     if status == "Work From Home" or excused == "wfh":
@@ -1255,9 +1248,7 @@ def _day_item(ds, raw, mark, excused, adj, today, leave=None, outings=None):
         if tin is None:
             item["status"] = "present" if status == "Present" else "absent"
         else:
-            makeup = personal_outing_time(ds, item["in"], item["out"], outings, now_datetime())
-            item.update({"personalOutingMinutes": makeup["minutes"], "personalOutingSeconds": makeup["seconds"]})
-            required, late, early = _work_day(tin, tout, makeup["minutes"])
+            required, late, early = _work_day(tin, tout)
             required_min = _mins(required)
             item.update({"requiredOut": _hhmm(required_min % 1440), "requiredOutDayOffset": required_min // 1440,
                          "lateMinutes": late, "earlyMinutes": early, "shortMinutes": late + early})

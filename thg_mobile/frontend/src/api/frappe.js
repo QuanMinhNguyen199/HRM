@@ -48,13 +48,6 @@ async function request(path, { method = 'POST', body, form } = {}) {
 }
 
 const call = (fn, args) => request(`/api/method/thg_mobile.api.${fn}`, { body: args ?? {} })
-const outingCall = (fn, args) => request(`/api/method/thg_mobile.outings.${fn}`, { body: args ?? {} })
-export const listOutings = (manage = false) => outingCall('list_outings', { manage: manage ? 1 : 0 })
-// Giờ ra ngoài lấy từ máy quét mặt; nhân viên chỉ ghi mục đích, nội dung, lý do.
-export const updateOuting = (id, fields) => outingCall('update_outing', { name: id, fields })
-export const reviewOuting = (id, decision, note, modified) => outingCall('review_outing', { name: id, decision, note, modified })
-export const reviewOutings = (items, decision = 'approved', note = '') => outingCall('review_outings', { items, decision, note })
-
 export async function getSession() {
   try { return await call('get_session') } catch (e) { if (e.auth) return null; throw e }
 }

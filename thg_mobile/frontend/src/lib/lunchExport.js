@@ -57,9 +57,20 @@ export function lunchSheets(data) {
       { f: `${col(cTotal)}${n}*${col(cPrice)}${n}`, v: r.amount, s: STYLE.boxMoneyRed },
     ])
   })
+  // Phần ký dưới bảng (Phòng Nhân sự, 17/12/2026): trái "Người chấm công ăn" dưới cột tên, phải "Đại diện người lao động"
+  // dưới cột tổng tiền; cách bảng 2 dòng, chừa 4 dòng trống để ký tay.
+  const signRow = rows.length + 3
+  const sign = (left, right, s) => {
+    const r = []
+    r[1] = { v: left, s }
+    r[cTotal] = { v: right, s }
+    return r
+  }
+  rows.push([], [], sign('Người chấm công ăn', 'Đại diện người lao động', STYLE.signTitle), sign('(Họ tên, ký)', '(Họ tên, ký)', STYLE.signNote), [], [], [], [])
   const lastDay = col(cTotal - 1)
   const merges = [`${col(FIRST)}1:${lastDay}1`, `${col(FIRST)}2:${lastDay}2`,
-    ...[0, 1, 2, cTotal, cPrice, cAmount].map((c) => `${col(c)}1:${col(c)}${HEAD_ROWS}`)]
+    ...[0, 1, 2, cTotal, cPrice, cAmount].map((c) => `${col(c)}1:${col(c)}${HEAD_ROWS}`),
+    ...[signRow, signRow + 1].flatMap((r) => [`B${r}:C${r}`, `${col(cTotal)}${r}:${col(cAmount)}${r}`])]
   return [{
     name: `Quỹ cơm kỳ ${monthLabel(data.month).replace('/', '.')}`,
     cols: [6, 14, 24, ...days.map(() => 4.3), 8, 17, 13],

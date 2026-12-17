@@ -13,7 +13,6 @@ import { REQUEST_KINDS, STATUS, requestRow, mixedKinds, upcomingLeaveParts } fro
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import { reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { FEATURES } from '@/lib/features.js'
-import OutingPanel from '@/components/OutingPanel.vue'
 import { requiredOutLabel } from '@/lib/attendance.js'
 
 import logoLight from '@/assets/thg-logo.png'
@@ -211,8 +210,7 @@ async function toggleLunch(e) {
           </div>
           </dl>
           <DayLeaveNote :day="data.today" today />
-          <!-- Giờ dự kiến đủ công đã cộng sẵn việc riêng hôm nay, không cần dòng giải thích (người dùng 16/12/2026).
-               Quỹ 2 giờ tính lại từ ngày 1 mỗi tháng. Trang chủ chỉ nhắc khi đã vượt quỹ (người dùng 16/12/2026);
+          <!-- Quỹ 2 giờ tính lại từ ngày 1 mỗi tháng. Trang chủ chỉ nhắc khi đã vượt quỹ (người dùng 16/12/2026);
                quỹ còn lại xem ở Cá nhân → Chấm công. -->
           <p v-if="data.late?.over" class="att__note meta">
             Vượt quỹ đi muộn tháng này <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong>
@@ -220,7 +218,6 @@ async function toggleLunch(e) {
         </div>
       </section>
 
-      <OutingPanel v-if="(data.attendanceTracked ?? attendanceTracked()) !== false" compact />
 
       <section v-if="data.myOpen.length && filesRequests()" class="section" aria-labelledby="mine-title">
         <div class="section__head">
