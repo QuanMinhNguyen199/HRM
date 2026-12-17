@@ -1,0 +1,1 @@
+var e=`/assets/thg_mobile/frontend/assets/thg-logo-on-dark-DCvmOFxw.png`;export{e as t};

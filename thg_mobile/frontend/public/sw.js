@@ -2,7 +2,7 @@
 // - Trang (navigate): lấy từ mạng trước, mất mạng thì trả app shell đã lưu để app vẫn mở được.
 // - File tĩnh cùng origin (JS, CSS, font, icon): trả bản đã lưu ngay, cập nhật ngầm.
 // - API (/api/): không bao giờ lưu cache. Dữ liệu nhân sự chỉ đọc trực tiếp từ server.
-const VERSION = 'thg-v3' // v3: nhận thông báo đẩy
+const VERSION = 'thg-v4' // v4: all business events, generic lock-screen content
 const SHELL = `${VERSION}-shell`
 const STATIC = `${VERSION}-static`
 const scope = new URL(self.registration.scope)
@@ -64,8 +64,9 @@ self.addEventListener('push', (event) => {
   if (data.expiresAt && Date.now() >= Date.parse(data.expiresAt)) return
   const icon = data.icon || `${shellUrl}icons/icon-192.png`
   event.waitUntil(
-    self.registration.showNotification(data.title || 'THG Nội bộ', {
-      body: data.body || '',
+    Promise.all([self.registration.showNotification('THG Nội bộ', {
+      // Also protect devices receiving a payload queued before the server privacy fix.
+      body: 'Bạn có thông báo mới. Mở app để xem chi tiết.',
       tag: data.tag || 'thg',
       renotify: true,
       // Mẫu rung gợi ý cho Android; máy có thể bỏ qua theo cài đặt thông báo. iPhone tự quyết định rung.
@@ -73,14 +74,17 @@ self.addEventListener('push', (event) => {
       icon,
       badge: icon,
       data: { url: data.url || shellUrl },
-    }),
+    }), self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      wins.forEach((win) => win.postMessage({ type: 'thg-notification' }))
+    })]),
   )
 })
 
 // Bấm thông báo: đưa cửa sổ app đang mở lên trước và chuyển tới trang liên quan, chưa mở thì mở mới.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const target = new URL(event.notification.data?.url || shellUrl, scope).href
+  const requested = new URL(event.notification.data?.url || shellUrl, scope)
+  const target = requested.origin === scope.origin && requested.pathname.startsWith(scope.pathname) ? requested.href : scope.href
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })

@@ -14,3 +14,5 @@ def after_install():
     from thg_mobile.setup_fields import setup
 
     setup()
+    from thg_mobile.patches.add_notification_fields import execute
+    execute()

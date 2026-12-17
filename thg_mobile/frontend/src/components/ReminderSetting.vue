@@ -6,13 +6,13 @@
 //   mặc định bật. Ai cũng có, kể cả Ban Giám đốc.
 // Nhắc luôn vào trung tâm thông báo của app; có thêm thông báo đẩy (rung theo cài đặt máy) khi máy cho phép.
 // Chỉ xin quyền thông báo khi người dùng bật công tắc, không hỏi lúc mở app. Một thiết bị đăng ký dùng chung cho
-// mọi loại nhắc; tắt hết các loại thì mới bỏ đăng ký.
-import { computed, ref } from 'vue'
+// mọi sự kiện; tắt nhắc giờ vẫn giữ thông báo nghiệp vụ.
+import { computed, onMounted, ref } from 'vue'
 import { BellRinging, ForkKnife, Info, CircleAlert } from '@/lib/icons.js'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { pushSupport, permission, requestPermission, subscribe, unsubscribe } from '@/lib/push.js'
+import { pushSupport, permission, requestPermission, subscribe, unsubscribe, currentSubscription } from '@/lib/push.js'
 
 const props = defineProps({
   standalone: { type: Boolean, default: false },
@@ -24,6 +24,34 @@ const settings = useAsync(() => api.getReminderSettings())
 const busy = ref('')
 const perm = ref(permission())
 const support = pushSupport()
+const pushOn = ref(false)
+const pushError = ref('')
+onMounted(async () => { pushOn.value = !!(await currentSubscription().catch(() => null)) })
+
+async function togglePush(e) {
+  const want = e.target.checked
+  busy.value = 'device'
+  pushError.value = ''
+  try {
+    if (!want) {
+      const sub = await currentSubscription()
+      if (sub) await api.unregisterPush(sub.endpoint)
+      await unsubscribe()
+      pushOn.value = false
+    } else {
+      perm.value = await requestPermission()
+      if (perm.value !== 'granted') return
+      const sub = await subscribe(settings.data.value?.vapidPublicKey)
+      if (!sub) throw new Error(api.isDemo ? 'Bản minh họa chưa kết nối máy chủ gửi push.' : 'Chưa đăng ký được thông báo. Thử mở lại app hoặc liên hệ IT.')
+      await api.registerPush(sub)
+      pushOn.value = true
+    }
+  } catch (err) { pushError.value = err.message }
+  finally {
+    e.target.checked = pushOn.value
+    busy.value = ''
+  }
+}
 
 // Mỗi loại nhắc: đọc / ghi trạng thái trong settings, hàm lưu và nội dung.
 const KINDS = {
@@ -37,7 +65,7 @@ const KINDS = {
   },
   lunch: {
     icon: ForkKnife, title: 'Nhắc cơm trưa',
-    sub: (s) => `Lúc ${s.lunch.time} ngày làm việc, trước giờ chốt ${s.lunch.cutoff}`,
+    sub: (s) => `Lúc ${s.lunch.time} nếu đang có ăn, chốt lúc ${s.lunch.cutoff}`,
     get: (s) => ({ enabled: !!s.lunch?.enabled, company: s.lunch?.companyEnabled }),
     patch: (s, enabled) => ({ ...s, lunch: { ...s.lunch, enabled } }),
     save: (body) => api.setLunchReminder(body),
@@ -52,7 +80,6 @@ const rows = computed(() => {
     .filter(([key]) => key !== 'lunch' || s.lunch)
     .map(([key, k]) => ({ key, ...k, ...k.get(s), sub: k.sub(s) }))
 })
-const anyEnabled = computed(() => rows.value.some((r) => r.enabled))
 
 async function toggle(row, e) {
   const want = e.target.checked
@@ -62,11 +89,9 @@ async function toggle(row, e) {
     if (want) {
       perm.value = await requestPermission()
       if (perm.value === 'granted') subscription = await subscribe(settings.data.value?.vapidPublicKey).catch(() => null)
-    } else if (!rows.value.some((r) => r.key !== row.key && r.enabled)) {
-      // Tắt loại nhắc cuối cùng thì bỏ đăng ký thông báo đẩy trên máy này.
-      await unsubscribe().catch(() => {})
     }
     await row.save({ enabled: want, subscription })
+    if (subscription) pushOn.value = true
     settings.data.value = row.patch(settings.data.value, want)
     toast(`Đã ${want ? 'bật' : 'tắt'} ${row.title.toLowerCase()}`, 'success')
   } catch (err) {
@@ -81,6 +106,24 @@ async function toggle(row, e) {
 
 <template>
   <div class="group">
+    <div class="row row--has-icon remind">
+      <span class="row__icon" aria-hidden="true"><BellRinging :size="20" /></span>
+      <label class="row__body" for="remind-device">
+        <span class="row__title">Thông báo chung</span>
+        <span class="row__sub">Nhận thông báo về đơn từ, ngày công và tin mới</span>
+      </label>
+      <input
+        id="remind-device"
+        type="checkbox"
+        switch
+        role="switch"
+        class="toggle-switch"
+        :checked="pushOn"
+        :disabled="!!busy || !settings.data.value || support !== 'push'"
+        @change="togglePush"
+      />
+    </div>
+    <p v-if="pushError" class="notice notice--error remind__error" role="alert">{{ pushError }}</p>
     <p v-if="settings.error.value" class="notice notice--error remind__error"><CircleAlert :size="18" aria-hidden="true" />Không tải được cài đặt nhắc. {{ settings.error.value.message }}</p>
     <template v-for="r in rows" :key="r.key">
       <div class="row row--has-icon remind">
@@ -107,13 +150,13 @@ async function toggle(row, e) {
     </template>
 
     <!-- Cách nhắc hiện trên máy: nói một lần cho mọi loại nhắc đang bật. -->
-    <div v-if="anyEnabled && (perm === 'denied' || support === 'none' || (support === 'no-push' && !standalone))" class="remind__note" aria-live="polite">
+    <div v-if="perm === 'denied' || support === 'none' || support === 'no-push'" class="remind__note" aria-live="polite">
       <p v-if="perm === 'denied'" class="meta">Máy đang chặn thông báo, nên nhắc chỉ hiện trong mục Thông báo. Bật thông báo trong cài đặt trình duyệt để nhận nhắc trên màn hình khóa.</p>
       <p v-else-if="support === 'no-push' && !standalone" class="meta">
         Trên iPhone, nhắc chỉ hiện trên màn hình khóa khi đã cài app vào màn hình chính. Lúc này nhắc chỉ có trong mục Thông báo.
         <button type="button" class="link-btn" @click="emit('install')">Cách cài app</button>
       </p>
-      <p v-else-if="support === 'none'" class="meta">Trình duyệt này không hỗ trợ thông báo, nên nhắc chỉ hiện trong mục Thông báo.</p>
+      <p v-else-if="support === 'none' || support === 'no-push'" class="meta">Trình duyệt này không hỗ trợ thông báo đẩy, nên thông báo chỉ hiện trong app.</p>
     </div>
   </div>
 </template>
@@ -129,4 +172,5 @@ async function toggle(row, e) {
 .remind__note { display: grid; gap: 8px; padding: 0 12px 12px 64px; }
 @container page (inline-size < 22em) { .remind__off { margin-inline-start: 12px; } .remind__note { padding-inline-start: 12px; } }
 .link-btn { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-btn { min-block-size: 48px; }
 </style>

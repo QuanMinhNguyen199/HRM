@@ -35,6 +35,11 @@ async function registration() {
   return (await navigator.serviceWorker.getRegistration()) ?? null
 }
 
+export async function currentSubscription() {
+  const reg = await registration()
+  return (await reg?.pushManager?.getSubscription())?.toJSON() ?? null
+}
+
 // Đăng ký nhận thông báo đẩy. Trả subscription dạng JSON để gửi lên server, hoặc null nếu không đăng ký được.
 export async function subscribe(vapidPublicKey) {
   if (!vapidPublicKey || pushSupport() !== 'push' || permission() !== 'granted') return null

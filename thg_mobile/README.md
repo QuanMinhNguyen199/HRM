@@ -72,3 +72,13 @@ Sau khi cài:
 - **Service worker:** phục vụ qua `/api/method/thg_mobile.api.service_worker`, vì file tĩnh của Frappe nằm dưới `/assets/`.
 
 Những điểm backend còn đang giả định được ghi ở [PRODUCT.md](../PRODUCT.md), mục "Chưa quyết định".
+
+## Thông báo đẩy
+
+Sau khi cập nhật mã, chạy `bench --site <site> migrate` rồi khởi động lại các tiến trình bench. Migration thêm trường cho Notification Log / Attendance Request và đặt System Settings.time_zone thành **Asia/Bangkok**. Build frontend bằng `npm run build:frappe` trước khi đưa bản mới lên site.
+
+- Cài `pywebpush` trong môi trường bench; cấu hình `thg_vapid_public_key`, `thg_vapid_private_key`, `thg_vapid_subject` trong site_config. Khóa riêng chỉ đặt trên server. Site phải dùng HTTPS.
+- Bật scheduler của site và chạy worker `short`/`long`. Lịch: 08:45 nhắc chấm vào và 10:00 nhắc người Có ăn trong T2–T6 (bỏ ngày nghỉ); 11:00 và 16:00 hằng ngày nhắc đơn còn chờ. Có thể tắt hai job nhắc giờ qua `thg_attendance_reminder=0` / `thg_lunch_reminder=0`.
+- Người dùng vào Cá nhân → Thông báo → Bật trên thiết bị này. Nhắc 08:45 và 10:00 có công tắc riêng; tắt cả hai vẫn nhận push về nghiệp vụ. iPhone cần cài app vào màn hình chính và cho phép thông báo.
+- Kiểm thử dev bằng tài khoản giả: tạo/duyệt/từ chối/hủy đơn; chuyển hai bước tuyển dụng; giao xem hồ sơ; phát hành bản tin và phiếu ngày công; sửa cơm sau giờ chốt. Kiểm tra đúng người nhận, chỉ một log mỗi sự kiện, số chưa đọc, bấm push mở đúng màn, và màn hình khóa không có nội dung riêng tư.
+- Thiếu cấu hình push vẫn lưu Notification Log. Bản minh họa không gửi push từ server; chưa kiểm chứng trên Frappe và thiết bị thật.

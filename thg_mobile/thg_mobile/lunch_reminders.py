@@ -1,9 +1,8 @@
 """Nhắc kiểm tra lựa chọn cơm trưa trước giờ khóa 20 phút."""
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 
 import frappe
-from frappe.utils import get_datetime, get_system_timezone, now_datetime
+from frappe.utils import get_datetime, now_datetime
 
 TITLE = "Cơm trưa sắp chốt"
 LEAD_MINUTES = 20
@@ -40,46 +39,26 @@ def run():
     choices = _lunch_days([p.name for p in people], date, date)
     for person in people:
         row = next(iter(choices.get(person.name) or []), None)
-        # Both "có ăn" and voluntarily "không ăn" can still be changed before cutoff.
+        # Chỉ nhắc người đang Có ăn theo quyết định 17/12/2026.
         # Directors are included: their attendance exemption does not exclude lunch.
-        if not row or row.get("reason") or row.get("locked"):
+        if not row or not row.get("eat") or row.get("reason") or row.get("locked"):
             continue
         _notify(person, LUNCH_CUTOFF, now)
 
 
 def _notify(person, cutoff, now):
     from thg_mobile.api import LUNCH_DOCTYPE
-    # Lock the user, then check a durable daily record. Cache eviction/retries must not resend.
-    frappe.db.sql("select name from `tabUser` where name=%s for update", (person.user_id,))
-    date = str(now.date())
-    existing = frappe.db.sql("""select name from `tabNotification Log`
-        where for_user=%s and document_type=%s and subject=%s
-        and creation >= %s and creation < %s limit 1 for update""",
-        (person.user_id, LUNCH_DOCTYPE, TITLE, date, str(now.date() + timedelta(days=1))))
-    if existing:
-        return False
-    # A job can have waited on the lock until after the deadline.
+    from thg_mobile.notifications import emit
     if not reminder_window(now_datetime(), cutoff):
         return False
-    notification = frappe.get_doc({"doctype": "Notification Log", "for_user": person.user_id,
-        "type": "Alert", "document_type": LUNCH_DOCTYPE, "subject": TITLE, "email_content": reminder_body(cutoff)})
-    notification.insert(ignore_permissions=True)
     deadline = datetime.combine(now.date(), cutoff)
-    frappe.enqueue("thg_mobile.lunch_reminders.deliver_push", queue="short", enqueue_after_commit=True,
-                   notification_name=notification.name, deadline=str(deadline))
-    return True
+    return bool(emit([person.user_id], LUNCH_DOCTYPE, None, TITLE, reminder_body(cutoff),
+                     event=f"lunch:{now.date()}", reminder="lunch", expires=deadline, employee=person.name))
 
 
 def deliver_push(notification_name, deadline):
-    from thg_mobile.api import LUNCH_DOCTYPE
-    from thg_mobile.push import send
-    deadline, now = get_datetime(deadline), now_datetime()
-    remaining = int((deadline - now).total_seconds())
-    if remaining <= 0:
+    # Compatibility for jobs queued before the shared push pipeline was introduced.
+    from thg_mobile.notifications import deliver
+    if now_datetime() >= get_datetime(deadline):
         return 0
-    notification = frappe.get_doc("Notification Log", notification_name)
-    if notification.document_type != LUNCH_DOCTYPE or not frappe.db.get_value("User", notification.for_user, "enabled"):
-        return 0
-    expires_at = deadline.replace(tzinfo=ZoneInfo(get_system_timezone())).isoformat()
-    return send(notification.for_user, notification.subject, notification.email_content, url="/thg/com-trua",
-                tag=f"thg-lunch-{now.date()}", ttl=remaining, expires_at=expires_at)
+    return deliver(notification_name)

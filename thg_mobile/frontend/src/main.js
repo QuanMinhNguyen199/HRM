@@ -48,5 +48,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   // Trên Frappe, file tĩnh nằm dưới /assets/ nên service worker được phục vụ qua API kèm header
   // Service-Worker-Allowed để điều khiển được /thg/.
   const swUrl = __DATA_MODE__ === 'frappe' ? '/api/method/thg_mobile.api.service_worker' : `${__ROUTER_BASE__}sw.js`
-  navigator.serviceWorker.register(swUrl, { scope: __ROUTER_BASE__ }).catch(() => {})
+  navigator.serviceWorker.register(swUrl, { scope: __ROUTER_BASE__ }).then(async () => {
+    if (!session.me) return
+    const { currentSubscription } = await import('./lib/push.js')
+    const subscription = await currentSubscription()
+    if (subscription) await api.registerPush(subscription)
+  }).catch(() => {})
 }

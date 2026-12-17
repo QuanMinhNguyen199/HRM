@@ -107,8 +107,32 @@ const canSeeJobs = () => can('hr') || can('manager') || can('director') || perm(
 // Thông báo có `recipient` chỉ gửi cho đúng người đó (ví dụ trưởng bộ phận xem hồ sơ ứng tuyển).
 // Ban Giám đốc tạm thời không gửi đơn, không chấm công: không nhận kết quả đơn của mình hay nhắc chấm công.
 const OWN_KINDS = new Set(['result', 'reminder', 'attendance'])
+function demoNotify(recipients, kind, title, body, to, event) {
+  for (const recipient of new Set(recipients.filter(Boolean))) {
+    const id = `event:${event}:${recipient}`
+    if (state.notifications.some((n) => n.id === id)) continue
+    state.notifications.unshift({ id, kind, title, body, to, recipient, read: false, at: nowIso() })
+  }
+}
+function requestWatchers(r) {
+  const manager = dirOf(r.employeeId)?.reportsTo
+  return [dirOf(manager)?.name ?? state.me.reportsTo ?? state.personas.manager?.name,
+    r.kind === 'checkin' ? state.personas.hr?.name : null]
+}
+// Demo jobs run only while the app is opened/refreshed, never as a background scheduler.
+function maybePendingReminder() {
+  const minute = nowMinutes()
+  const slot = minute >= 16 * 60 && minute < 17 * 60 ? 16 : minute >= 11 * 60 && minute < 12 * 60 ? 11 : null
+  if (!slot) return
+  for (const r of [...state.myRequests, ...state.approvals].filter((r) => r.status === 'open')) {
+    demoNotify(requestWatchers(r), 'approval', 'Bạn còn đơn đang chờ duyệt', '',
+      { name: 'request', params: { id: r.id } }, `pending:${r.id}:${todayStr()}:${slot}`)
+  }
+  save()
+}
 const myNotifications = () => {
   maybeLunchReminder()
+  maybePendingReminder()
   return state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs()))
     && !(can('director') && OWN_KINDS.has(n.kind)))
 }
@@ -233,7 +257,7 @@ function checkLeave(fields, others = []) {
     throw new Error(`Số ngày xin nghỉ (${days}) vượt số ngày ${t.name} còn lại (${Math.max(0, balanceOf(t))}). Chọn tạm ứng phép hoặc nghỉ không lương.`)
   }
 }
-function addRequest(kind, fields) {
+function addRequest(kind, fields, announce = true) {
   if (kind === 'leave') {
     const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
     if (t?.allocated != null) t.pending += leaveDays(fields)
@@ -251,6 +275,7 @@ function addRequest(kind, fields) {
     history: [{ at: nowIso(), by: state.me.name, action: 'submitted' }],
   }
   state.myRequests.unshift(r)
+  if (announce) demoNotify(requestWatchers(r), 'approval', 'Có đơn mới chờ duyệt', '', { name: 'request', params: { id: r.id } }, `request:${r.id}`)
   return r
 }
 // Kỳ nghỉ phép năm thiếu phép, không tạm ứng: hai đơn (phép năm + không lương), lưu cùng lúc hoặc không lưu đơn nào,
@@ -283,12 +308,13 @@ export async function createLeaveSplit(fields) {
   unpaid.deductDays = unpaid.totalDays
   checkLeave(annual)
   checkLeave(unpaid, [annual])
-  const ra = addRequest('leave', annual)
-  const ru = addRequest('leave', unpaid)
+  const ra = addRequest('leave', annual, false)
+  const ru = addRequest('leave', unpaid, false)
   ra.id += '-A'
   ru.id += '-B'
   ra.fields.pairId = ru.id
   ru.fields.pairId = ra.id
+  for (const r of [ra, ru]) demoNotify(requestWatchers(r), 'approval', 'Có đơn mới chờ duyệt', '', { name: 'request', params: { id: r.id } }, `request:${r.id}`)
   save()
   return clone([ra, ru])
 }
@@ -314,6 +340,8 @@ export async function cancelRequest(id) {
   for (const x of [r, pair].filter(Boolean)) {
     x.status = 'cancelled'
     x.history.push({ at: nowIso(), by: state.me.name, action: 'cancelled' })
+    demoNotify([...requestWatchers(x), state.personas.hr?.name], 'info', 'Đơn đã bị hủy', '',
+      { name: 'request', params: { id: x.id } }, `cancel:${x.id}`)
     if (x.kind === 'leave') {
       const t = state.leaveTypes.find((y) => y.name === x.fields.leaveType)
       if (t?.allocated != null) t.pending = Math.max(0, t.pending - leaveDays(x.fields))
@@ -357,6 +385,9 @@ export async function decideRequest(id, decision, note = '', times = null) {
   for (const x of [r, pair].filter(Boolean)) {
     x.status = decision
     x.history.push({ at: nowIso(), by: state.me.name, action: decision, note: note.trim() || undefined })
+    if (!(fix && x.kind === 'checkin')) demoNotify([x.employeeName], 'result',
+      decision === 'approved' ? 'Đơn đã được duyệt' : 'Đơn bị từ chối', note.trim(),
+      { name: 'request', params: { id: x.id } }, `decision:${x.id}:${decision}`)
     state.notifications = state.notifications.filter((n) => !(n.to?.params?.id === x.id && n.kind === 'approval'))
   }
   if (r.kind === 'checkin') r.approver = state.me.name
@@ -498,6 +529,7 @@ function lunchToday() {
 // Demo: generate when opened/refreshed during the reminder window. Frappe runs this on its scheduler.
 function maybeLunchReminder() {
   const date = todayStr()
+  if (state.lunchReminder?.enabled === false || lunchChoice()[state.me.id]?.[date] === false) return
   if (!lunchReminderDue(date, nowMinutes(), LUNCH.cutoff, lunchReason(state.me.id, date))) return
   const id = `lunch-reminder:${state.me.id}:${date}`
   if (state.notifications.some((n) => n.id === id)) return
@@ -572,6 +604,9 @@ export async function setLunchFor(employee, date, eat) {
   const [from, to] = wdPeriod(Number(date.slice(8, 10)) > 24 ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7))
   const wd = wdList().find((w) => w.employee.id === employee && w.to === to)
   if (wd) { const n = lunchCount(employee, from, to); Object.assign(wd, { lunchCount: n, lunchAmount: n * LUNCH.employee }) }
+  if (r.eat !== !!eat) demoNotify([dirOf(employee)?.name ?? personOf(employee)?.name], 'lunch',
+    `Cơm trưa ngày ${date.split('-').reverse().join('/')} đổi thành ${eat ? 'có ăn' : 'không ăn'}`, 'Phòng Nhân sự / Kế toán đã sửa giúp bạn',
+    { name: 'lunch', query: { ky: to.slice(0, 7) } }, `lunch-edit:${employee}:${date}:${nowIso()}`)
   save()
   return { employee, date, eat: !!eat, published: !!wd, synced: !!wd, ...(await getLunchDay(date)) }
 }
@@ -731,6 +766,8 @@ function wdPublish(month, employee, publishedOn) {
     const old = wdList().find((w) => w.employee.id === p.id && w.to === to)
     if (old) Object.assign(old, values)
     else wdList().push({ id: `DEMO-NC-${String(wdList().length + 1).padStart(4, '0')}`, employee: { id: p.id, name: p.name, department: p.department }, ...values })
+    const published = wdList().find((w) => w.employee.id === p.id && w.to === to)
+    demoNotify([p.name], 'workday', 'Có phiếu ngày công chờ xác nhận', '', { name: 'workday', params: { id: published.id } }, `workday:${published.id}:${publishedOn}`)
   }
   if (people.length) save()
   return people.length
@@ -894,6 +931,9 @@ export async function getReminderSettings() {
     lunch: { enabled: state.lunchReminder?.enabled ?? true, companyEnabled: true, time: '10:00', cutoff: LUNCH.cutoff },
   }
 }
+export async function registerPush() { return { registered: true } }
+export async function unregisterPush() { return { registered: false } }
+export async function getNotificationCount() { return { unread: myNotifications().filter((n) => !n.read).length } }
 export async function setLunchReminder({ enabled }) {
   await delay(200, 400)
   state.lunchReminder = { enabled: !!enabled }
@@ -1180,6 +1220,8 @@ export async function publishIssue(id, { title, exclude = [] } = {}) {
   if (pages) memory.pageImages.set(id, pages)
   memory.drafts.delete(id)
   state.issues = [issue, ...(state.issues ?? [])]
+  demoNotify(Object.values(state.personas).map((p) => p.name), 'newsletter', 'Bản tin mới đã phát hành', issue.title,
+    { name: 'issue', params: { id } }, `newsletter:${id}`)
   save()
   return clone(issueSummary(issue))
 }
@@ -1533,6 +1575,8 @@ export async function createRequisition(fields) {
     history: [{ at: createdAt, by: state.me.name, action: 'submitted' }],
   }
   state.requisitions.unshift(r)
+  demoNotify([state.personas.hr?.name], 'job', 'Đề nghị tuyển dụng mới chờ Phòng Nhân sự duyệt', '',
+    { name: 'requisition', params: { id: r.id } }, `requisition-new:${r.id}`)
   save()
   return clone(reqOut(r))
 }
@@ -1549,25 +1593,17 @@ export async function decideRequisition(id, decision, note = '') {
     if (decision === 'on_hold') throw new Error('Ban Giám đốc chỉ duyệt hoặc từ chối, không tạm hoãn')
     r.status = decision
     action = decision === 'approved' ? 'approved_director' : 'rejected_director'
-    // Báo người làm bước tiếp theo (15/12/2026): Phòng Nhân sự đăng tin.
-    if (decision === 'approved') {
-      state.notifications.unshift({
-        id: `n-jr-${r.id}-${Date.now().toString(36)}`, kind: 'job', title: `Ban Giám đốc đã duyệt đề nghị tuyển ${r.designation}`,
-        body: 'Việc tiếp theo: đăng tin tuyển dụng', at: nowIso(), read: false, recipient: state.personas.hr?.name, to: { name: 'requisition', params: { id: r.id } },
-      })
-    }
   } else if (decision === 'approved') {
     r.status = 'pending_director'
     action = 'approved_hr'
-    state.notifications.unshift({
-      id: `n-jr-${r.id}-${Date.now().toString(36)}`, kind: 'job', title: 'Đề nghị tuyển dụng chờ Ban Giám đốc duyệt',
-      body: `${r.designation} · ${r.department}`, at: nowIso(), read: false, recipient: state.personas.director?.name, to: { name: 'requisition', params: { id: r.id } },
-    })
   } else {
     if (decision === 'on_hold' && r.status !== 'open') throw new Error('Đề nghị này đã được xử lý')
     r.status = decision
   }
   r.history.push({ at: nowIso(), by: state.me.name, action, note: note.trim() || undefined })
+  const title = r.status === 'pending_director' ? 'Phòng Nhân sự đã duyệt, chờ Ban Giám đốc' : decision === 'rejected' ? 'Đề nghị tuyển dụng bị từ chối' : decision === 'on_hold' ? 'Đề nghị tuyển dụng tạm hoãn' : 'Đề nghị tuyển dụng đã được duyệt'
+  demoNotify([state.personas.hr?.name, state.personas.director?.name, r.requestedBy], 'job', title, note.trim(),
+    { name: 'requisition', params: { id: r.id } }, `requisition:${r.id}:${action}:${nowIso()}`)
   save()
   return clone(reqOut(r))
 }
@@ -1823,9 +1859,9 @@ export async function updateEmployeeAdmin(id, changes = {}) {
 }
 
 // ---------- Thông báo ----------
-export async function listNotifications() {
+export async function listNotifications(start = 0) {
   await delay()
-  return clone([...myNotifications()].sort((a, b) => b.at.localeCompare(a.at)))
+  return clone([...myNotifications()].sort((a, b) => b.at.localeCompare(a.at)).slice(start, start + 50))
 }
 export async function markNotificationRead(id) {
   const n = state.notifications.find((x) => x.id === id)

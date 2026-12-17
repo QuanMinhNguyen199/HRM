@@ -2,7 +2,7 @@
 // để không bị lệch ngày theo múi giờ. Thời điểm (lúc gửi đơn, lúc duyệt) dùng Temporal.Instant.
 // Temporal được nạp sẵn trong main.js (polyfill khi trình duyệt chưa hỗ trợ, ví dụ Safari).
 
-export const TZ = 'Asia/Ho_Chi_Minh'
+export const TZ = 'Asia/Bangkok'
 const T = () => globalThis.Temporal
 const pad = (n) => String(n).padStart(2, '0')
 const WEEKDAY = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']

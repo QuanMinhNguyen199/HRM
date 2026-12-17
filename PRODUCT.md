@@ -8,6 +8,25 @@ web
 
 PWA cài vào màn hình chính, phải chạy tốt trên cả Android và iOS. Theo quy ước của impeccable, PWA vẫn là `web`, nhưng app phải giữ các đảm bảo của hệ điều hành trên từng máy: safe area, nút/cử chỉ Back, bàn phím ảo, cỡ chữ hệ thống.
 
+## Thông báo đẩy — quyết định ngày 17/12/2026
+
+**Bằng chứng / yêu cầu đã chốt từ người dùng:**
+
+- Chấm công: 08:45 nhắc người chưa có giờ vào; có phiếu ngày công chờ xác nhận thì báo người nhận phiếu.
+- Cơm trưa: 10:00 chỉ nhắc người đang Có ăn, chốt 10:20. HR sửa hộ sau giờ chốt thì báo nhân viên bị sửa (sửa trước giờ chốt vẫn báo theo luồng sửa sai hiện có).
+- Đơn nghỉ, OT, công tác/làm từ xa, sửa giờ: đơn mới báo trưởng bộ phận trực tiếp; duyệt/từ chối báo người gửi, lý do từ chối đọc trong app; hủy báo trưởng bộ phận và Phòng Nhân sự. Đơn sửa giờ vẫn do Phòng Nhân sự duyệt, thông báo cho trưởng bộ phận không cấp thêm quyền duyệt.
+- Đơn còn chờ: nhắc **11:00 và 16:00 mỗi ngày**, gồm cả đơn từ ngày trước còn chờ. Mỗi khung giờ chỉ tạo một thông báo cho mỗi đơn/người nhận; kiểm tra lại trạng thái trước khi gửi push. Đơn sửa giờ báo cả trưởng bộ phận và người có quyền duyệt ở Phòng Nhân sự.
+- Tuyển dụng: đề nghị mới báo HR; HR duyệt xong báo Ban Giám đốc; kết quả mỗi bước báo HR, **toàn bộ Ban Giám đốc** và người tạo đề nghị. Giữ luồng duyệt HR → Ban Giám đốc hiện có. Hồ sơ cần ý kiến báo trưởng bộ phận được giao xem.
+- Bản tin mới phát hành báo tất cả User đang bật, kể cả người đăng; không gửi cho Guest. Không gửi khi chỉ lưu nháp hoặc sửa bản đã đăng.
+- Mỗi push có Notification Log, đếm tổng số chưa đọc và mở đúng màn. Nội dung màn hình khóa dùng câu chung; lý do nghỉ, lương và tên ứng viên chỉ đọc sau khi mở app có đăng nhập và đủ quyền.
+- **Nhãn và điều khiển (17/12/2026, người dùng):** mục bật/tắt push trên thiết bị đổi tên thành “Thông báo chung”, dùng cùng công tắc với Nhắc chấm công và Nhắc cơm trưa; bỏ nút chữ “Bật trên thiết bị này”.
+- Nhắc 08:45 và 10:00 bật/tắt riêng ở Cá nhân → Thông báo. Tắt nhắc giờ không bỏ đăng ký push cho đơn từ/ngày công/tin tức; có thao tác bật/tắt push riêng cho thiết bị.
+- Giờ máy chủ **Asia/Bangkok**. Nhắc chấm công/cơm trưa bỏ ngày nghỉ theo lịch công ty; nghỉ sáng được duyệt không nhận nhắc 08:45. Nhắc đơn còn chờ chạy hằng ngày.
+
+**Triển khai / kiểm chứng:** dùng Notification Log làm bản ghi bền vững, xếp hàng push sau commit; khóa theo User và mã sự kiện để chống tạo trùng. Push nhắc hết hạn được bỏ, kiểm tra lại giờ vào/lựa chọn cơm/quyền nhận trước khi gửi. Đơn công tác/làm từ xa bị từ chối hoặc hủy được giữ để mở từ thông báo. Migration thêm trường thông báo, trạng thái nháp Attendance Request và đặt múi giờ site về Asia/Bangkok. Bản minh họa chỉ tạo nhắc khi mở/tải lại trong khung giờ, không giả chạy nền.
+
+**Chưa xác nhận trên môi trường thật:** cấu hình VAPID, pywebpush, scheduler/worker và độ trễ log máy; chưa kiểm push trên thiết bị iOS/Android thật. Quyết định này thay thế các quy tắc nhắc/thông báo cũ mâu thuẫn bên dưới.
+
 ## Stack
 
 PWA trên Frappe. Backend là **Frappe HR mà THG đang chạy với dữ liệu nhân sự thật** (người dùng xác nhận ngày 10/12/2026).

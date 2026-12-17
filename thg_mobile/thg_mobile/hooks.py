@@ -15,18 +15,20 @@ after_install = "thg_mobile.install.after_install"
 
 # Gửi thông báo trong app khi đơn được duyệt hoặc từ chối.
 doc_events = {
-    "Leave Application": {"on_update": "thg_mobile.notify.on_request_update"},
-    "THG Checkin Correction": {"on_update": "thg_mobile.notify.on_request_update"},
-    "THG Overtime Request": {"on_update": "thg_mobile.notify.on_request_update"},
+    "Notification Log": {"after_insert": "thg_mobile.notifications.on_log_insert"},
+    **{doctype: {"on_update": "thg_mobile.notify.on_request_update", "on_cancel": "thg_mobile.notify.on_request_update"}
+       for doctype in ("Leave Application", "Attendance Request", "THG Checkin Correction", "THG Overtime Request")},
+    "THG Newsletter Issue": {"on_update": "thg_mobile.notify.on_newsletter_update"},
+    "Job Requisition": {"on_update": "thg_mobile.notify.on_requisition_update"},
 }
 
-# Nhắc quên chấm công vào: 5 phút một lần, 08:00–18:59, T2–T6 (muộn nhất là nhắc vào buổi chiều, tới 18:30). Hàm tự dừng khi công tắc chung
-# thg_attendance_reminder trong site_config chưa bật (mặc định tắt, chờ IT xác nhận tốc độ đồng bộ log).
+# Scheduler follows System Settings.time_zone (Asia/Bangkok, set by migration).
 scheduler_events = {
     "cron": {
         # Nhắc cơm trưa trước giờ khóa 20 phút; hàm tự bỏ ngày nghỉ và chống gửi trùng.
-        "* * * * 1-5": ["thg_mobile.lunch_reminders.run"],
-        "*/5 8-18 * * 1-5": ["thg_mobile.reminders.run"],
+        "0 10 * * 1-5": ["thg_mobile.lunch_reminders.run"],
+        "45 8 * * 1-5": ["thg_mobile.reminders.run"],
+        "0 11,16 * * *": ["thg_mobile.notify.remind_pending"],
         # Phiếu xác nhận ngày công: từ ngày 25 tự phát hành kỳ vừa kết thúc (15/12/2026).
         "30 0 * * *": ["thg_mobile.api.auto_publish_workdays"],
     },

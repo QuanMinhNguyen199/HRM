@@ -491,6 +491,8 @@ def _parse_leave_tags(description):
 # ---------------------------------------------------------------- đơn từ
 def _status(doctype, doc):
     if doctype == "Attendance Request":
+        if doc.docstatus == 0 and doc.get("thg_request_status") in ("Rejected", "Cancelled"):
+            return doc.thg_request_status.lower()
         return {0: "open", 1: "approved", 2: "cancelled"}[doc.docstatus]
     s = (doc.status or "").lower()
     if s in ("open", "draft"):
@@ -595,7 +597,10 @@ def _find(name):
     for kind, doctype in KINDS.items():
         if frappe.db.exists(doctype, name):
             doc = frappe.get_doc(doctype, name)
-            doc.check_permission("read")
+            # Direct managers receive request/cancellation notices, including HR-decided corrections.
+            # This grants read access for their direct reports only, never the right to approve.
+            if doc.employee != _employee(required=False) and _manager_user(doc.employee) != frappe.session.user:
+                doc.check_permission("read")
             return kind, doc
     frappe.throw(_("Không tìm thấy đơn, có thể đơn đã bị xóa"), frappe.DoesNotExistError)
 
@@ -685,21 +690,7 @@ def create_request(kind, fields):
     doc.insert()
     if kind == "leave" and f.get("certificate"):
         _attach_certificate(doc, f["certificate"].get("url"))
-    if _hr_decides(kind):
-        _notify_hr_new(doc)
     return _serialize(kind, doc, me)
-
-
-def _notify_hr_new(doc):
-    """Báo những người duyệt được đơn sửa giờ (vai trò HR, hoặc được bật quyền attendance.company) khi có đơn mới."""
-    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-
-    users = [u for u in _role_users(HR_ROLES) if u != frappe.session.user]
-    if users:
-        enqueue_create_notification(users, {
-            "type": "Alert", "document_type": doc.doctype, "document_name": doc.name, "from_user": frappe.session.user,
-            "subject": f"{doc.employee_name} gửi đơn sửa giờ vào – ra ngày {getdate(doc.date).strftime('%d/%m/%Y')}",
-        })
 
 
 def _vn(n):
@@ -844,8 +835,9 @@ def cancel_request(name):
             if pair:
                 _notify_hr_pair([doc, pair], "đã được người gửi hủy")
         else:
-            doc.delete()
-            return {**_serialize(kind, doc), "status": "cancelled"}
+            if kind == "wfh":
+                doc.thg_request_status = "Cancelled"
+            doc.save()
     return _serialize(kind, doc)
 
 
@@ -900,6 +892,8 @@ def decide_request(name, decision, note="", times=None):
             frappe.throw(_("Không tự duyệt đơn của mình. Nhờ người khác trong Phòng Nhân sự duyệt."))
     else:
         _require("manager")
+        if _approver_user(kind, doc) != frappe.session.user:
+            frappe.throw(_("Đơn này không chờ bạn duyệt"), frappe.PermissionError)
     if _status(KINDS[kind], doc) != "open":
         frappe.throw(_("Đơn này đã được xử lý"))
     fix = None
@@ -916,11 +910,13 @@ def decide_request(name, decision, note="", times=None):
             # thông báo kèm giờ đã chốt thay cho thông báo "đã được duyệt" chung.
             doc.flags.thg_adjusted = True
     if kind == "wfh":
+        doc.decision_note = note
         if decision == "approved":
             doc.submit()
         else:
+            doc.thg_request_status = "Rejected"
             doc.add_comment("Comment", note)
-            doc.delete()
+            doc.save()
     else:
         pair = _pair_of(doc) if kind == "leave" else None
         if pair and (pair.docstatus != 0 or _status("Leave Application", pair) != "open"):
@@ -931,6 +927,7 @@ def decide_request(name, decision, note="", times=None):
         frappe.flags.thg_pair_cascade = True
         try:
             for d in filter(None, (doc, pair)):
+                d.flags.thg_decision_note = note
                 before = d.leave_type if kind == "leave" else None
                 d.status = decision.capitalize()
                 if d.meta.has_field("decision_note"):
@@ -1548,9 +1545,6 @@ def _apply_adjustment(employee, date, time_in, time_out, reason, correction=None
             "subject": title, "email_content": body,
             "from_user": frappe.session.user,
         })
-        frappe.enqueue("thg_mobile.push.send", user=emp.user_id, title=title,
-                       body=body, url=f"/thg/ca-nhan/cham-cong?ngay={date}", tag=f"thg-adj-{date}",
-                       enqueue_after_commit=True)
     first, last = _month_bounds(date[:7])
     rows = _rows_by_employee([emp.name], str(first), str(last)).get(emp.name, [])
     return _board_row(_person(emp), date, rows)
@@ -1568,13 +1562,12 @@ def _lunch_reminder_on(user=None):
 @frappe.whitelist()
 def get_reminder_settings():
     """Cài đặt nhắc của người dùng.
-    - enabled / companyEnabled: nhắc chấm công; công tắc chung thg_attendance_reminder trong site_config, mặc định tắt cho tới
-      khi IT xác nhận máy chấm công đẩy log về Frappe đủ nhanh.
+    - enabled / companyEnabled: nhắc chấm công; công tắc chung thg_attendance_reminder trong site_config, mặc định bật.
     - lunch: nhắc cơm trưa trước giờ chốt (thg_mobile.lunch_reminders); công tắc chung thg_lunch_reminder, mặc định bật."""
     from thg_mobile.lunch_reminders import LEAD_MINUTES
     at = datetime.combine(getdate(nowdate()), LUNCH_CUTOFF) - timedelta(minutes=LEAD_MINUTES)
     return {"enabled": bool(cint(frappe.defaults.get_user_default(REMINDER_DEFAULT))),
-            "companyEnabled": bool(cint(frappe.conf.get("thg_attendance_reminder"))),
+            "companyEnabled": bool(cint(frappe.conf.get("thg_attendance_reminder", 1))),
             "lunch": {"enabled": _lunch_reminder_on(),
                       "companyEnabled": str(frappe.conf.get("thg_lunch_reminder", 1)).lower() not in ("0", "false"),
                       "time": at.strftime("%H:%M"), "cutoff": LUNCH_CUTOFF.strftime("%H:%M")},
@@ -1602,12 +1595,26 @@ def _save_push_subscription(user, subscription):
 
 
 def _drop_push_if_unused(user):
-    """Tắt hết các loại nhắc thì bỏ mọi thiết bị đã đăng ký nhận thông báo đẩy của người này.
-    Còn một loại đang bật thì giữ (tắt nhắc chấm công không làm mất nhắc cơm trưa)."""
-    if cint(frappe.defaults.get_user_default(REMINDER_DEFAULT)) or _lunch_reminder_on(user):
-        return
-    for name in frappe.get_all("THG Push Subscription", filters={"user": user}, pluck="name"):
+    """Reminder preferences never remove subscriptions needed by business events."""
+    return
+
+
+@frappe.whitelist(methods=["POST"])
+def register_push(subscription):
+    _save_push_subscription(frappe.session.user, subscription)
+    return {"registered": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def unregister_push(endpoint):
+    for name in frappe.get_all("THG Push Subscription", filters={"user": frappe.session.user, "endpoint": endpoint}, pluck="name"):
         frappe.delete_doc("THG Push Subscription", name, ignore_permissions=True)
+    return {"registered": False}
+
+
+@frappe.whitelist()
+def get_notification_count():
+    return {"unread": frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1926,11 +1933,13 @@ def set_lunch_for(employee, date, eat):
         except Exception:
             frappe.log_error(title=f"THG: cập nhật tiền ăn trưa {employee} {end}")
     user = frappe.db.get_value("Employee", employee, "user_id")
-    if user and user != frappe.session.user:
-        from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-        enqueue_create_notification([user], {"type": "Alert", "document_type": LUNCH_DOCTYPE,
-            "subject": f"Cơm trưa ngày {d.strftime('%d/%m')} đổi thành {'có ăn' if eat else 'không ăn'}",
-            "email_content": f"{frappe.db.get_value('User', frappe.session.user, 'full_name') or frappe.session.user} đã sửa giúp bạn"})
+    if user and bool(row["eat"]) != bool(eat):
+        from thg_mobile.notifications import emit
+        emit([user], LUNCH_DOCTYPE, None,
+             f"Cơm trưa ngày {d.strftime('%d/%m')} đổi thành {'có ăn' if eat else 'không ăn'}",
+             "Phòng Nhân sự / Kế toán đã sửa giúp bạn",
+             event=f"edit:{employee}:{ds}:{values['set_on']}",
+             route={"name": "lunch", "query": {"ky": str(end)[:7]}})
     return {"employee": employee, "date": ds, "eat": bool(eat), "published": bool(wd), "synced": synced,
             **get_lunch_day(ds)}
 
@@ -3093,24 +3102,8 @@ def decide_requisition(name, decision, note=""):
         if decision == "on_hold" and status != "open":
             frappe.throw(_("Đề nghị này đã được xử lý"))
         d.status = REQ_DECISION[decision]
+    d.flags.thg_decision_note = note
     d.save()
-    if _req_status(d) == "pending_director":
-        users = [u for u in frappe.get_all("Has Role", filters={"role": ["in", list(DIRECTOR_ROLES)], "parenttype": "User"},
-                                           pluck="parent", distinct=True) if u != frappe.session.user]
-        if users:
-            from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-
-            enqueue_create_notification(users, {"type": "Alert", "document_type": "Job Requisition", "document_name": d.name,
-                                                "subject": f"Đề nghị tuyển {d.designation} chờ Ban Giám đốc duyệt"})
-    elif status == "pending_director" and decision == "approved":
-        # Báo người làm bước tiếp theo (15/12/2026): Phòng Nhân sự đăng tin.
-        users = [u for u in _perm_users("jobs.manage") if u != frappe.session.user]
-        if users:
-            from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-
-            enqueue_create_notification(users, {"type": "Alert", "document_type": "Job Requisition", "document_name": d.name,
-                                                "subject": f"Ban Giám đốc đã duyệt đề nghị tuyển {d.designation}",
-                                                "email_content": "Việc tiếp theo: đăng tin tuyển dụng"})
     if (note or "").strip():
         d.add_comment("Comment", note.strip())
     return _requisition(d)
@@ -4019,47 +4012,20 @@ def update_employee_admin(name, changes):
 
 
 @frappe.whitelist()
-def list_notifications():
-    rows = frappe.get_all("Notification Log", filters={"for_user": frappe.session.user}, order_by="creation desc", limit=50,
-                          fields=["name", "subject", "email_content", "document_type", "document_name", "read", "creation"])
+def list_notifications(start=0):
+    from thg_mobile.notifications import target
+    rows = frappe.get_all("Notification Log", filters={"for_user": frappe.session.user}, order_by="creation desc, name desc",
+                          limit_start=max(0, cint(start)), limit_page_length=50,
+                          fields=["name", "subject", "email_content", "document_type", "document_name", "read", "creation", "thg_mobile_target"])
+    kinds = {"Job Applicant": "applicant", RES_DOCTYPE: "resignation", WD_DOCTYPE: "workday", LUNCH_DOCTYPE: "lunch",
+             "Job Requisition": "job", "THG Job Post": "job", "THG Attendance Adjustment": "attendance",
+             "Employee": "reminder", "THG Newsletter Issue": "newsletter"}
     out = []
     for n in rows:
-        kind = DOCTYPE_KIND.get(n.document_type)
-        if kind:
-            to = {"name": "request", "params": {"id": n.document_name}}
-        elif n.document_type == "THG Newsletter Issue":
-            to = {"name": "issue", "params": {"id": n.document_name}}
-        elif n.document_type == "THG Job Post":
-            to = {"name": "job", "params": {"id": n.document_name}}
-        elif n.document_type == RES_DOCTYPE:
-            to = {"name": "resignation", "params": {"id": n.document_name}}
-        elif n.document_type == WD_DOCTYPE:
-            to = {"name": "workday", "params": {"id": n.document_name}}
-        elif n.document_type == "Job Requisition":
-            to = {"name": "requisition", "params": {"id": n.document_name}}
-        elif n.document_type == "Job Applicant":
-            to = {"name": "applicant", "params": {"id": n.document_name}}
-        elif n.document_type in ("Appraisal", "Employee Performance Feedback"):
-            to = {"name": "appraisal"}
-        elif n.document_type == "THG Attendance Adjustment":
-            date = frappe.db.get_value("THG Attendance Adjustment", n.document_name, "date")
-            to = {"name": "attendance", "query": {"ngay": str(date)}} if date else {"name": "attendance"}
-        elif n.document_type == LUNCH_DOCTYPE:
-            to = {"name": "lunch"}
-        elif n.document_type == "Employee":  # nhắc chấm công (reminders.py)
-            to = {"name": "attendance"}
-        else:
-            to = {"name": "home"}
-        kind = ("result" if kind else "applicant" if n.document_type == "Job Applicant"
-                else "resignation" if n.document_type == RES_DOCTYPE
-                else "workday" if n.document_type == WD_DOCTYPE
-                else "lunch" if n.document_type == LUNCH_DOCTYPE
-                else "job" if n.document_type in ("Job Requisition", "THG Job Post")
-                else "attendance" if n.document_type == "THG Attendance Adjustment"
-                else "reminder" if n.document_type == "Employee" else "info")
-        out.append({"id": n.name, "kind": kind, "title": frappe.utils.strip_html(n.subject or ""),
-                    "body": frappe.utils.strip_html(n.email_content or ""), "at": _iso(n.creation), "read": bool(n.read),
-                    "to": to})
+        kind = "approval" if n.document_type in DOCTYPE_KIND and "chờ duyệt" in (n.subject or "") else "result" if n.document_type in DOCTYPE_KIND else kinds.get(n.document_type, "info")
+        out.append({"id": n.name, "kind": kind, "title": html_unescape(frappe.utils.strip_html(n.subject or "")),
+                    "body": html_unescape(frappe.utils.strip_html(n.email_content or "")), "at": _iso(n.creation),
+                    "read": bool(n.read), "to": target(n)})
     return out
 
 

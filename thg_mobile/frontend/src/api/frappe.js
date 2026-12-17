@@ -141,6 +141,9 @@ export const adjustAttendance = ({ employee, date, in: tin, out: tout, reason })
   call('adjust_attendance', { employee, date, time_in: tin, time_out: tout || '', reason })
 // Nhắc chấm công: lựa chọn của từng người, công tắc chung của công ty và khóa VAPID công khai cho thông báo đẩy.
 export const getReminderSettings = () => call('get_reminder_settings')
+export const registerPush = (subscription) => call('register_push', { subscription })
+export const unregisterPush = (endpoint) => call('unregister_push', { endpoint })
+export const getNotificationCount = () => call('get_notification_count')
 export const setReminder = ({ enabled, subscription = null }) => call('set_reminder', { enabled: enabled ? 1 : 0, subscription })
 export const setLunchReminder = ({ enabled, subscription = null }) => call('set_lunch_reminder', { enabled: enabled ? 1 : 0, subscription })
 export const listPayslips = () => call('list_payslips')
@@ -193,7 +196,7 @@ export const createApplicant = (fields) => call('create_applicant', { fields })
 export const decideApplicant = (id, decision, note, interview = null) => call('decide_applicant', { name: id, decision, note, interview })
 export const previewApplicantEmail = (id, decision, interview = null) => call('preview_applicant_email', { name: id, decision, interview })
 
-export const listNotifications = () => call('list_notifications')
+export const listNotifications = (start = 0) => call('list_notifications', { start })
 export const markNotificationRead = (id) => call('mark_notification_read', { name: id })
 export const markAllRead = () => call('mark_all_read')
 

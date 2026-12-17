@@ -26,7 +26,10 @@ def send(user, title, body, url="/thg/ca-nhan/cham-cong", tag="thg-reminder", tt
     if not private_key or not subject:
         return 0
     subs = frappe.get_all("THG Push Subscription", filters={"user": user}, fields=["name", "endpoint", "p256dh", "auth"])
-    payload = json.dumps({"title": title, "body": body, "url": url, "tag": tag, "icon": ICON,
+    from thg_mobile.notifications import SAFE_BODY
+    # Final privacy boundary also protects legacy jobs queued with detailed text.
+    safe_body = body if body in SAFE_BODY.values() else "Bạn có thông báo mới. Mở app để xem chi tiết."
+    payload = json.dumps({"title": "THG Nội bộ", "body": safe_body, "url": url, "tag": tag, "icon": ICON,
                           **({"expiresAt": expires_at} if expires_at else {})}, ensure_ascii=False)
     sent = 0
     for s in subs:

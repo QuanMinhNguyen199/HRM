@@ -5,30 +5,58 @@ LABEL = {
     "Leave Application": "Đơn nghỉ phép",
     "THG Checkin Correction": "Đơn sửa giờ vào – ra",
     "THG Overtime Request": "Đơn làm thêm giờ",
+    "Attendance Request": "Đơn công tác / Làm từ xa",
 }
 
 
+def request_recipients(doc):
+    from thg_mobile.api import _manager_user, _perm_users
+    users = {_manager_user(doc.employee)}
+    if doc.doctype == "THG Checkin Correction":
+        users.update(_perm_users("attendance.company"))
+    elif doc.doctype == "Leave Application":
+        users.add(doc.get("leave_approver"))
+    elif doc.doctype == "THG Overtime Request":
+        users.add(doc.get("approver"))
+    owner = frappe.db.get_value("Employee", doc.employee, "user_id")
+    return {u for u in users if u and u != owner}
+
+
+def request_state(doc):
+    if doc.docstatus == 2:
+        return "Cancelled"
+    if doc.doctype == "Attendance Request":
+        return "Approved" if doc.docstatus == 1 else doc.get("thg_request_status") or "Open"
+    return doc.get("status") or "Open"
+
+
 def on_request_update(doc, method=None):
-    """Báo cho người gửi khi trạng thái chuyển sang Đã duyệt hoặc Từ chối."""
+    """Submission, decisions and cancellation are logged once for each recipient."""
+    from thg_mobile.notifications import emit
+    from thg_mobile.api import HR_ROLES, _role_users
     _check_split_pair(doc)
-    if not doc.has_value_changed("status") or doc.status not in ("Approved", "Rejected"):
+    before = doc.get_doc_before_save()
+    state = request_state(doc)
+    if before and request_state(before) == state:
         return
-    if doc.flags.thg_adjusted:
-        return  # đơn sửa giờ duyệt trên app: thông báo kèm giờ đã chốt gửi từ api._apply_adjustment
-    user = frappe.db.get_value("Employee", doc.employee, "user_id")
-    if not user:
-        return
-    verb = "đã được duyệt" if doc.status == "Approved" else "bị từ chối"
-    enqueue_create_notification(
-        user,
-        {
-            "type": "Alert",
-            "document_type": doc.doctype,
-            "document_name": doc.name,
-            "subject": f"{LABEL.get(doc.doctype, doc.doctype)} {verb}",
-            "from_user": frappe.session.user,
-        },
-    )
+    label = LABEL.get(doc.doctype, "Đơn công tác / Làm từ xa")
+    event = f"state:{state}:{doc.modified}"
+    if state == "Open":
+        emit(request_recipients(doc), doc.doctype, doc.name, f"{label} mới chờ duyệt", event=f"new:{doc.name}")
+    elif state == "Cancelled":
+        emit(request_recipients(doc) | set(_role_users(HR_ROLES)), doc.doctype, doc.name,
+             f"{label} đã bị hủy", event=event)
+    elif state in ("Approved", "Rejected"):
+        if doc.flags.thg_adjusted:
+            return  # _apply_adjustment logs the result with the actual confirmed times.
+        user = frappe.db.get_value("Employee", doc.employee, "user_id")
+        verb = "đã được duyệt" if state == "Approved" else "bị từ chối"
+        note = doc.get("decision_note") or getattr(doc.flags, "thg_decision_note", None) or ""
+        if not note and state == "Rejected":
+            note = frappe.utils.strip_html(frappe.db.get_value("Comment", {
+                "reference_doctype": doc.doctype, "reference_name": doc.name, "comment_type": "Comment"},
+                "content", order_by="creation desc") or "")
+        emit([user], doc.doctype, doc.name, f"{label} {verb}", note, event=event)
 
 
 def _check_split_pair(doc):
@@ -51,3 +79,66 @@ def _check_split_pair(doc):
             "type": "Alert", "document_type": pair.doctype, "document_name": pair.name, "from_user": frappe.session.user,
             "subject": f"Đơn {doc.name} của {doc.employee_name} {verb}, đơn đi cùng {pair.name} vẫn chờ xử lý",
         })
+
+
+def on_newsletter_update(doc, method=None):
+    before = doc.get_doc_before_save()
+    if doc.published and (not before or not before.published):
+        frappe.enqueue("thg_mobile.notify.publish_newsletter_notifications", queue="long",
+                       enqueue_after_commit=True, name=doc.name)
+
+
+def publish_newsletter_notifications(name):
+    from thg_mobile.notifications import emit
+    doc = frappe.get_doc("THG Newsletter Issue", name)
+    if not doc.published:
+        return
+    users = frappe.get_all("User", filters={"enabled": 1, "name": ["!=", "Guest"]},
+                           pluck="name", limit_page_length=0)
+    emit(users, doc.doctype, name, "Bản tin mới đã phát hành", doc.title or "", event="published")
+
+
+def on_requisition_update(doc, method=None):
+    from thg_mobile.api import _req_status, _perm_users, _role_users, DIRECTOR_ROLES
+    from thg_mobile.notifications import emit
+    before = doc.get_doc_before_save()
+    state = _req_status(doc)
+    if before and _req_status(before) == state:
+        return
+    hr = set(_perm_users("requisitions.decide"))
+    if state == "open" and not before:
+        emit(hr, doc.doctype, doc.name, "Đề nghị tuyển dụng mới chờ Phòng Nhân sự duyệt", event="new")
+        return
+    if state not in ("pending_director", "approved", "rejected", "on_hold"):
+        return
+    users = hr | set(_role_users(DIRECTOR_ROLES))
+    users.add(frappe.db.get_value("Employee", doc.requested_by, "user_id"))
+    title = {"pending_director": "Phòng Nhân sự đã duyệt đề nghị tuyển dụng, chờ Ban Giám đốc",
+             "approved": "Ban Giám đốc đã duyệt đề nghị tuyển dụng",
+             "rejected": "Đề nghị tuyển dụng bị từ chối", "on_hold": "Đề nghị tuyển dụng tạm hoãn"}[state]
+    emit(users, doc.doctype, doc.name, title, getattr(doc.flags, "thg_decision_note", None) or "",
+         event=f"state:{state}:{doc.modified}")
+
+
+def remind_pending():
+    """11:00 and 16:00 server time: remind the actual approvers of all still-open requests."""
+    from datetime import timedelta
+    from thg_mobile.api import KINDS
+    from thg_mobile.notifications import emit, server_now
+    now = server_now()
+    if now.hour not in (11, 16):
+        return
+    slot = now.replace(minute=0, second=0, microsecond=0)
+    for kind, doctype in KINDS.items():
+        filters = {"docstatus": 0}
+        if kind != "wfh":
+            filters["status"] = "Open"
+        for name in frappe.get_all(doctype, filters=filters, pluck="name", limit_page_length=0):
+            doc = frappe.get_doc(doctype, name)
+            if request_state(doc) != "Open":
+                continue
+            recipients = request_recipients(doc)
+            owner = frappe.db.get_value("Employee", doc.employee, "user_id")
+            recipients.discard(owner)
+            emit(recipients, doctype, name, "Bạn còn đơn đang chờ duyệt", LABEL.get(doctype, "Đơn công tác / Làm từ xa"),
+                 event=f"pending:{slot}", expires=slot + timedelta(hours=1), reminder="pending")

@@ -2,7 +2,7 @@
   "id": "/thg/",
   "name": "THG Nội bộ",
   "short_name": "THG",
-  "description": "Nghỉ phép, đơn từ, duyệt đơn, đánh giá, bản tin và tin tuyển dụng của THG.",
+  "description": "Nghỉ phép, đơn từ, chấm công, cơm trưa, ngày công và lương, duyệt đơn, đánh giá, bản tin của THG.",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "/thg/",
@@ -37,6 +37,17 @@
   ],
   "shortcuts": [
     {
+      "name": "Cơm trưa",
+      "short_name": "Cơm trưa",
+      "url": "/thg/com-trua",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Tạo đơn nghỉ phép",
       "short_name": "Nghỉ phép",
       "url": "/thg/don-tu/nghi-phep/moi",
@@ -50,7 +61,7 @@
     {
       "name": "Duyệt đơn",
       "short_name": "Duyệt đơn",
-      "url": "/thg/quan-ly",
+      "url": "/thg/quan-ly/duyet-don",
       "icons": [
         {
           "src": "icons/icon-192.png",

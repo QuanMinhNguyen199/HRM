@@ -1,36 +1,72 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, CheckCheck, Inbox, Newspaper, ClipboardCheck, CircleCheck, CircleX, BriefcaseBusiness, UserList, BellRinging, Clock, DoorOpen, ForkKnife } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
-import { session } from '@/stores/session.js'
+import { session, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { relativeTime } from '@/lib/dates.js'
 
 const router = useRouter()
-const { data, error, loading, run } = useAsync(() => api.listNotifications())
+const hasMore = ref(false)
+const { data, error, loading, run } = useAsync(async () => {
+  const rows = await api.listNotifications()
+  hasMore.value = rows.length === 50
+  return rows
+})
 const ICON = { approval: Inbox, newsletter: Newspaper, appraisal: ClipboardCheck, result: CircleCheck, job: BriefcaseBusiness, applicant: UserList, reminder: BellRinging, attendance: Clock, resignation: DoorOpen, workday: ClipboardCheck, lunch: ForkKnife }
 // Kết quả đơn không có trường trạng thái riêng: server (notify.py) và bản minh họa ghi "bị từ chối" trong tiêu đề.
 const isRejected = (n) => n.kind === 'result' && (n.rejected ?? /từ chối/i.test(n.title ?? ''))
 const iconOf = (n) => (isRejected(n) ? CircleX : ICON[n.kind] ?? Bell)
-const unread = computed(() => (data.value ?? []).filter((n) => !n.read).length)
+const unread = computed(() => session.unread)
 const marking = ref(false)
+const moreBusy = ref(false)
+const opening = ref(false)
+const refreshVisible = () => { if (document.visibilityState === 'visible') run() }
+onMounted(() => {
+  document.addEventListener('visibilitychange', refreshVisible)
+  navigator.serviceWorker?.addEventListener('message', refreshVisible)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', refreshVisible)
+  navigator.serviceWorker?.removeEventListener('message', refreshVisible)
+})
+
+async function loadMore() {
+  moreBusy.value = true
+  try {
+    const more = await api.listNotifications(data.value.length)
+    const seen = new Set(data.value.map((n) => n.id))
+    data.value = [...data.value, ...more.filter((n) => !seen.has(n.id))]
+    hasMore.value = more.length === 50
+  } catch (err) { toast(err.message, 'error') }
+  finally { moreBusy.value = false }
+}
 
 async function open(n) {
-  if (!n.read) {
-    api.markNotificationRead(n.id)
-    session.unread = Math.max(0, session.unread - 1)
-  }
-  router.push(n.to)
+  if (opening.value || marking.value) return
+  opening.value = true
+  try {
+    if (!n.read) {
+      await api.markNotificationRead(n.id)
+      data.value = data.value.map((x) => x.id === n.id ? { ...x, read: true } : x)
+      session.unread = Math.max(0, session.unread - 1)
+    }
+    router.push(n.to)
+  } catch (err) {
+    toast(err.message, 'error')
+  } finally { opening.value = false }
 }
 async function markAll() {
   marking.value = true
   try {
     await api.markAllRead()
     data.value = data.value.map((n) => ({ ...n, read: true }))
-    session.unread = 0
+    session.unread = (await api.getNotificationCount()).unread
+  } catch (err) {
+    toast(err.message, 'error')
   } finally {
     marking.value = false
   }
@@ -51,6 +87,7 @@ async function markAll() {
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
     <States v-else-if="!data?.length" :icon="Bell" title="Chưa có thông báo" text="Kết quả duyệt đơn và việc cần làm sẽ hiện ở đây." />
     <template v-else>
+      <p class="meta num unread-note" role="status">{{ unread ? `${unread} thông báo chưa đọc` : 'Đã đọc hết thông báo' }}</p>
       <ul class="group list" role="list">
         <li v-for="n in data" :key="n.id">
           <button type="button" class="row row--has-icon n" :class="{ 'n--unread': !n.read }" @click="open(n)">
@@ -64,12 +101,14 @@ async function markAll() {
           </button>
         </li>
       </ul>
+      <button v-if="hasMore" type="button" class="btn btn--secondary btn--block" :disabled="moreBusy" @click="loadMore">{{ moreBusy ? 'Đang tải…' : 'Xem thông báo cũ hơn' }}</button>
     </template>
   </main>
 </template>
 
 <style scoped>
 .count { padding: 0 4px 10px; }
+.unread-note { margin-block-end: 12px; }
 .list { list-style: none; padding: 0; margin: 0; }
 .n { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .n--unread .row__title { font-weight: 600; }

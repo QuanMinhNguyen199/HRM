@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { WifiOff } from '@/lib/icons.js'
 import TabBar from '@/components/TabBar.vue'
@@ -16,15 +16,30 @@ const showTabs = computed(() => !!route.meta.tab && !!session.me)
 async function refreshCounts() {
   if (!session.me) return
   try {
-    const n = await api.listNotifications()
-    session.unread = n.filter((x) => !x.read).length
+    if (typeof route.query.thong_bao === 'string') {
+      await api.markNotificationRead(route.query.thong_bao)
+    }
+    const n = await api.getNotificationCount()
+    session.unread = n.unread
     // Số trên tab Quản lý: tổng việc đang chờ của các mục có chấm đỏ trong menu Quản lý (lib/manageTodo.js),
     // cùng nguồn get_home với menu nên không lệch nhau.
     const pending = allowed(MANAGE_ACCESS) ? manageTodoTotal(await api.getHome()) : 0
     session.approvalsPending = pending
   } catch {}
 }
-watch(() => route.name, refreshCounts, { immediate: true })
+watch(() => route.fullPath, refreshCounts, { immediate: true })
+const refreshVisible = () => { if (document.visibilityState === 'visible') refreshCounts() }
+let countTimer
+onMounted(() => {
+  countTimer = setInterval(refreshVisible, 60000)
+  document.addEventListener('visibilitychange', refreshVisible)
+  navigator.serviceWorker?.addEventListener('message', refreshVisible)
+})
+onUnmounted(() => {
+  clearInterval(countTimer)
+  document.removeEventListener('visibilitychange', refreshVisible)
+  navigator.serviceWorker?.removeEventListener('message', refreshVisible)
+})
 </script>
 
 <template>
