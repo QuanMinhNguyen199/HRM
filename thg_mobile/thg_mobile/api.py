@@ -83,9 +83,9 @@ def _user_name(user):
     return frappe.db.get_value("User", user, "full_name") or user if user else ""
 
 
-def _roles():
-    roles = set(frappe.get_roles())
-    me = _employee(required=False)
+def _roles(user=None):
+    roles = set(frappe.get_roles(user))
+    me = _employee(user, required=False)
     out = ["employee"]
     if roles & MANAGER_ROLES or (me and frappe.db.exists("Employee", {"reports_to": me, "status": "Active"})):
         out.append("manager")
@@ -844,6 +844,8 @@ def cancel_request(name):
 # ---------------------------------------------------------------- duyệt đơn
 @frappe.whitelist()
 def list_approvals():
+    from thg_mobile.notify import pending_approval_names
+
     roles, perms = _roles(), _perms()
     hr = "attendance.company" in perms
     if "manager" not in roles and not hr:
@@ -859,10 +861,8 @@ def list_approvals():
                 continue
             # Đơn tạo trước 14/12/2026 còn ghi quản lý ở approver cũng chuyển sang đây.
             others = {"employee": ["!=", me or ""]}
-            names = frappe.get_all(doctype, filters={**others, "status": "Open", "docstatus": 0}, pluck="name",
-                                   order_by="creation desc")
-            names += frappe.get_all(doctype, filters={**others, "status": ["in", ["Approved", "Rejected"]]}, pluck="name",
-                                    order_by="modified desc", limit=50)
+            names = frappe.get_all(doctype, filters={**others, "status": ["in", ["Approved", "Rejected"]]}, pluck="name",
+                                   order_by="modified desc", limit=50)
         elif "manager" not in roles:
             continue
         elif kind == "wfh":
@@ -871,7 +871,8 @@ def list_approvals():
         else:
             field = "leave_approver" if kind == "leave" else "approver"
             names = frappe.get_all(doctype, filters={field: user}, pluck="name", order_by="creation desc", limit=50)
-        rows += [_serialize(kind, frappe.get_doc(doctype, n), me) for n in names]
+        pending_names = pending_approval_names(kind, user, me, roles, hr)
+        rows += [_serialize(kind, frappe.get_doc(doctype, n), me) for n in dict.fromkeys(pending_names + names)]
     rows.sort(key=lambda r: r["createdAt"], reverse=True)
     return {"pending": [r for r in rows if r["status"] == "open"], "processed": [r for r in rows if r["status"] != "open"][:30]}
 
@@ -1614,7 +1615,11 @@ def unregister_push(endpoint):
 
 @frappe.whitelist()
 def get_notification_count():
-    return {"unread": frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})}
+    from thg_mobile.notifications import inbox_scope
+    scope = inbox_scope()
+    scope["filters"]["read"] = 0
+    rows = frappe.get_all("Notification Log", fields=["count(name) as total"], order_by=None, **scope)
+    return {"unread": rows[0].total}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -2273,7 +2278,7 @@ def get_home():
     att = get_attendance()
     roles = _roles()
     appraisal = get_appraisal()
-    unread = frappe.db.count("Notification Log", {"for_user": frappe.session.user, "read": 0})
+    unread = get_notification_count()["unread"]
     issues = list_issues()
     late = {k: v for k, v in get_late_allowance().items() if k != "days"}
     res_todo = list_resignations()["todo"] if RESIGNATION_ENABLED and roles != ["employee"] else []
@@ -4013,16 +4018,20 @@ def update_employee_admin(name, changes):
 
 @frappe.whitelist()
 def list_notifications(start=0):
-    from thg_mobile.notifications import target
-    rows = frappe.get_all("Notification Log", filters={"for_user": frappe.session.user}, order_by="creation desc, name desc",
+    from thg_mobile.notifications import PENDING_SUMMARY, inbox_scope, target
+    rows = frappe.get_all("Notification Log", order_by="creation desc, name desc",
                           limit_start=max(0, cint(start)), limit_page_length=50,
-                          fields=["name", "subject", "email_content", "document_type", "document_name", "read", "creation", "thg_mobile_target"])
+                          fields=["name", "subject", "email_content", "document_type", "document_name", "read", "creation",
+                                  "thg_mobile_target", "thg_push_reminder"], **inbox_scope())
     kinds = {"Job Applicant": "applicant", RES_DOCTYPE: "resignation", WD_DOCTYPE: "workday", LUNCH_DOCTYPE: "lunch",
              "Job Requisition": "job", "THG Job Post": "job", "THG Attendance Adjustment": "attendance",
              "Employee": "reminder", "THG Newsletter Issue": "newsletter"}
     out = []
     for n in rows:
-        kind = "approval" if n.document_type in DOCTYPE_KIND and "chờ duyệt" in (n.subject or "") else "result" if n.document_type in DOCTYPE_KIND else kinds.get(n.document_type, "info")
+        if n.thg_push_reminder == PENDING_SUMMARY:
+            kind = "approval"
+        else:
+            kind = "approval" if n.document_type in DOCTYPE_KIND and "chờ duyệt" in (n.subject or "") else "result" if n.document_type in DOCTYPE_KIND else kinds.get(n.document_type, "info")
         out.append({"id": n.name, "kind": kind, "title": html_unescape(frappe.utils.strip_html(n.subject or "")),
                     "body": html_unescape(frappe.utils.strip_html(n.email_content or "")), "at": _iso(n.creation),
                     "read": bool(n.read), "to": target(n)})

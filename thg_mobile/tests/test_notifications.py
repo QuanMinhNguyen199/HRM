@@ -57,7 +57,11 @@ class NotificationTests(unittest.TestCase):
         api._manager_user = lambda e: "manager"
         api._role_users = lambda roles: ["director1", "director2"] if "THG Director" in roles else ["hr"]
         api._perm_users = lambda key: ["hr"]
-        api._approver_user = lambda kind, doc: "manager"
+        api._approver_user = lambda kind, doc: doc.leave_approver if kind == "leave" else doc.approver
+        api._employee = lambda user, required=False: {"staff": "E1", "manager": "E2", "hr": "E3"}.get(user)
+        api._roles = lambda user: ["manager"] if user.endswith("manager") else ["hr"] if user == "hr" else []
+        api._overrides = lambda employee: {}
+        api._perms_for = lambda roles, overrides: {"attendance.company"} if "hr" in roles else set()
         api._untracked = lambda es: []
         api._pair_of = lambda doc: None
         api._req_status = lambda doc: doc.status
@@ -76,6 +80,7 @@ class NotificationTests(unittest.TestCase):
         self.notify = self.load("notify")
         self.lunch = self.load("lunch_reminders")
         self.remind = self.load("reminders")
+        self.checkins = self.load("checkin_notifications")
 
     def load(self, name):
         spec = importlib.util.spec_from_file_location("thg_mobile." + name, ROOT / (name + ".py"))
@@ -106,7 +111,14 @@ class NotificationTests(unittest.TestCase):
         if table == "Employee": return self.people
         if table == "User": return list(self.enabled)
         if table == "DefaultValue": return []
-        return [name for dt, name in self.records if dt == table]
+        rows = [row for (dt, _), row in self.records.items() if dt == table]
+        for field, value in kwargs.get("filters", {}).items():
+            if isinstance(value, list):
+                op, operand = value
+                rows = [row for row in rows if row[field] != operand] if op == "!=" else [row for row in rows if row[field] in operand]
+            else:
+                rows = [row for row in rows if row.get(field) == value]
+        return [row.name for row in rows]
 
     def doc(self, values, name=None):
         if isinstance(values, str):
@@ -119,8 +131,8 @@ class NotificationTests(unittest.TestCase):
         row.insert = insert
         return row
 
-    def request(self, doctype="Leave Application", state="Open", before=None, **kwargs):
-        d = Row(doctype=doctype, name="REQ-1", employee="E1", docstatus=0, status=state, modified=str(self.now),
+    def request(self, doctype="Leave Application", state="Open", before=None, name="REQ-1", **kwargs):
+        d = Row(doctype=doctype, name=name, employee="E1", docstatus=0, status=state, modified=str(self.now),
                 flags=Row(), leave_approver="manager", approver="manager")
         d.update(kwargs)
         d.get_doc_before_save = lambda: before
@@ -277,17 +289,110 @@ class NotificationTests(unittest.TestCase):
         self.f.defaults.get_user_default.return_value = "0"
         self.assertEqual(self.n.deliver("N1"), 0)
 
-    def test_pending_slots_once_per_slot_and_recheck_decision(self):
-        self.now = self.now.replace(hour=11)
-        d = self.request()
-        self.notify.remind_pending(); self.notify.remind_pending()
+    def test_checkout_reminder_uses_required_out_and_deduplicates_per_day(self):
+        self.now = self.now.replace(hour=18, minute=4)
+        self.days["E1"][0].update({"in": "08:35", "out": None, "requiredOut": "18:05", "status": "working"})
+        self.f.get_all.side_effect = lambda table, **kwargs: ["staff"] if table == "DefaultValue" else self.get_all(table, **kwargs)
+        self.f.db.get_value.side_effect = lambda table, *args, **kwargs: (
+            Row(user_id="staff", status="Active") if table == "Employee" else self.value(table, *args, **kwargs)
+        )
+        self.remind.run_checkout()
+        self.assertFalse(self.logs)
+        self.now += timedelta(minutes=1)
+        self.remind.run_checkout()
+        self.now += timedelta(minutes=5)
+        self.remind.run_checkout()
         self.assertEqual(len(self.logs), 1)
-        d.status = "Approved"
+        self.assertEqual(self.n.deliver("N1"), 1)
+        self.assertIn("chưa chấm công ra", self.push.send.call_args.args[2])
+        self.assertIn("ngay=2026-12-17", self.push.send.call_args.kwargs["url"])
+        self.days["E1"][0]["out"] = "18:09"
         self.assertEqual(self.n.deliver("N1"), 0)
-        d.status = "Open"
+        self.days["E1"][0]["out"] = None
+        self.f.defaults.get_user_default.return_value = "0"
+        self.assertEqual(self.n.deliver("N1"), 0)
+
+    def test_checkout_deadline_skips_excused_days_and_people_without_required_out(self):
+        now = self.now.replace(hour=18, minute=30)
+        row = Row(date=str(now.date()), requiredOut="18:30", excused=None, status="working", **{"in": "09:00", "out": None})
+        self.assertEqual(self.remind.checkout_deadline(row, now), now + timedelta(minutes=10))
+        self.assertIsNone(self.remind.checkout_deadline(row, now + timedelta(minutes=10)))
+        for values in [{"excused": "leave"}, {"excused": "half"}, {"excused": "wfh"}, {"excused": "duty"},
+                       {"in": None}, {"out": "18:29"}, {"requiredOut": None}]:
+            with self.subTest(values=values):
+                self.assertIsNone(self.remind.checkout_deadline(Row(row, **values), now))
+
+    def test_checkin_confirmation_queues_after_commit_and_sends_once_per_scan(self):
+        scan = Row(name="SCAN-1", employee="E1", time=self.now, log_type="IN")
+        scans = {scan.name: scan, "SCAN-2": Row(scan, name="SCAN-2", log_type="OUT")}
+
+        def value(table, name, *args, **kwargs):
+            if table == "Employee Checkin":
+                return scans.get(name)
+            if table == "Employee":
+                return Row(user_id="staff", status="Active")
+            return self.value(table, name, *args, **kwargs)
+
+        self.f.db.get_value.side_effect = value
+        self.checkins.on_checkin_insert(scan)
+        self.f.enqueue.assert_called_once_with("thg_mobile.checkin_notifications.confirm", queue="short",
+                                               enqueue_after_commit=True, checkin_name="SCAN-1")
+        self.assertFalse(self.logs)
+        self.checkins.confirm("SCAN-1")
+        self.checkins.confirm("SCAN-1")
+        self.checkins.confirm("SCAN-2")
+        self.assertEqual(len(self.logs), 2)
+        self.assertEqual({n.for_user for n in self.logs.values()}, {"staff"})
+        self.assertIn("chấm công vào", self.logs["N1"].subject)
+        self.assertIn("chấm công ra", self.logs["N2"].subject)
+        self.assertEqual(self.n.deliver("N1"), 1)
+        self.assertNotIn("10:00", self.push.send.call_args.args[2])
+        self.assertIn("ngay=2026-12-17", self.push.send.call_args.kwargs["url"])
+        self.now += timedelta(hours=1)
+        self.f.enqueue.reset_mock()
+        self.checkins.on_checkin_insert(scan)
+        self.f.enqueue.assert_not_called()
+        self.assertEqual(self.n.deliver("N2"), 0)
+
+    def test_pending_requests_create_one_summary_per_approver_and_slot(self):
+        self.now = self.now.replace(hour=11)
+        leave = self.request()
+        overtime = self.request("THG Overtime Request", name="OT-1")
+        self.request(name="REQ-2", leave_approver="other_manager")
+        self.enabled.add("other_manager")
+        self.notify.remind_pending(); self.notify.remind_pending()
+        self.assertEqual({n.for_user: n.subject for n in self.logs.values()},
+                         {"manager": "Bạn có 2 đơn chờ duyệt", "other_manager": "Bạn có 1 đơn chờ duyệt"})
+        self.assertEqual(len(self.logs), 2)
+        self.assertEqual(self.f.enqueue.call_count, 2)
+        self.assertEqual(self.n.deliver("N1"), 1)
+        args, kwargs = self.push.send.call_args
+        self.assertIn("/thg/quan-ly/duyet-don?thong_bao=N1", kwargs["url"])
+        self.assertNotIn("2", args[2])
+        leave.status = "Approved"
+        overtime.status = "Approved"
+        self.assertEqual(self.n.deliver("N1"), 0)
+        leave.status = "Open"
         self.now = self.now.replace(hour=16)
         self.notify.remind_pending()
-        self.assertEqual(len(self.logs), 2)
+        self.assertEqual(len(self.logs), 4)
+        self.assertEqual(self.logs["N3"].subject, "Bạn có 1 đơn chờ duyệt")
+
+    def test_pending_checkin_summary_only_goes_to_hr_and_never_reminds_on_own_request(self):
+        self.now = self.now.replace(hour=11)
+        self.request("THG Checkin Correction")
+        self.request("THG Checkin Correction", name="HR-OWN", employee="E3")
+        self.notify.remind_pending()
+        self.assertEqual([(n.for_user, n.subject) for n in self.logs.values()], [("hr", "Bạn có 1 đơn chờ duyệt")])
+        self.api._perms_for = lambda roles, overrides: set()
+        self.assertEqual(self.n.deliver("N1"), 0)
+
+    def test_pending_legacy_log_stays_stored_but_does_not_send_push(self):
+        self.emit(reminder="pending")
+        self.assertEqual(len(self.logs), 1)
+        self.f.enqueue.assert_not_called()
+        self.assertEqual(self.n.deliver("N1"), 0)
+        self.push.send.assert_not_called()
 
     def test_rejected_wfh_draft_is_not_reminded(self):
         self.now = self.now.replace(hour=11)
@@ -329,8 +434,7 @@ class NotificationTests(unittest.TestCase):
         self.n.emit(["staff"], "THG Lunch Choice", None, "Lunch update", "A < B", event="edit", route=route)
         row = self.logs["N1"]
         row.read, row.creation = 0, self.now
-        self.f.get_all = Mock(return_value=[row])
-        self.f.db.count.return_value = 93
+        self.f.get_all = Mock(side_effect=[[row], [Row(total=93)]])
         env = dict(frappe=self.f, cint=int, html_unescape=unescape, _iso=str,
                    DOCTYPE_KIND=self.api.DOCTYPE_KIND, RES_DOCTYPE="THG Resignation Request",
                    WD_DOCTYPE="THG Workday Confirmation", LUNCH_DOCTYPE="THG Lunch Choice")
@@ -339,9 +443,12 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(result[0]["to"],route)
         self.assertEqual(result[0]["body"],"A < B")
         self.assertEqual(self.f.get_all.call_args.kwargs["limit_start"],50)
+        scope = self.n.inbox_scope()
+        self.assertIn(["thg_push_reminder", "!=", "pending"], self.f.get_all.call_args.kwargs["or_filters"])
         count = self.api_function("get_notification_count",env)
         self.assertEqual(count(),{"unread":93})
-        self.f.db.count.assert_called_with("Notification Log",{"for_user":"hr","read":0})
+        self.assertEqual(self.f.get_all.call_args.kwargs["filters"], {"for_user": "hr", "read": 0})
+        self.assertEqual(self.f.get_all.call_args.kwargs["or_filters"], scope["or_filters"])
 
     def test_raw_push_final_boundary_strips_legacy_sensitive_details(self):
         webpush = Mock()

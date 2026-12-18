@@ -120,25 +120,65 @@ def on_requisition_update(doc, method=None):
          event=f"state:{state}:{doc.modified}")
 
 
-def remind_pending():
-    """11:00 and 16:00 server time: remind the actual approvers of all still-open requests."""
-    from datetime import timedelta
+def pending_approval_names(kind, user, employee, roles, company_attendance):
     from thg_mobile.api import KINDS
-    from thg_mobile.notifications import emit, server_now
+
+    filters = {"docstatus": 0, "status": "Open", "employee": ["!=", employee or ""]}
+    if kind == "checkin":
+        if not company_attendance:
+            return []
+    elif "manager" not in roles:
+        return []
+    elif kind == "wfh":
+        reports = frappe.get_all("Employee", filters={"reports_to": employee}, pluck="name") if employee else []
+        if not reports:
+            return []
+        filters = {"docstatus": 0, "employee": ["in", reports]}
+        return frappe.get_all(KINDS[kind], filters=filters, pluck="name",
+                              or_filters=[["thg_request_status", "is", "not set"],
+                                          ["thg_request_status", "=", "Open"]])
+    else:
+        filters["leave_approver" if kind == "leave" else "approver"] = user
+    return frappe.get_all(KINDS[kind], filters=filters, pluck="name")
+
+
+def pending_approval_count(user):
+    from thg_mobile.api import KINDS, _employee, _overrides, _perms_for, _roles
+
+    employee = _employee(user, required=False)
+    roles = _roles(user)
+    company_attendance = "attendance.company" in _perms_for(roles, _overrides(employee))
+    return sum(len(pending_approval_names(kind, user, employee, roles, company_attendance)) for kind in KINDS)
+
+
+def remind_pending():
+    """11:00 and 16:00 server time: send one reminder per approver."""
+    from datetime import timedelta
+    from thg_mobile.api import KINDS, _approver_user, _perm_users
+    from thg_mobile.notifications import PENDING_SUMMARY, emit, server_now
+
     now = server_now()
     if now.hour not in (11, 16):
         return
     slot = now.replace(minute=0, second=0, microsecond=0)
+    recipients = set()
     for kind, doctype in KINDS.items():
         filters = {"docstatus": 0}
         if kind != "wfh":
             filters["status"] = "Open"
-        for name in frappe.get_all(doctype, filters=filters, pluck="name", limit_page_length=0):
+        names = frappe.get_all(doctype, filters=filters, pluck="name")
+        if kind == "checkin":
+            if names:
+                recipients.update(_perm_users("attendance.company"))
+            continue
+        for name in names:
             doc = frappe.get_doc(doctype, name)
-            if request_state(doc) != "Open":
-                continue
-            recipients = request_recipients(doc)
-            owner = frappe.db.get_value("Employee", doc.employee, "user_id")
-            recipients.discard(owner)
-            emit(recipients, doctype, name, "Bạn còn đơn đang chờ duyệt", LABEL.get(doctype, "Đơn công tác / Làm từ xa"),
-                 event=f"pending:{slot}", expires=slot + timedelta(hours=1), reminder="pending")
+            if request_state(doc) == "Open":
+                recipients.add(_approver_user(kind, doc))
+    for user in sorted(recipients - {None, "", "Guest"}):
+        count = pending_approval_count(user)
+        if count:
+            emit([user], "User", user, f"Bạn có {count} đơn chờ duyệt",
+                 "Mở Duyệt đơn để xem danh sách.",
+                 event=f"pending-summary:{slot}", expires=slot + timedelta(hours=1),
+                 reminder=PENDING_SUMMARY, route={"name": "manage-approvals"})

@@ -124,16 +124,17 @@ function maybePendingReminder() {
   const minute = nowMinutes()
   const slot = minute >= 16 * 60 && minute < 17 * 60 ? 16 : minute >= 11 * 60 && minute < 12 * 60 ? 11 : null
   if (!slot) return
-  for (const r of [...state.myRequests, ...state.approvals].filter((r) => r.status === 'open')) {
-    demoNotify(requestWatchers(r), 'approval', 'Bạn còn đơn đang chờ duyệt', '',
-      { name: 'request', params: { id: r.id } }, `pending:${r.id}:${todayStr()}:${slot}`)
-  }
+  const count = approvalRows().filter((r) => r.status === 'open' && r.employeeId !== state.me.id).length
+  if (!count) return
+  demoNotify([state.me.name], 'approval', `Bạn có ${count} đơn chờ duyệt`, 'Mở Duyệt đơn để xem danh sách.',
+    { name: 'manage-approvals' }, `pending-summary:${todayStr()}:${slot}`)
   save()
 }
 const myNotifications = () => {
   maybeLunchReminder()
   maybePendingReminder()
-  return state.notifications.filter((n) => (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs()))
+  return state.notifications.filter((n) => !n.id.startsWith('event:pending:')
+    && (n.recipient ? n.recipient === state.me.name : (can('manager') || !MANAGER_KINDS.has(n.kind)) && (n.kind !== 'job' || canSeeJobs()))
     && !(can('director') && OWN_KINDS.has(n.kind)))
 }
 function requireRole(role, message = 'Bạn không có quyền làm việc này') {

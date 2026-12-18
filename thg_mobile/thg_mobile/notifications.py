@@ -15,6 +15,8 @@ from frappe.utils import get_datetime, now_datetime
 
 TZ = ZoneInfo("Asia/Bangkok")
 REQUESTS = {"Leave Application", "Attendance Request", "THG Checkin Correction", "THG Overtime Request"}
+LEGACY_PENDING = "pending"
+PENDING_SUMMARY = "pending-summary"
 DETAILS = {
     "THG Newsletter Issue": ("issue", "/tin-tuc/ban-tin/"),
     "THG Workday Confirmation": ("workday", "/ngay-cong/"),
@@ -25,6 +27,9 @@ DETAILS = {
 }
 SAFE_BODY = {
     "Employee": "Bạn có lời nhắc chấm công. Mở app để kiểm tra.",
+    "Employee Checkin": "Đã ghi nhận một lượt chấm công. Mở app để xem chi tiết.",
+    "attendance-out": "Bạn chưa chấm công ra. Mở app để kiểm tra.",
+    PENDING_SUMMARY: "Bạn có đơn chờ duyệt. Mở app để xem danh sách.",
     "THG Lunch Choice": "Bạn có thông báo về cơm trưa. Mở app để kiểm tra.",
     "THG Workday Confirmation": "Bạn có thông báo về phiếu ngày công. Mở app để kiểm tra.",
     "THG Newsletter Issue": "Bản tin mới đã phát hành. Mở app để đọc.",
@@ -36,6 +41,13 @@ SAFE_BODY = {
 def server_now():
     # Frappe returns a naive datetime in the site's timezone (migration sets Bangkok).
     return now_datetime()
+
+
+def inbox_scope():
+    # Preserve old reminders in the database while excluding them before pagination and unread counts.
+    return {"filters": {"for_user": frappe.session.user},
+            "or_filters": [["thg_push_reminder", "is", "not set"],
+                           ["thg_push_reminder", "!=", LEGACY_PENDING]]}
 
 
 def target(doc):
@@ -52,7 +64,7 @@ def target(doc):
     if doctype == "THG Attendance Adjustment":
         date = frappe.db.get_value(doctype, name, "date")
         return {"name": "attendance", **({"query": {"ngay": str(date)}} if date else {})}
-    if doctype == "Employee":
+    if doctype in ("Employee", "Employee Checkin"):
         return {"name": "attendance"}
     if doctype in ("Appraisal", "Employee Performance Feedback"):
         return {"name": "appraisal"}
@@ -67,6 +79,7 @@ def target_url(route):
     else:
         path = next((prefix + ident for kind, prefix in DETAILS.values() if kind == name), None)
     path = path or {"attendance": "/ca-nhan/cham-cong", "lunch": "/com-trua",
+                    "manage-approvals": "/quan-ly/duyet-don",
                     "appraisal": "/danh-gia", "notifications": "/thong-bao"}.get(name, "/thong-bao")
     query = urlencode(route.get("query") or {})
     return "/thg" + path + ("?" + query if query else "")
@@ -101,8 +114,12 @@ def emit(users, doctype, name, subject, body="", *, event, route=None, expires=N
 
 def on_log_insert(doc, method=None):
     """Bridge existing Notification Log producers as well as the new emit() API."""
-    if doc.document_type not in REQUESTS | {"THG Newsletter Issue", "THG Workday Confirmation", "Job Requisition",
-            "Job Applicant", "THG Job Post", "Employee", "THG Lunch Choice", "THG Attendance Adjustment"}:
+    reminder = doc.get("thg_push_reminder")
+    if reminder == LEGACY_PENDING:
+        return
+    if reminder != PENDING_SUMMARY and doc.document_type not in REQUESTS | {
+            "THG Newsletter Issue", "THG Workday Confirmation", "Job Requisition", "Job Applicant",
+            "THG Job Post", "Employee", "Employee Checkin", "THG Lunch Choice", "THG Attendance Adjustment"}:
         return
     frappe.enqueue("thg_mobile.notifications.deliver", queue="short", enqueue_after_commit=True,
                    notification_name=doc.name)
@@ -111,24 +128,35 @@ def on_log_insert(doc, method=None):
 def deliver(notification_name):
     from thg_mobile.push import send
     n = frappe.get_doc("Notification Log", notification_name)
+    reminder = n.get("thg_push_reminder")
+    if reminder == LEGACY_PENDING:
+        return 0
     if not frappe.db.get_value("User", n.for_user, "enabled"):
         return 0
     now = server_now()
     deadline = get_datetime(n.get("thg_push_expires_at")) if n.get("thg_push_expires_at") else None
     if deadline and now >= deadline:
         return 0
-    reminder = n.get("thg_push_reminder")
     if reminder:
         from thg_mobile.api import _lunch_days, _rows_by_employee, LUNCH_CUTOFF
         employee = n.get("thg_reminder_employee") or n.document_name
-        if reminder == "attendance":
+        if reminder in ("attendance", "attendance-out"):
             if str(frappe.conf.get("thg_attendance_reminder", 1)).lower() in ("0", "false"):
                 return 0
             if str(frappe.defaults.get_user_default("thg_attendance_reminder", user=n.for_user)) != "1":
                 return 0
+            if reminder == "attendance-out":
+                from thg_mobile.api import _untracked
+                profile = frappe.db.get_value("Employee", employee, ["status", "user_id"], as_dict=True)
+                if not profile or profile.status != "Active" or profile.user_id != n.for_user or _untracked([employee]):
+                    return 0
             rows = _rows_by_employee([employee], str(now.date()), str(now.date())).get(employee) or []
-            from thg_mobile.reminders import _due
-            if not rows or not _due(rows[0], now.hour * 60 + now.minute):
+            if not rows:
+                return 0
+            from thg_mobile.reminders import _due, checkout_deadline
+            due = (checkout_deadline(rows[0], now) if reminder == "attendance-out"
+                   else _due(rows[0], now.hour * 60 + now.minute))
+            if not due:
                 return 0
         elif reminder == "lunch":
             if str(frappe.conf.get("thg_lunch_reminder", 1)).lower() in ("0", "false"):
@@ -140,18 +168,14 @@ def deliver(notification_name):
             rows = _lunch_days([employee], str(now.date()), str(now.date())).get(employee) or []
             if not rows or not rows[0].get("eat") or rows[0].get("reason") or rows[0].get("locked"):
                 return 0
-        elif reminder == "pending":
-            from thg_mobile.notify import request_state
-            from thg_mobile.notify import request_recipients
-            if not frappe.db.exists(n.document_type, n.document_name):
-                return 0
-            doc = frappe.get_doc(n.document_type, n.document_name)
-            recipients = request_recipients(doc)
-            if request_state(doc) != "Open" or n.for_user not in recipients:
+        elif reminder == PENDING_SUMMARY:
+            from thg_mobile.notify import pending_approval_count
+            if not pending_approval_count(n.for_user):
                 return 0
     ttl = max(1, int((deadline - now).total_seconds())) if deadline else 3600
     expires = deadline.replace(tzinfo=TZ).isoformat() if deadline else None
-    body = SAFE_BODY.get(n.document_type, "Bạn có thông báo mới. Mở app để xem chi tiết.")
+    body_key = reminder if reminder in ("attendance-out", PENDING_SUMMARY) else n.document_type
+    body = SAFE_BODY.get(body_key, "Bạn có thông báo mới. Mở app để xem chi tiết.")
     url = target_url(target(n))
     url += ("&" if "?" in url else "?") + urlencode({"thong_bao": n.name})
     return send(n.for_user, "THG Nội bộ", body, url=url, tag=f"thg-{n.name}",

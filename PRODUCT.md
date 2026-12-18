@@ -12,18 +12,20 @@ PWA cài vào màn hình chính, phải chạy tốt trên cả Android và iOS.
 
 **Bằng chứng / yêu cầu đã chốt từ người dùng:**
 
-- Chấm công: 08:45 nhắc người chưa có giờ vào; có phiếu ngày công chờ xác nhận thì báo người nhận phiếu.
+- Chấm công: 08:45 nhắc người chưa có giờ vào. Khi Frappe HR nhận lượt chấm công, báo cho nhân viên biết lượt đã được ghi nhận. Tới giờ đủ công của từng người, nhắc nếu còn thiếu giờ ra. Có phiếu ngày công chờ xác nhận thì báo người nhận phiếu.
 - Cơm trưa: 10:00 chỉ nhắc người đang Có ăn, chốt 10:20. HR sửa hộ sau giờ chốt thì báo nhân viên bị sửa (sửa trước giờ chốt vẫn báo theo luồng sửa sai hiện có).
 - Đơn nghỉ, OT, công tác/làm từ xa, sửa giờ: đơn mới báo trưởng bộ phận trực tiếp; duyệt/từ chối báo người gửi, lý do từ chối đọc trong app; hủy báo trưởng bộ phận và Phòng Nhân sự. Đơn sửa giờ vẫn do Phòng Nhân sự duyệt, thông báo cho trưởng bộ phận không cấp thêm quyền duyệt.
-- Đơn còn chờ: nhắc **11:00 và 16:00 mỗi ngày**, gồm cả đơn từ ngày trước còn chờ. Mỗi khung giờ chỉ tạo một thông báo cho mỗi đơn/người nhận; kiểm tra lại trạng thái trước khi gửi push. Đơn sửa giờ báo cả trưởng bộ phận và người có quyền duyệt ở Phòng Nhân sự.
+- Đơn còn chờ: nhắc **11:00 và 16:00 mỗi ngày**, gồm cả đơn từ ngày trước còn chờ. Mỗi khung giờ, người có đơn cần duyệt nhận một thông báo ghi tổng số đơn và mở danh sách Duyệt đơn. Hệ thống kiểm tra lại quyền và đơn còn chờ trước khi gửi push. Nhắc đơn sửa giờ chỉ gửi người có quyền duyệt ở Phòng Nhân sự. Hộp thông báo và số chưa đọc bỏ qua các lời nhắc lẻ từ phiên bản cũ.
 - Tuyển dụng: đề nghị mới báo HR; HR duyệt xong báo Ban Giám đốc; kết quả mỗi bước báo HR, **toàn bộ Ban Giám đốc** và người tạo đề nghị. Giữ luồng duyệt HR → Ban Giám đốc hiện có. Hồ sơ cần ý kiến báo trưởng bộ phận được giao xem.
 - Bản tin mới phát hành báo tất cả User đang bật, kể cả người đăng; không gửi cho Guest. Không gửi khi chỉ lưu nháp hoặc sửa bản đã đăng.
 - Mỗi push có Notification Log, đếm tổng số chưa đọc và mở đúng màn. Nội dung màn hình khóa dùng câu chung; lý do nghỉ, lương và tên ứng viên chỉ đọc sau khi mở app có đăng nhập và đủ quyền.
 - **Nhãn và điều khiển (17/12/2026, người dùng):** mục bật/tắt push trên thiết bị đổi tên thành “Thông báo chung”, dùng cùng công tắc với Nhắc chấm công và Nhắc cơm trưa; bỏ nút chữ “Bật trên thiết bị này”.
-- Nhắc 08:45 và 10:00 bật/tắt riêng ở Cá nhân → Thông báo. Tắt nhắc giờ không bỏ đăng ký push cho đơn từ/ngày công/tin tức; có thao tác bật/tắt push riêng cho thiết bị.
+- Công tắc Nhắc chấm công ở Cá nhân → Thông báo áp dụng cho nhắc giờ vào và giờ ra. Xác nhận đã nhận lượt chấm công dùng Thông báo chung trên thiết bị, cùng với đơn từ, ngày công và tin tức.
 - Giờ máy chủ **Asia/Bangkok**. Nhắc chấm công/cơm trưa bỏ ngày nghỉ theo lịch công ty; nghỉ sáng được duyệt không nhận nhắc 08:45. Nhắc đơn còn chờ chạy hằng ngày.
 
 **Triển khai / kiểm chứng:** dùng Notification Log làm bản ghi bền vững, xếp hàng push sau commit; khóa theo User và mã sự kiện để chống tạo trùng. Push nhắc hết hạn được bỏ, kiểm tra lại giờ vào/lựa chọn cơm/quyền nhận trước khi gửi. Đơn công tác/làm từ xa bị từ chối hoặc hủy được giữ để mở từ thông báo. Migration thêm trường thông báo, trạng thái nháp Attendance Request và đặt múi giờ site về Asia/Bangkok. Bản minh họa chỉ tạo nhắc khi mở/tải lại trong khung giờ, không giả chạy nền.
+
+**Diễn giải triển khai:** xác nhận theo bản ghi Employee Checkin mới, có hiệu lực trong vòng một giờ từ lúc quét. Nhắc chấm ra dùng mốc đủ công trên bảng công, mỗi người tối đa một lần mỗi ngày, kiểm tra mỗi 5 phút và hết hiệu lực 10 phút sau mốc đủ công. Áp dụng cho ngày làm có giờ vào và có mốc đủ công. Ngày nghỉ nửa ngày chưa có quy tắc tính mốc đủ công cho buổi còn lại.
 
 **Chưa xác nhận trên môi trường thật:** cấu hình VAPID, pywebpush, scheduler/worker và độ trễ log máy; chưa kiểm push trên thiết bị iOS/Android thật. Quyết định này thay thế các quy tắc nhắc/thông báo cũ mâu thuẫn bên dưới.
 
@@ -232,7 +234,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 14. Nhắc quên chấm công, Phòng Nhân sự sửa giờ, danh sách đi muộn. **Đã chốt ngày 11/12/2026:**
     - **Nhắc:**
       - Lúc 8:45 chưa có giờ vào thì nhắc "Bạn chưa chấm công vào". Nhắc này chỉ gửi tới 12:00.
-      - ~~Tới giờ đủ công mà chưa có giờ ra thì nhắc "Đừng quên chấm ra".~~ **Bỏ ngày 16/12/2026 (người dùng chốt):** chỉ nhắc chấm công vào, không nhắc chấm ra.
+      - Nhắc chấm ra đã được bổ sung lại theo yêu cầu ở mục Thông báo đẩy.
       - Không nhắc vào ngày nghỉ theo lịch công ty, hay ngày có đơn nghỉ cả ngày, công tác hoặc WFH đã duyệt.
       - Nghỉ nửa ngày đã duyệt (bổ sung 14/12/2026): nhắc chấm vào theo buổi phải làm. Nghỉ chiều: nhắc vào 8:45–12:00. Nghỉ sáng: nhắc vào 14:15–18:30. Đơn chưa ghi buổi thì không nhắc.
       - Mỗi loại nhắc một lần một ngày.

@@ -1,15 +1,17 @@
-"""08:45 Bangkok time on working days; skip employees who already clocked in.
+"""Opt-in attendance reminders on working days.
 
-Only opted-in employees are reminded. Approved morning/full-day leave, WFH, duty,
-company holidays and untracked employees are excluded. Expired queued reminders
-are dropped; durable Notification Log events prevent duplicate sends.
+The morning job checks for missing clock-in at 08:45. The afternoon job uses
+the workday's required checkout time and skips employees with a recorded checkout.
 """
+from datetime import datetime, time, timedelta
+
 import frappe
-from frappe.utils import cint, now_datetime, nowdate
+from frappe.utils import cint, now_datetime
 
 from thg_mobile.api import REMINDER_DEFAULT, _rows_by_employee, _untracked
 
 REMIND_IN_FROM = 8 * 60 + 45
+CHECKOUT_WINDOW = timedelta(minutes=10)
 
 TEXT = {
     "in": ("Bạn chưa chấm công vào", "Chấm công trước 9:00 để không bị tính đi muộn"),
@@ -32,13 +34,18 @@ def _due(row, now_min):
 
 
 def run():
-    if not cint(frappe.conf.get("thg_attendance_reminder", 1)):
-        return
     now = now_datetime()
-    if now.weekday() >= 5:
-        return
     now_min = now.hour * 60 + now.minute
-    if now_min < REMIND_IN_FROM:
+    if not REMIND_IN_FROM <= now_min < REMIND_IN_FROM + 5:
+        return
+    for person, day in _reminder_days(now):
+        kind = _due(day, now_min)
+        if kind:
+            _notify(person, kind)
+
+
+def _reminder_days(now):
+    if now.weekday() >= 5 or not cint(frappe.conf.get("thg_attendance_reminder", 1)):
         return
     users = frappe.get_all("DefaultValue", filters={"defkey": REMINDER_DEFAULT, "defvalue": "1"}, pluck="parent", limit_page_length=0)
     if not users:
@@ -46,24 +53,43 @@ def run():
     people = frappe.get_all("Employee", filters={"user_id": ["in", users], "status": "Active"}, fields=["name", "user_id"], limit_page_length=0)
     skip = _untracked([p.name for p in people])  # Ban Giám đốc không bị chấm công, không nhắc
     people = [p for p in people if p.name not in skip]
-    today = nowdate()
+    today = str(now.date())
     rows = _rows_by_employee([p.name for p in people], today, today)
-    for p in people:
-        day = rows.get(p.name) or []
-        if not day or day[0]["date"] != today:  # ngày nghỉ theo lịch công ty
-            continue
-        kind = _due(day[0], now_min)
-        if not kind:
-            continue
-        _notify(p, kind)
-
+    for person in people:
+        days = rows.get(person.name) or []
+        if days and days[0]["date"] == today:
+            yield person, days[0]
 
 
 def _notify(person, kind):
-    from datetime import datetime, time
     from thg_mobile.notifications import emit
     now = now_datetime()
     title, body = TEXT[kind]
     return emit([person.user_id], "Employee", person.name, title, body,
                 event=f"attendance:{now.date()}", reminder="attendance",
                 expires=datetime.combine(now.date(), time(8, 50)))
+
+
+def checkout_deadline(row, now):
+    if (row["date"] != str(now.date()) or row.get("excused")
+            or row["status"] in ("leave", "wfh") or not row["in"] or row["out"]
+            or not row.get("requiredOut")):
+        return None
+    end = datetime.combine(now.date(), time.fromisoformat(row["requiredOut"]))
+    deadline = end + CHECKOUT_WINDOW
+    return deadline if end <= now < deadline else None
+
+
+def run_checkout():
+    from thg_mobile.notifications import emit
+
+    now = now_datetime()
+    if not time(17, 30) <= now.time() < time(18, 40):
+        return
+    for person, day in _reminder_days(now):
+        deadline = checkout_deadline(day, now)
+        if deadline:
+            emit([person.user_id], "Employee", person.name, "Bạn chưa chấm công ra",
+                 f"Giờ đủ công hôm nay là {day['requiredOut']}. Hãy chấm công ra nếu bạn chuẩn bị rời nơi làm việc.",
+                 event=f"attendance-out:{day['date']}", reminder="attendance-out", expires=deadline,
+                 route={"name": "attendance", "query": {"ngay": day["date"]}})
