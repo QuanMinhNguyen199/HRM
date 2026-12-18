@@ -1,7 +1,6 @@
 <script setup>
 // Cài đặt nhắc ở Cá nhân → Thông báo. Mỗi loại một công tắc:
-// - Nhắc chấm công: chỉ nhắc chấm vào, lúc 8:45 nếu chưa chấm (không nhắc chấm ra, 16/12/2026). Server bỏ qua
-//   ngày nghỉ lễ, ngày có đơn nghỉ phép, công tác hoặc làm từ xa đã duyệt. Không có với người không chấm công.
+// - Nhắc chấm công: nhắc vào lúc 8:45 và nhắc ra theo giờ đủ công. Server kiểm tra thiếu giờ và ngày làm việc.
 // - Nhắc cơm trưa (16/12/2026): trước giờ chốt 20 phút các ngày làm việc còn đổi được (thg_mobile.lunch_reminders),
 //   mặc định bật. Ai cũng có, kể cả Ban Giám đốc.
 // Nhắc luôn vào trung tâm thông báo của app; có thêm thông báo đẩy (rung theo cài đặt máy) khi máy cho phép.
@@ -57,7 +56,7 @@ async function togglePush(e) {
 const KINDS = {
   attendance: {
     icon: BellRinging, title: 'Nhắc chấm công',
-    sub: () => 'Lúc 8:45 nếu chưa chấm công vào',
+    sub: () => '8:45 nếu chưa chấm vào · Đến giờ đủ công nếu chưa chấm ra',
     get: (s) => ({ enabled: !!s.enabled, company: s.companyEnabled }),
     patch: (s, enabled) => ({ ...s, enabled }),
     save: (body) => api.setReminder(body),

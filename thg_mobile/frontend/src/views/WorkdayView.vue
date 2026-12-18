@@ -130,7 +130,10 @@ async function recompute() {
             </template>
           </dl>
         </div>
-        <p class="meta num chips-meta foot">Chi tiết công: <strong>{{ fmtNumber(w.worked) }}/{{ fmtNumber(w.standard) }}</strong><template v-if="w.lunchCount"> · Tiền ăn trưa trừ lương: <strong>{{ fmtMoney(w.lunchAmount) }}</strong> ({{ w.lunchCount }} × {{ fmtMoney(w.lunchAmount / w.lunchCount) }})<template v-if="w.mine"> · <RouterLink :to="{ name: 'lunch', query: { ky: w.to.slice(0, 7) } }" class="lunch-link">Xem từng ngày</RouterLink></template></template></p>
+        <p v-if="w.lunchCount" class="meta num chips-meta foot">
+          Tiền ăn trưa trừ lương <strong>{{ fmtMoney(w.lunchAmount) }}</strong> ({{ w.lunchCount }} × {{ fmtMoney(w.lunchAmount / w.lunchCount) }})
+          <template v-if="w.mine"> · <RouterLink :to="{ name: 'lunch', query: { ky: w.to.slice(0, 7) } }" class="lunch-link">Xem từng ngày</RouterLink></template>
+        </p>
       </section>
 
       <section class="section" aria-labelledby="det-title">

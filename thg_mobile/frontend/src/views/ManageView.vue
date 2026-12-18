@@ -24,18 +24,17 @@ const items = computed(() => {
   // Phòng Nhân sự duyệt đơn sửa giờ vào – ra của toàn công ty (14/12/2026), trưởng bộ phận duyệt các đơn khác của nhóm.
   const hrApprover = can('attendance.company')
   if (isManager || hrApprover) {
-    // Trưởng bộ phận chỉ duyệt đơn của nhóm: tên mục đã đủ. Phòng Nhân sự chỉ duyệt đơn sửa giờ vào – ra: ghi rõ.
-    const sub = isManager && hrApprover ? 'Đơn của nhóm, đơn sửa giờ vào – ra' : isManager ? '' : 'Đơn sửa giờ vào – ra'
-    list.push({ to: 'manage-approvals', icon: Inbox, title: 'Duyệt đơn', todo: t.approvals, sub })
+    const title = isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ'
+    list.push({ to: 'manage-approvals', icon: Inbox, title, todo: t.approvals })
   }
   if (isManager) {
-    list.push({ to: 'manage-team', icon: UsersThree, title: 'Bộ phận', sub: 'Chấm công, phép năm' })
+    list.push({ to: 'manage-team', icon: UsersThree, title: 'Bộ phận' })
     list.push({ to: 'manage-appraisal', icon: Award, title: 'Đánh giá', todo: t.appraisal })
   }
-  if (can('attendance.company')) list.push({ to: 'manage-attendance', icon: Clock, title: 'Chấm công công ty', sub: 'Đi muộn, thiếu giờ, sửa giờ chấm công' })
-  if (allowed(HIRING_ACCESS)) list.push({ to: 'manage-hiring', icon: UserPlus, title: 'Tuyển dụng', todo: t.hiring, sub: 'Đề nghị, hồ sơ ứng tuyển, tin đăng' })
+  if (can('attendance.company')) list.push({ to: 'manage-attendance', icon: Clock, title: 'Chấm công công ty' })
+  if (allowed(HIRING_ACCESS)) list.push({ to: 'manage-hiring', icon: UserPlus, title: 'Tuyển dụng', todo: t.hiring })
   // Cơm trưa: số suất theo ngày để đặt cơm, tổng theo kỳ lương (Phòng Nhân sự, Kế toán).
-  if (allowed(['hr', 'accounts'])) list.push({ to: 'manage-lunch', icon: ForkKnife, title: 'Cơm trưa', sub: 'Số suất theo ngày, trừ lương theo kỳ' })
+  if (allowed(['hr', 'accounts'])) list.push({ to: 'manage-lunch', icon: ForkKnife, title: 'Cơm trưa' })
   // Phiếu xác nhận ngày công: Kế toán hoặc người có quyền chấm công toàn công ty phát hành và theo dõi.
   if (allowed(['attendance.company', 'accounts'])) list.push({ to: 'manage-workdays', icon: ClipboardCheck, title: 'Ngày công', todo: t.workdays })
   // Đơn xin nghỉ việc: người duyệt ba bước, và Kế toán theo dõi phần bàn giao tài chính.
@@ -46,7 +45,7 @@ const items = computed(() => {
     })
   }
   // Ban Giám đốc (quyền employees.manage): danh sách nhân viên, vai trò và quyền.
-  if (can('employees.manage')) list.push({ to: 'manage-employees', icon: UserList, title: 'Nhân viên', sub: 'Vai trò, trưởng bộ phận, quyền trên app' })
+  if (can('employees.manage')) list.push({ to: 'manage-employees', icon: UserList, title: 'Nhân viên' })
   return list
 })
 </script>

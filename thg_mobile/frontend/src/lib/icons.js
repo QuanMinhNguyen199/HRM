@@ -5,7 +5,6 @@
 // Ba icon lịch có vai trò riêng, không dùng lẫn: CalendarDate = ngày trung tính (ngày đăng, lịch nghỉ đang chờ),
 // CalendarClock = lịch nghỉ đã duyệt (có dấu tích), CalendarDays = loại đơn Nghỉ phép.
 export {
-  PhArrowLeft as ArrowLeft,
   PhArrowUpRight as ArrowUpRight,
   PhMedal as Award,
   PhProhibit as Ban,

@@ -107,9 +107,9 @@ function openDecide(d) {
   decideSheet.value.open()
 }
 const DECIDE = {
-  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Duyệt đề nghị', cls: 'btn--primary', done: 'Đã duyệt, giờ bạn có thể đăng tin' },
-  on_hold: { title: 'Tạm hoãn đề nghị', note: 'Lý do tạm hoãn', button: 'Tạm hoãn', cls: 'btn--primary', done: 'Đã tạm hoãn đề nghị' },
-  rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Từ chối đề nghị', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
+  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Xác nhận duyệt', cls: 'btn--primary', done: 'Đã duyệt, giờ bạn có thể đăng tin' },
+  on_hold: { title: 'Tạm hoãn đề nghị', note: 'Lý do tạm hoãn', button: 'Xác nhận tạm hoãn', cls: 'btn--primary', done: 'Đã tạm hoãn đề nghị' },
+  rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Xác nhận từ chối', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
 }
 const d = computed(() => {
   const base = DECIDE[decision.value]

@@ -32,7 +32,7 @@ const issueMeta = (i) => {
   <main id="main" class="page page--with-tabs">
     <States v-if="issues.loading.value && !issues.data.value" kind="loading" :rows="2" />
     <States v-else-if="issues.error.value && !issues.data.value" kind="error" :error="issues.error.value" @retry="issues.run" />
-    <States v-if="!issues.loading.value && !issues.error.value && !issues.data.value?.length" :icon="Newspaper" title="Chưa có bản tin" :text="isHr ? 'Bấm nút tải lên ở góc trên để đăng từ file PDF.' : 'Bản tin sẽ hiện ở đây khi Phòng Nhân sự đăng.'" />
+    <States v-if="!issues.loading.value && !issues.error.value && !issues.data.value?.length" :icon="Newspaper" title="Chưa có bản tin" :text="isHr ? 'Tải file PDF để đăng bản tin.' : ''" />
     <ul v-else-if="issues.data.value?.length" class="issues" role="list">
       <!-- Số mới nhất là khối mực nổi bật kèm "Trong số này"; các số cũ là thẻ xám. Không ảnh minh họa.
            Tên số là link, vùng bấm phủ cả thẻ (stretched link); từng bài trong "Trong số này" là link riêng nằm trên. -->

@@ -137,7 +137,7 @@ async function exportPeriod() {
             <p class="sum__value num"><strong>{{ dayData.count }}</strong> suất</p>
             <p class="meta num">
               <strong v-if="dayData.locked">Đã chốt lúc {{ dayData.cutoff }}.</strong>
-              <template v-else>Chốt lúc {{ dayData.cutoff }}, nhân viên đổi được tới lúc đó.</template>
+              <template v-else>Chốt lúc {{ dayData.cutoff }}.</template>
               {{ dayData.skip }} người không ăn.
             </p>
           </section>
@@ -174,7 +174,7 @@ async function exportPeriod() {
       <States v-else-if="periodError && !periodData" kind="error" :error="periodError" @retry="loadPeriod" />
       <template v-else-if="periodData">
         <section class="card sum" aria-labelledby="p-title">
-          <h2 id="p-title" class="meta">Tổng kỳ lương tháng {{ monthLabel(periodData.month) }}</h2>
+          <h2 id="p-title" class="visually-hidden">Tổng suất ăn theo kỳ lương</h2>
           <p class="sum__value num"><strong>{{ periodData.total }}</strong> suất</p>
           <p class="meta num">
             Công ty hỗ trợ {{ fmtMoney(periodData.total * periodData.price.company) }}

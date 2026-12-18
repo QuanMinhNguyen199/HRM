@@ -21,9 +21,9 @@ const scores = computed(() => {
   const m = mine.value
   if (!m) return []
   return [
-    { key: 'goal', label: 'Mục tiêu', value: m.goalScore, hint: m.goals?.length ? 'Theo tiến độ' : 'Chưa giao' },
-    { key: 'self', label: 'Tự đánh giá', value: m.selfScore, hint: m.selfScore == null ? 'Chưa làm' : 'Bạn tự chấm' },
-    { key: 'fb', label: 'Nhận xét', value: m.feedbackAvg, hint: `${m.feedbackReceived.length} phiếu` },
+    { key: 'goal', label: 'Mục tiêu', value: m.goalScore },
+    { key: 'self', label: 'Tự đánh giá', value: m.selfScore },
+    { key: 'fb', label: 'Nhận xét', value: m.feedbackAvg },
   ].filter((s) => s.value != null) // Ô chưa có điểm bỏ đi: mục Mục tiêu, Tự đánh giá, Nhận xét bên dưới đã nói chưa có.
 })
 const selfTodo = computed(() => mine.value?.status === 'open' && mine.value.selfScore == null)
@@ -88,14 +88,13 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
             <div v-for="s in scores" :key="s.key" class="score">
               <dt>{{ s.label }}</dt>
               <dd>
-                <span class="score__v num">{{ fmtScore(s.value) }}</span><span v-if="s.value != null" class="score__max">/5</span>
-                <span class="score__hint">{{ s.hint }}</span>
+                <span class="score__v num">{{ fmtScore(s.value) }}</span><span class="score__max">/5</span>
               </dd>
             </div>
           </dl>
           <p class="meta">
-            <template v-if="mine.finalScore != null">Điểm tổng: <strong class="num">{{ fmtScore(mine.finalScore) }}/5</strong>, tính theo công thức của kỳ.</template>
-            <template v-else>Điểm tổng có khi kỳ đánh giá khóa, tính theo công thức của kỳ.</template>
+            <template v-if="mine.finalScore != null">Điểm tổng <strong class="num">{{ fmtScore(mine.finalScore) }}/5</strong></template>
+            <template v-else>Điểm tổng có khi kỳ đánh giá khóa.</template>
           </p>
           <RouterLink v-if="!selfTodo" :to="{ name: 'self-appraisal' }" class="btn btn--secondary btn--block">
             {{ mine.status === 'open' ? 'Xem / sửa tự đánh giá' : 'Xem tự đánh giá' }}
@@ -115,7 +114,7 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 
       <section v-if="view === 'received'" aria-labelledby="fb-title">
         <h2 id="fb-title" class="visually-hidden">Nhận xét bạn đã nhận</h2>
-        <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" text="Nhận xét của trưởng bộ phận và đồng nghiệp sẽ hiện ở đây." />
+        <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" />
         <template v-else>
 
           <div class="group">
@@ -177,7 +176,6 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 .score dd { margin: 0; }
 .score__v { font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
 .score__max { color: var(--text-3); font-weight: 600; margin-inline-start: 1px; }
-.score__hint { display: block; font-size: var(--fs-meta); color: var(--text-3); line-height: var(--lh-meta); }
 .cycle .btn { margin-block-start: 4px; }
 
 .fb { margin: 0; padding: 14px 16px; }

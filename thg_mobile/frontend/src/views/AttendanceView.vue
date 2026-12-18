@@ -125,7 +125,7 @@ const sel = computed(() => byDate.value.get(selected.value))
   <main id="main" class="page">
     <States v-if="loading && !data" kind="loading" :rows="6" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
-    <States v-else-if="!data?.length" :icon="Clock" title="Chưa có dữ liệu chấm công" text="Giờ vào – ra từ máy chấm công sẽ hiện ở đây." />
+    <States v-else-if="!data?.length" :icon="Clock" title="Chưa có dữ liệu chấm công" />
     <template v-else>
 
       <!-- Quỹ đi muộn: con số cần nhìn nhất của màn này. -->
@@ -192,7 +192,7 @@ const sel = computed(() => byDate.value.get(selected.value))
         <div v-if="sel" class="detail" aria-live="polite">
           <div class="detail__head">
             <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
-            <StatusChip :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
+            <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
           </div>
           <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
           <dl v-if="sel.status !== 'wfh' && sel.status !== 'leave' && sel.status !== 'holiday'" class="detail__times num">
@@ -227,7 +227,7 @@ const sel = computed(() => byDate.value.get(selected.value))
         <div class="group">
           <div v-for="a in attention" :key="a.date" class="item">
             <span class="item__title num">{{ fmtDateShort(a.date) }}</span>
-            <StatusChip :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
+            <StatusChip v-if="a.status !== 'working'" :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
             <span v-if="attentionLine(a)" class="item__line num">{{ attentionLine(a) }}</span>
             <span v-if="attentionNote(a)" class="item__meta">{{ attentionNote(a) }}</span>
           </div>

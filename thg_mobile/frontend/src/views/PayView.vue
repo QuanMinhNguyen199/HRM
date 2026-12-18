@@ -33,7 +33,7 @@ const lineOf = (p) => [
 </script>
 
 <template>
-  <AppBar title="Lương" :back="{ name: 'profile' }" />
+  <AppBar title="Lương và ngày công" :back="{ name: 'profile' }" />
   <main id="main" class="page">
     <States v-if="loading && !data" kind="loading" :rows="3" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />

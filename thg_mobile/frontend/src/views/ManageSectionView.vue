@@ -31,7 +31,7 @@ const isManager = hasRole('manager')
 // Ai duyệt đề nghị tuyển dụng: Phòng Nhân sự (quyền requisitions.decide) ở bước đầu, Ban Giám đốc ở bước cuối.
 const reqDecider = can('requisitions.decide') || hasRole('director')
 const showApplicants = isManager || can('applicants.manage')
-const SECTION_TITLES = { approvals: 'Duyệt đơn', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
+const SECTION_TITLES = { approvals: isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
 const tab = computed(() => route.meta.section)
 // Chấm công toàn công ty: nút tải Excel nằm ở thanh trên, trạng thái lấy từ bảng chấm công (tháng, bộ phận đang lọc).
 const board = ref(null)
@@ -42,8 +42,6 @@ const is = (s) => tab.value === s
 // của toàn công ty (14/12/2026).
 const hrApprover = can('attendance.company')
 const approvals = useAsync(() => ((isManager || hrApprover) && is('approvals') ? api.listApprovals() : null))
-const apEmptyText = isManager && hrApprover ? 'Đơn mới của nhóm và đơn sửa giờ vào – ra sẽ hiện ở đây.'
-  : isManager ? 'Đơn mới của nhóm sẽ hiện ở đây.' : 'Đơn sửa giờ vào – ra mới của nhân viên sẽ hiện ở đây.'
 const team = useAsync(() => (isManager && is('team') ? api.getTeam() : null))
 const teamAppraisal = useAsync(() => (isManager && is('appraisal') ? api.getTeamAppraisals() : null))
 // Nhóm theo việc của người quản lý: cần nhận xét trước, rồi đã nhận xét, cuối cùng là người chưa vào kỳ.
@@ -237,7 +235,7 @@ const reqChip = (r) => {
         <Segmented v-model="apView" :options="apOptions" legend="Nhóm đơn" class="switch" />
         <section v-if="apView === 'pending'" aria-labelledby="p-title">
           <h2 id="p-title" class="visually-hidden">Chờ bạn duyệt</h2>
-          <States v-if="!pendingCount" :icon="Inbox" title="Không có đơn chờ duyệt" :text="apEmptyText" />
+          <States v-if="!pendingCount" :icon="Inbox" title="Không có đơn chờ duyệt" />
           <template v-else>
             <!-- Chọn tất cả + số đơn. Ô chọn tất cả ở trạng thái lửng khi mới chọn một phần. -->
             <div v-if="selectable.length || someNotBulk" class="sel-head">
@@ -272,7 +270,7 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="d-title">
           <h2 id="d-title" class="visually-hidden">Đã xử lý gần đây</h2>
-          <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn đã xử lý" text="Đơn đã duyệt hoặc từ chối sẽ hiện ở đây." />
+          <States v-if="!approvals.data.value.processed.length" :icon="Inbox" title="Chưa có đơn đã xử lý" />
           <div v-else class="group">
             <RouterLink v-for="r in apShown" :key="r.id" :to="{ name: 'approval-detail', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
@@ -361,7 +359,7 @@ const reqChip = (r) => {
           v-else-if="!jobs.data.value?.length"
           :icon="BriefcaseBusiness"
           title="Chưa có vị trí đang tuyển"
-          :text="canPostJobs ? 'Bấm + ở góc trên, hoặc mở đề nghị tuyển dụng đã duyệt ở phần Đề nghị.' : 'Tin tuyển dụng sẽ hiện ở đây khi Phòng Nhân sự đăng.'"
+          :text="canPostJobs ? 'Có thể đăng tin từ đề nghị đã duyệt.' : ''"
         />
         <div v-else class="group">
           <RouterLink v-for="j in jobs.data.value" :key="j.id" :to="{ name: 'job', params: { id: j.id } }" class="item">
@@ -389,7 +387,7 @@ const reqChip = (r) => {
         <!-- Việc của bạn: một nhóm cho mỗi việc, tiêu đề nhóm đã nói việc gì nên dòng không cần chip. -->
         <section v-if="reqView === 'mine'" aria-labelledby="h-mine">
           <h2 id="h-mine" class="visually-hidden">Việc của bạn</h2>
-          <States v-if="!reqTasks.length" :icon="UserPlus" title="Không có việc cần làm" text="Đề nghị chờ bạn duyệt hoặc chờ đăng tin sẽ hiện ở đây." />
+          <States v-if="!reqTasks.length" :icon="UserPlus" title="Không có việc cần làm" />
           <section v-for="(g, index) in reqTasks" :key="g.key" class="task" :aria-labelledby="`rt-${g.key}`">
             <div class="section__head">
               <h3 :id="`rt-${g.key}`" class="grp__title">{{ g.title }}</h3>
@@ -419,7 +417,7 @@ const reqChip = (r) => {
             v-if="!openOthers.length"
             :icon="UserPlus"
             :title="reqDecider ? 'Không có đề nghị nào ở bước khác' : 'Chưa có đề nghị nào đang chờ'"
-            :text="reqDecider ? 'Đề nghị đang chờ người khác duyệt hoặc tạm hoãn sẽ hiện ở đây.' : 'Bấm + ở góc trên để gửi đề nghị tuyển dụng cho Phòng Nhân sự.'"
+            :text="reqDecider ? '' : 'Bấm + để gửi đề nghị cho Phòng Nhân sự.'"
           />
           <div v-else class="group">
             <RouterLink v-for="r in openOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
@@ -436,7 +434,7 @@ const reqChip = (r) => {
 
         <section v-else aria-labelledby="h-done">
           <h2 id="h-done" class="visually-hidden">Đã xử lý</h2>
-          <States v-if="!processedOthers.length" :icon="UserPlus" title="Chưa có đề nghị đã xử lý" text="Đề nghị đã duyệt hoặc từ chối sẽ hiện ở đây." />
+          <States v-if="!processedOthers.length" :icon="UserPlus" title="Chưa có đề nghị đã xử lý" />
           <div v-else class="group">
             <RouterLink v-for="r in processedOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
               <span class="item__title">{{ r.designation }}</span>
@@ -500,8 +498,8 @@ const reqChip = (r) => {
     </div>
   </div>
 
-  <BottomSheet ref="bulkSheet" :title="bulkDecision === 'rejected' ? `Từ chối ${selectedRows.length} đơn` : `Duyệt ${selectedRows.length} đơn`">
-    <p class="lead bulk-lead">Đơn của {{ bulkNames }}.</p>
+  <BottomSheet ref="bulkSheet" title="Đơn đã chọn">
+    <p class="lead bulk-lead">{{ selectedRows.length }} đơn của {{ bulkNames }}.</p>
     <div class="field">
       <label class="field__label" for="bulk-note">
         {{ bulkDecision === 'rejected' ? 'Lý do từ chối' : 'Ghi chú' }}
@@ -514,7 +512,7 @@ const reqChip = (r) => {
     <template #footer>
       <button type="button" class="btn btn--block" :class="bulkDecision === 'rejected' ? 'btn--danger' : 'btn--primary'" :disabled="bulkBusy" @click="confirmBulk">
         <LoaderCircle v-if="bulkBusy" :size="18" class="spin" aria-hidden="true" />
-        {{ bulkDecision === 'rejected' ? `Từ chối ${selectedRows.length} đơn` : `Duyệt ${selectedRows.length} đơn` }}
+        {{ bulkDecision === 'rejected' ? 'Xác nhận từ chối' : 'Xác nhận duyệt' }}
       </button>
     </template>
   </BottomSheet>

@@ -76,7 +76,6 @@ const options = computed(() => [
           v-if="!groups.length"
           :icon="FileText"
           :title="filter === 'open' ? 'Không có đơn chờ duyệt' : filter === 'done' ? 'Chưa có đơn đã xử lý' : 'Chưa có đơn'"
-          text="Đơn bạn gửi sẽ hiện ở đây."
         />
         <div v-for="[month, items] in groups" :key="month" class="month">
           <h3 class="month__title">{{ month }}</h3>

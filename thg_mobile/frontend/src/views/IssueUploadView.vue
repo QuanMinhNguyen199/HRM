@@ -170,10 +170,6 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
     </section>
 
     <template v-else-if="phase === 'preview' && draft">
-      <p class="notice notice--info preview-note" role="status">
-        Chưa đăng. Kiểm tra tên và các bài rồi bấm Đăng bản tin.
-      </p>
-
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="preview-title">Tên bản tin <span class="field__req" aria-hidden="true">*</span></label>
@@ -227,7 +223,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
 
     <section v-else-if="phase === 'published' && result" class="progress" aria-live="polite">
       <p>Đã đăng <strong>{{ result.title }}</strong></p>
-      <p class="meta num">{{ result.parse === 'text' ? `${result.articleCount} bài` : 'Dạng ảnh trang' }} · nhân viên xem được ở mục Tin tức</p>
+      <p class="meta num">{{ result.parse === 'text' ? `${result.articleCount} bài` : 'Dạng ảnh trang' }}</p>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" @click="reset">Đăng thêm</button>
         <RouterLink :to="{ name: 'issue', params: { id: result.id } }" class="btn btn--primary">Xem bản tin</RouterLink>
@@ -283,7 +279,6 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
 .step--error { color: var(--rejected-text); font-weight: 500; }
 .step--error .step__icon { background: var(--rejected-bg); }
 
-.preview-note { margin-block-end: 12px; }
 .form-card .meta { margin-block-start: 8px; }
 .arts-hint { padding-inline: 4px; margin-block: -4px 8px; }
 .arts { list-style: none; padding: 0; }

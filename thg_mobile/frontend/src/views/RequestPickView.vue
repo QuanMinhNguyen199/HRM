@@ -47,7 +47,7 @@ async function next() {
             </span>
             <span class="row__body">
               <span class="row__title">{{ k.label }}</span>
-              <span class="row__sub">{{ k.desc }}</span>
+              <span v-if="k.desc" class="row__sub">{{ k.desc }}</span>
             </span>
             <input v-model="kind" type="radio" name="kind" :value="k.key" class="radio-dot" />
           </label>

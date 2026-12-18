@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, WifiOff } from '@/lib/icons.js'
+import { ChevronLeft, WifiOff } from '@/lib/icons.js'
 import { session } from '@/stores/session.js'
 
 const props = defineProps({
@@ -51,8 +51,8 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disc
       Mất kết nối mạng. Dữ liệu có thể chưa mới nhất.
     </div>
     <div class="appbar__inner">
-      <button v-if="back" type="button" class="icon-btn appbar__back" aria-label="Quay lại" @click="goBack">
-        <ArrowLeft :size="24" aria-hidden="true" />
+      <button v-if="back" type="button" class="icon-btn icon-btn--plain appbar__back" aria-label="Quay lại" @click="goBack">
+        <ChevronLeft :size="24" weight="regular" aria-hidden="true" />
       </button>
       <component :is="heading ? 'h1' : 'p'" class="appbar__title"><slot name="title">{{ title }}</slot></component>
       <div class="appbar__actions"><slot name="actions" /></div>

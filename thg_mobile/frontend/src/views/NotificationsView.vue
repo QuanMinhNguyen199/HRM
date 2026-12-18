@@ -77,17 +77,17 @@ async function markAll() {
   <AppBar title="Thông báo" :back="{ name: 'home' }">
     <template #actions>
       <!-- Icon hai dấu tích là quy ước quen thuộc cho "đọc hết"; tên đầy đủ có trong aria-label và title. -->
-      <button v-if="unread" type="button" class="icon-btn" :disabled="marking" aria-label="Đánh dấu tất cả đã đọc" title="Đánh dấu tất cả đã đọc" @click="markAll">
-        <CheckCheck :size="24" aria-hidden="true" />
+      <button v-if="unread" type="button" class="icon-btn icon-btn--plain" :disabled="marking" aria-label="Đánh dấu tất cả đã đọc" title="Đánh dấu tất cả đã đọc" @click="markAll">
+        <CheckCheck :size="24" weight="regular" aria-hidden="true" />
       </button>
     </template>
   </AppBar>
   <main id="main" class="page">
     <States v-if="loading && !data" kind="loading" />
     <States v-else-if="error && !data" kind="error" :error="error" @retry="run" />
-    <States v-else-if="!data?.length" :icon="Bell" title="Chưa có thông báo" text="Kết quả duyệt đơn và việc cần làm sẽ hiện ở đây." />
+    <States v-else-if="!data?.length" :icon="Bell" title="Chưa có thông báo" />
     <template v-else>
-      <p class="meta num unread-note" role="status">{{ unread ? `${unread} thông báo chưa đọc` : 'Đã đọc hết thông báo' }}</p>
+      <p :class="unread ? 'meta num unread-note' : 'visually-hidden'" role="status">{{ unread ? `${unread} thông báo chưa đọc` : 'Đã đọc hết thông báo' }}</p>
       <ul class="group list" role="list">
         <li v-for="n in data" :key="n.id">
           <button type="button" class="row row--has-icon n" :class="{ 'n--unread': !n.read }" @click="open(n)">
@@ -107,7 +107,6 @@ async function markAll() {
 </template>
 
 <style scoped>
-.count { padding: 0 4px 10px; }
 .unread-note { margin-block-end: 12px; }
 .list { list-style: none; padding: 0; margin: 0; }
 .n { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }

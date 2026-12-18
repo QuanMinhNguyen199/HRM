@@ -106,9 +106,7 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
       v-if="!rows.length"
       :icon="UserList"
       :title="isHr ? (job ? 'Tin này chưa có hồ sơ nào' : 'Chưa có hồ sơ ứng tuyển nào') : 'Chưa có ứng viên nào cần bạn xem'"
-      :text="isHr
-        ? 'Hồ sơ nhận qua email hoặc người giới thiệu thì bấm + ở góc trên để thêm.'
-        : 'Ứng viên đạt vòng hồ sơ cho vị trí bạn đề nghị tuyển sẽ hiện ở đây.'"
+      :text="isHr ? 'Bấm + để thêm hồ sơ từ email hoặc người giới thiệu.' : ''"
     />
     <template v-else>
       <FilterChips v-if="chipOptions.length > 1" v-model="view" :options="chipOptions" legend="Nhóm hồ sơ" />

@@ -8,9 +8,9 @@ import { halfText, halfFrame, HALF_SESSIONS } from './attendance.js'
 // Không có đơn đổi ca: THG không có chính sách làm ngoài giờ hành chính, làm thêm gửi đơn OT (người dùng chốt 14/12/2026).
 export const REQUEST_KINDS = {
   leave: { key: 'leave', desc: 'Cả ngày hoặc nửa ngày', title: 'Đơn nghỉ phép', label: 'Nghỉ phép', verb: 'Gửi đơn nghỉ', icon: CalendarDays, doctype: 'Leave Application', route: 'leave-new' },
-  wfh: { key: 'wfh', desc: 'Theo ngày', title: 'Đơn công tác / làm từ xa', label: 'Công tác / Làm từ xa', verb: 'Gửi đơn', icon: Laptop, doctype: 'Attendance Request', route: 'request-new' },
+  wfh: { key: 'wfh', title: 'Đơn công tác / làm từ xa', label: 'Công tác / Làm từ xa', verb: 'Gửi đơn', icon: Laptop, doctype: 'Attendance Request', route: 'request-new' },
   checkin: { key: 'checkin', desc: 'Quên chấm công hoặc máy chấm công lỗi', title: 'Đơn sửa giờ vào – ra', label: 'Sửa giờ vào – ra', verb: 'Gửi đơn sửa giờ', icon: Clock, doctype: 'THG Checkin Correction', route: 'request-new' },
-  ot: { key: 'ot', desc: 'Làm thêm ngoài giờ hành chính', title: 'Đơn làm thêm giờ (OT)', label: 'Làm thêm giờ (OT)', verb: 'Gửi đơn OT', icon: Timer, doctype: 'THG Overtime Request', route: 'request-new' },
+  ot: { key: 'ot', title: 'Đơn làm thêm giờ (OT)', label: 'Làm thêm giờ (OT)', verb: 'Gửi đơn OT', icon: Timer, doctype: 'THG Overtime Request', route: 'request-new' },
 }
 export const KIND_LIST = Object.values(REQUEST_KINDS)
 

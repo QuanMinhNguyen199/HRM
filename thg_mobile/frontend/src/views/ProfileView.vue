@@ -83,12 +83,12 @@ async function resetDemo() {
         </RouterLink>
         <RouterLink :to="{ name: 'pay' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><Wallet :size="20" /></span>
-          <span class="row__body"><span class="row__title">Lương</span><span class="row__sub">Ngày công và phiếu lương theo kỳ</span></span>
+          <span class="row__body"><span class="row__title">Lương và ngày công</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
         <RouterLink :to="{ name: 'lunch' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><ForkKnife :size="20" /></span>
-          <span class="row__body"><span class="row__title">Cơm trưa</span><span class="row__sub">Đăng ký theo ngày, trừ lương cuối kỳ</span></span>
+          <span class="row__body"><span class="row__title">Cơm trưa</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
         <RouterLink :to="{ name: 'holidays' }" class="row row--has-icon">
@@ -114,7 +114,7 @@ async function resetDemo() {
       <div class="group">
         <button v-if="!standalone" type="button" class="row row--has-icon row--btn" @click="installSheet.open()">
           <span class="row__icon" aria-hidden="true"><Smartphone :size="20" /></span>
-          <span class="row__body"><span class="row__title">Cài app vào màn hình chính</span><span class="row__sub">Mở như app, không cần trình duyệt</span></span>
+          <span class="row__body"><span class="row__title">Cài app vào màn hình chính</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </button>
         <button v-if="api.isDemo" type="button" class="row row--has-icon row--btn" @click="resetDemo">

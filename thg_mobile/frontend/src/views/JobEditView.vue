@@ -155,7 +155,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
         <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục nội dung bạn đang soạn dở.
       </p>
       <p v-if="requisition" class="notice notice--info">
-        Tạo từ đề nghị {{ requisition.id }} của {{ requisition.requestedBy }}. Kiểm tra lại trước khi đăng.
+        Tạo từ đề nghị {{ requisition.id }} của {{ requisition.requestedBy }}.
       </p>
 
       <div class="form-card">

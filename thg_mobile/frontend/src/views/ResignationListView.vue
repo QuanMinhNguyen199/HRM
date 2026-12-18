@@ -114,7 +114,7 @@ const meta = (r) => [
       <!-- Việc của bạn: một nhóm cho mỗi việc, tiêu đề nhóm đã nói việc gì nên dòng không cần chip. -->
       <section v-if="view === 'todo'" aria-labelledby="g-title">
         <h2 id="g-title" class="visually-hidden">{{ GROUPS.todo.label }}</h2>
-        <States v-if="!hasTasks" :icon="DoorOpen" :title="GROUPS.todo.empty" text="Đơn cần bạn duyệt, hẹn phỏng vấn hoặc kiểm bàn giao sẽ hiện ở đây." />
+        <States v-if="!hasTasks" :icon="DoorOpen" :title="GROUPS.todo.empty" />
 
         <section v-if="decideRows.length" class="task" aria-labelledby="t-decide">
           <h3 id="t-decide" class="task__title">Chờ bạn duyệt</h3>

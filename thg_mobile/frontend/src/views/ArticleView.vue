@@ -72,7 +72,6 @@ const to = (x) => ({ name: 'article', params: { id: issue.value.id, article: x.i
           <ChevronRight :size="22" class="next__chev" aria-hidden="true" />
         </RouterLink>
         <div v-else class="end">
-          <p>Đây là bài cuối của số này.</p>
           <RouterLink :to="{ name: 'issue', params: { id: issue.id } }" class="end__link">Về danh sách bài</RouterLink>
         </div>
         <RouterLink v-if="prev" :to="to(prev)" class="prev" replace>
@@ -119,7 +118,7 @@ const to = (x) => ({ name: 'article', params: { id: issue.value.id, article: x.i
 .next__by { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--on-ink-2); }
 .next__chev { position: absolute; inset-inline-end: 18px; inset-block-start: 50%; translate: 0 -50%; color: var(--on-ink-2); }
 
-.end { padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); display: grid; gap: 4px; justify-items: start; }
+.end { padding: 8px 20px; border-radius: var(--r-lg); background: var(--surface); }
 .end__link { display: inline-flex; align-items: center; min-block-size: var(--target-size); font-weight: 600; color: var(--ink); }
 
 .prev {

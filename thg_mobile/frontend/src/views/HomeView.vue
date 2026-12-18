@@ -98,8 +98,8 @@ async function toggleLunch(e) {
       <span class="visually-hidden"> · Trang chủ</span>
     </template>
     <template #actions>
-      <RouterLink :to="{ name: 'notifications' }" class="icon-btn" :aria-label="session.unread ? `Thông báo, ${session.unread} chưa đọc` : 'Thông báo'">
-        <Bell :size="24" aria-hidden="true" />
+      <RouterLink :to="{ name: 'notifications' }" class="icon-btn icon-btn--plain" :aria-label="session.unread ? `Thông báo, ${session.unread} chưa đọc` : 'Thông báo'">
+        <Bell :size="24" weight="regular" aria-hidden="true" />
         <span v-if="session.unread" class="dot" aria-hidden="true" />
       </RouterLink>
     </template>

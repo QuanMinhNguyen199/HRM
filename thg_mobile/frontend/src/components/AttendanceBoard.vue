@@ -38,29 +38,15 @@ const isToday = computed(() => date.value === today)
 
 const GROUPS = [
   { key: 'late', title: 'Đi muộn' },
-  { key: 'absent', title: 'Chưa chấm công' },
+  { key: 'absent', title: 'Chưa chấm công vào' },
   { key: 'short', title: 'Về sớm, thiếu giờ ra' },
 ]
 const rows = computed(() => day.data.value?.rows ?? [])
 const groups = computed(() => GROUPS.map((g) => ({ ...g, rows: rows.value.filter((r) => r.group === g.key) })).filter((g) => g.rows.length))
 const rest = computed(() => rows.value.filter((r) => ['ok', 'off', 'waiting'].includes(r.group)))
-const waiting = computed(() => rows.value.filter((r) => r.group === 'waiting').length)
-// Dòng tóm tắt dưới "Những người còn lại": ai có mặt, làm từ xa, nghỉ (thay khối số "Hôm nay" cũ ở tab Bộ phận).
-const restLine = computed(() => {
-  const c = (f) => rest.value.filter(f).length
-  return [
-    [c((r) => r.group === 'ok'), 'có mặt'],
-    [c((r) => r.group === 'waiting'), 'chưa tới giờ tính muộn'],
-    [c((r) => r.status === 'wfh'), 'làm từ xa'],
-    [c((r) => r.group === 'off' && r.status !== 'wfh' && r.status !== 'holiday'), 'nghỉ phép'],
-    [c((r) => r.status === 'holiday'), 'nghỉ theo lịch'],
-  ].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(' · ')
-})
-// Số người có trong ngày. Từng nhóm đã có tiêu đề riêng nên dòng tóm tắt không đếm lại theo nhóm (16/12/2026).
-const flagged = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
+const waitingForClockIn = computed(() => isToday.value && rest.value.some((r) => r.group === 'waiting'))
 
 const allowance = computed(() => month.data.value?.allowance ?? 120)
-const leftOf = (r) => Math.max(0, allowance.value - (r.monthShort ?? 0))
 function line(r) {
   // holiday: ngày nghỉ trong lịch nghỉ của công ty (Holiday List trên Frappe). Bản minh họa không có ngày này.
   if (r.group === 'off') return r.status === 'wfh' ? 'Làm từ xa' : r.status === 'holiday' ? 'Ngày nghỉ theo lịch công ty' : 'Nghỉ phép'
@@ -68,20 +54,20 @@ function line(r) {
   // Nghỉ nửa ngày đã duyệt: ghi buổi nghỉ và giờ thực tế, không ghi số phút muộn, sớm.
   if (isHalfStatus(r.status)) {
     parts.push(r.half?.session ? `${halfOff(r.half.session)} ${halfFrame(r.half.session)}` : 'Nghỉ nửa ngày, chưa xác định buổi')
-    parts.push(r.in ? `Vào ${r.in}` : 'chưa có giờ vào')
+    if (r.in) parts.push(`Vào ${r.in}`)
+    else if (r.group !== 'absent') parts.push('chưa có giờ vào')
     if (r.out) parts.push(`Ra ${r.out}`)
     else if (r.in && r.group === 'short') parts.push('thiếu giờ ra')
     if (r.pendingFix) parts.push('đơn sửa giờ chờ duyệt')
     return parts.join(' · ')
   }
-  if (!r.in) parts.push(isToday.value ? 'Chưa có giờ vào' : 'Không có giờ vào')
-  else {
+  if (r.in) {
     parts.push(`Vào ${r.in}`)
     if (r.out) parts.push(`Ra ${r.out}`)
     if (r.lateMinutes) parts.push(`muộn ${r.lateMinutes} phút`)
     if (r.earlyMinutes) parts.push(`về sớm ${r.earlyMinutes} phút`)
     if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công ${requiredOutLabel(r)}` : `đủ công lúc ${requiredOutLabel(r)}`) : 'thiếu giờ ra')
-  }
+  } else if (r.group !== 'absent') parts.push(isToday.value ? 'Chưa có giờ vào' : 'Không có giờ vào')
   // Đơn đang chờ không miễn giờ, chỉ ghi chú để người xem biết.
   if (r.pendingFix) parts.push('đơn sửa giờ chờ duyệt')
   if (r.pendingLeave) parts.push(r.pendingLeave.kind === 'full' ? 'đơn nghỉ chờ duyệt' : `đơn ${halfOff(r.pendingLeave.session).toLowerCase()} chờ duyệt`)
@@ -95,7 +81,6 @@ const FIRST = 5
 const showAll = ref(false)
 const used = computed(() => (month.data.value?.rows ?? []).filter((r) => r.total > 0).sort((a, b) => b.total - a.total))
 const shown = computed(() => (showAll.value ? used.value : used.value.slice(0, FIRST)))
-const overCount = computed(() => used.value.filter((r) => r.over).length)
 const monthLine = (r) => (r.over ? `Vượt quỹ ${fmtDuration(r.over)}` : `Đã dùng ${fmtDuration(r.used)}, còn ${fmtDuration(allowance.value - r.used)}`)
 function monthMeta(r) {
   const parts = []
@@ -163,12 +148,7 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
       <States v-if="day.loading.value && !day.data.value" kind="loading" :rows="3" />
       <States v-else-if="day.error.value" kind="error" :error="day.error.value" @retry="day.run" />
       <template v-else-if="day.data.value">
-        <!-- Ngày không có ai bất thường: chỉ một câu (khối .calm bên dưới), dòng tóm tắt này không nhắc lại. -->
-        <p v-if="!rows.length || flagged || (isToday && waiting)" class="meta chips-meta num">
-          <template v-if="!rows.length">Chưa có ai trong danh sách.</template>
-          <template v-else-if="flagged"><strong>{{ flagged }}</strong> trên {{ rows.length }} người cần chú ý</template>
-          <template v-if="isToday && waiting"><br v-if="!rows.length || flagged" />{{ waiting }} người chưa chấm vào, trước 9:00 chưa tính muộn.</template>
-        </p>
+        <States v-if="!rows.length" title="Chưa có ai trong danh sách" />
 
         <section v-for="g in groups" :key="g.key" class="grp" :aria-labelledby="`grp-${g.key}`">
           <h3 :id="`grp-${g.key}`" class="grp__title">{{ g.title }}</h3>
@@ -179,21 +159,18 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
               <StatusChip v-if="r.adjusted" tone="neutral" label="Đã sửa" />
               <ChevronRight v-else-if="canEdit" :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line">{{ subOf(r) }}</span>
-              <span class="item__meta num">
-                <strong>{{ line(r) }}</strong><template v-if="r.monthShort"> · quỹ tháng {{ r.monthShort >= allowance ? 'đã hết' : `còn ${fmtDuration(leftOf(r))}` }}</template>
-              </span>
+              <span v-if="line(r)" class="item__meta num"><strong>{{ line(r) }}</strong></span>
               <span v-if="canEdit" class="visually-hidden">, sửa giờ</span>
             </component>
           </div>
         </section>
 
-        <p v-if="rows.length && !groups.length" class="calm"><CircleCheck :size="20" aria-hidden="true" /><span class="num">Không ai đi muộn, vắng không phép hay thiếu giờ ra trong {{ rows.length }} người.</span></p>
+        <p v-if="rows.length && !groups.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Không có trường hợp cần lưu ý</p>
 
         <!-- Những người còn lại: thu gọn. Phòng Nhân sự vẫn mở ra để sửa giờ của bất kỳ ai trong ngày. -->
         <details v-if="rest.length" class="rest">
-          <summary class="rest__sum">
-            <span class="rest__text"><span class="rest__title">Những người còn lại</span><span v-if="restLine" class="rest__meta num">{{ restLine }}</span></span>
-          </summary>
+          <summary class="rest__sum">Những người còn lại</summary>
+          <p v-if="waitingForClockIn" class="meta rest__rule">Chấm công vào sau 9:00 mới tính đi muộn.</p>
           <div class="group">
             <component :is="canEdit && r.group !== 'off' ? 'button' : 'div'" v-for="r in rest" :key="r.employee.id" :type="canEdit && r.group !== 'off' ? 'button' : undefined" class="item" :class="{ 'item--btn': canEdit && r.group !== 'off' }" @click="canEdit && r.group !== 'off' && edit(r)">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
@@ -213,9 +190,6 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
       <States v-if="month.loading.value && !month.data.value" kind="loading" :rows="2" />
       <States v-else-if="month.error.value" kind="error" :error="month.error.value" @retry="month.run" />
       <template v-else-if="month.data.value">
-        <p v-if="used.length" class="meta chips-meta num">
-          <strong v-if="overCount">{{ overCount }} người đã hết quỹ</strong><template v-if="overCount">, </template>{{ used.length }} người đã dùng quỹ.
-        </p>
         <p v-if="!used.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Chưa ai dùng quỹ.</p>
         <div v-else class="group">
           <div v-for="r in shown" :key="r.employee.id" class="item">
@@ -253,10 +227,9 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
   padding: 8px 4px; font-weight: 600; cursor: pointer; list-style: none;
 }
 .rest__sum::-webkit-details-marker { display: none; }
-.rest__sum::after { content: ''; inline-size: 8px; block-size: 8px; border: solid var(--text-3); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-inline-end: 6px; transition: transform var(--dur) var(--ease-out); }
+.rest__sum::after { content: ''; flex: none; inline-size: 8px; block-size: 8px; border: solid var(--text-3); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-inline-end: 6px; transition: transform var(--dur) var(--ease-out); }
 .rest[open] .rest__sum::after { transform: rotate(-135deg); }
-.rest__text { display: grid; gap: 2px; }
-.rest__meta { font-weight: 400; font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-2); }
+.rest__rule { margin: 0 4px 8px; }
 .more {
   display: flex; align-items: center; justify-content: center; inline-size: 100%;
   min-block-size: var(--target-size); padding: 4px 12px; border: 0; border-radius: calc(var(--r-lg) - 4px);

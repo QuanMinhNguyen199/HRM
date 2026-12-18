@@ -77,7 +77,6 @@ async function save() {
     <form v-else-if="data" id="self-form" novalidate class="stack" @submit.prevent="save">
       <header class="intro">
         <h1 class="intro__title">{{ data.mine.cycle }}</h1>
-        <p class="lead">Chấm từng tiêu chí theo thang 1–5.</p>
       </header>
 
       <p v-if="guard.restored.value && !locked" class="notice notice--info">

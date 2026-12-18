@@ -6,12 +6,11 @@ import { computed, watch } from 'vue'
 import { ChevronRight, ClipboardCheck } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
-import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { fmtNumber, initials } from '@/lib/format.js'
-import { WD_STATUS, monthLabel } from '@/lib/workdays.js'
+import { monthLabel } from '@/lib/workdays.js'
 
 const periods = useAsync(() => api.listWorkdayPeriods())
 // Các kỳ đã có phiếu, cộng kỳ vừa kết thúc (phòng khi job chưa chạy).
@@ -70,8 +69,7 @@ const workLine = (r) => [
             <RouterLink v-for="r in g.rows" :key="r.id" :to="{ name: 'workday', params: { id: r.id } }" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
               <span class="item__title">{{ r.employee.name }}</span>
-              <StatusChip v-if="g.key === 'disputed'" :tone="WD_STATUS.disputed.tone" :label="WD_STATUS.disputed.label" />
-              <ChevronRight v-else :size="20" class="row__chev item__end" aria-hidden="true" />
+              <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
               <span v-if="workLine(r)" class="item__line num">{{ workLine(r) }}</span>
               <span v-if="r.note" class="item__meta note">{{ r.note }}</span>
             </RouterLink>
