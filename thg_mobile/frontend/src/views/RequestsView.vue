@@ -9,7 +9,7 @@ import { useQueryState } from '@/composables/useQueryState.js'
 import { useProgressiveList } from '@/composables/useProgressiveList.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { REQUEST_KINDS, requestRow, mixedKinds } from '@/lib/requests.js'
+import { REQUEST_KINDS, requestRow } from '@/lib/requests.js'
 import { relativeTime, instantToDate, fmtDate } from '@/lib/dates.js'
 import { RES_STATUS } from '@/lib/resignation.js'
 import { FEATURES } from '@/lib/features.js'
@@ -22,8 +22,6 @@ const myResign = computed(() => resign.data.value?.mine ?? [])
 // Nhóm đang chọn lưu ở ?nhom= để mở một đơn rồi quay lại vẫn đúng nhóm.
 const filter = useQueryState('nhom', ['all', 'open', 'done'], 'all')
 const filtered = computed(() => (data.value ?? []).filter((r) => filter.value === 'all' || (filter.value === 'open' ? r.status === 'open' : r.status !== 'open')))
-// Mọi đơn đang lọc cùng một loại thì bỏ icon loại đơn.
-const mixed = computed(() => mixedKinds(filtered.value))
 // Vẽ dần khi cuộn (useProgressiveList), rồi mới chia theo tháng.
 const { shown: visible, more, sentinel, supported, loadMore } = useProgressiveList(filtered, { resetOn: filter })
 const groups = computed(() => {
@@ -84,7 +82,8 @@ const options = computed(() => [
           <h3 class="month__title">{{ month }}</h3>
           <div class="group">
             <RouterLink v-for="r in items" :key="r.id" :to="{ name: 'request', params: { id: r.id } }" class="item">
-              <span v-if="mixed" class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
+              <!-- Dòng đơn luôn có icon loại đơn, kể cả khi mọi đơn đang lọc cùng loại (người dùng 18/12/2026). -->
+              <span class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
               <span class="item__title">{{ requestRow(r).title }}</span>
               <!-- Đang lọc "Chờ duyệt" thì trạng thái giống nhau ở mọi dòng, đã nói ở tab: không gắn chip. -->
               <StatusChip v-if="filter !== 'open'" :status="r.status" />

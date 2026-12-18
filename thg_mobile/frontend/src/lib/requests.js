@@ -82,11 +82,6 @@ export function requestRow(r) {
   return { title: r.fields.leaveType, when, detail: rest }
 }
 
-// Icon loại đơn chỉ giúp khi danh sách có nhiều loại; mọi dòng cùng một loại thì bỏ icon.
-export function mixedKinds(list) {
-  return new Set((list ?? []).map((r) => r.kind)).size > 1
-}
-
 // Dòng thời gian trên danh sách đơn: nửa ngày một buổi ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", bỏ khung giờ
 // (khung giờ của buổi cố định, có trong chi tiết đơn). Trường hợp khác giữ như leaveWhen.
 function leaveWhenShort(f) {
