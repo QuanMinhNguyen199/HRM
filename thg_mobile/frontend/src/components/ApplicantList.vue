@@ -13,7 +13,7 @@ import { can } from '@/stores/session.js'
 import { fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
 import { initials } from '@/lib/format.js'
 import { isSeen } from '@/lib/seen.js'
-import { STAGE, SOURCE, OPINION, isTodo } from '@/lib/applicants.js'
+import { STAGE, OPINION, isTodo } from '@/lib/applicants.js'
 
 const props = defineProps({
   items: { type: Array, default: null }, // null khi chưa tải xong
@@ -87,7 +87,8 @@ const metaOf = (g, a) => {
   if (g.key === 'wait') return `Chờ ${a.reviewer} cho ý kiến`
   if (g.key === 'todo' && a.stage === 'reviewed') return `Ý kiến của ${a.reviewer}`
   if (g.key === 'sent' && a.opinion) return `Bạn thấy ${OPINION[a.opinion].label.toLowerCase()}${a.stage === 'reviewed' ? ' · chờ Phòng Nhân sự' : ''}`
-  return `${SOURCE[a.source] ?? SOURCE.other} · nộp ${relativeTime(a.appliedAt)}`
+  // Chỉ ghi thời gian nộp (người dùng 22/12/2026): ứng viên tự nộp qua website, nguồn gần như luôn giống nhau.
+  return `Nộp ${relativeTime(a.appliedAt)}`
 }
 const jobTitle = computed(() => rows.value[0]?.jobTitle)
 </script>

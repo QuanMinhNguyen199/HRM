@@ -40,6 +40,9 @@ const hasBar = computed(() => a.value?.canScreen || a.value?.canReview)
 const showOpinion = computed(() => isHr && !!opinion.value && !['interview', 'rejected'].includes(a.value?.stage))
 
 const source = computed(() => (a.value ? SOURCE[a.value.source] ?? SOURCE.other : ''))
+// Ứng viên tự nộp qua website là mặc định (người dùng 22/12/2026), không ghi nguồn. Chỉ ghi khi Phòng Nhân sự thêm
+// hồ sơ tay (email, khác). Có người giới thiệu thì dòng "Người giới thiệu" đã nói nguồn, không ghi thêm "Nguồn".
+const showSource = computed(() => !!a.value && a.value.source !== 'website' && !(a.value.source === 'referral' && a.value.referrer))
 const details = computed(() => {
   const x = a.value
   if (!x) return []
@@ -48,7 +51,7 @@ const details = computed(() => {
   const interview = x.stage === 'interview' && (x.interviewAt || x.interviewPlace)
     ? [x.interviewAt ? fmtPlainDateTime(x.interviewAt) : '', x.interviewPlace].filter(Boolean).join('\n') : ''
   return [
-    ['Nguồn', source.value],
+    showSource.value && ['Nguồn', source.value],
     x.referrer && ['Người giới thiệu', x.referrer],
     isHr && x.reviewer && !x.opinion && ['Trưởng bộ phận xem hồ sơ', x.reviewer],
     // Giờ và nơi (thường là link họp dài) mỗi thứ một dòng, nhãn ở trên như Email.
@@ -56,7 +59,8 @@ const details = computed(() => {
   ].filter(Boolean)
 })
 // Chỉ còn mỗi nguồn hồ sơ: đưa lên dòng meta ở đầu trang, bỏ mục Thông tin.
-const onlySource = computed(() => details.value.length === 1 && !a.value?.email && !a.value?.phone)
+const onlySource = computed(() => showSource.value && details.value.length === 1 && !a.value?.email && !a.value?.phone)
+const hasInfo = computed(() => !onlySource.value && (details.value.length > 0 || !!a.value?.email || !!a.value?.phone))
 const timeline = computed(() => {
   const x = a.value
   if (!x) return []
@@ -208,7 +212,7 @@ async function confirmDecide() {
         </div>
       </section>
 
-      <section v-if="!onlySource" class="section" aria-labelledby="ap-info">
+      <section v-if="hasInfo" class="section" aria-labelledby="ap-info">
         <h2 id="ap-info" class="section__title">Thông tin</h2>
         <div class="group">
           <dl class="kv">
