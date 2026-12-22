@@ -4,6 +4,9 @@
 //  - Giờ 1–6 là buổi chiều (không ai vào hay ra lúc 1–6 giờ sáng ở giờ hành chính).
 //  - Có mốc `after` (giờ ra, so với giờ vào): giờ sáng nếu sau mốc, không thì cộng 12.
 //  - Còn lại là buổi sáng. 12 giờ là 12 giờ trưa; 0 và 13–23 giữ nguyên.
+// Lỗi chung khi chữ gõ trong ô giờ (TimeInput) không đọc được.
+export const BAD_TIME = 'Chưa hiểu giờ này. Gõ số như 830, 8:30 hoặc 17:30.'
+
 const AM = /\s*(a\.?m\.?|sa|sáng|sang)$/
 const PM = /\s*(p\.?m\.?|ch|chiều|chieu|tối|toi)$/
 const SEP = /^(\d{1,2})\s*(?:[:.,h]|giờ|gio)\s*(\d{2})?\s*(?:p|ph|phút|phut)?$/

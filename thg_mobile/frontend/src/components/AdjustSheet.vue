@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router'
 import { CircleAlert, LoaderCircle, Info } from '@/lib/icons.js'
 import BottomSheet from '@/components/BottomSheet.vue'
 import TimeInput from '@/components/TimeInput.vue'
+import { BAD_TIME } from '@/lib/clock.js'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { workDay, LATE_ALLOWANCE_MIN, isHalfStatus, halfOff } from '@/lib/attendance.js'
@@ -27,7 +28,6 @@ const form = reactive({ in: '', out: '', reason: '' })
 const errors = reactive({ in: '', out: '', reason: '' })
 // Chữ gõ trong ô giờ không đọc được (TimeInput báo khi rời ô).
 const bad = reactive({ in: false, out: false })
-const BAD_TIME = 'Chưa hiểu giờ này. Gõ số như 830, 8:30 hoặc 17:30.'
 function onBad(k, v) {
   bad[k] = v
   if (v) errors[k] = BAD_TIME

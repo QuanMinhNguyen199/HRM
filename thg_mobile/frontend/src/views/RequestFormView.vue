@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { LoaderCircle, CircleAlert, RotateCcw } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
+import TimeInput from '@/components/TimeInput.vue'
+import { BAD_TIME } from '@/lib/clock.js'
 import { finishTo } from '@/lib/nav.js'
 import States from '@/components/States.vue'
 import Segmented from '@/components/Segmented.vue'
@@ -40,8 +42,16 @@ const submitted = ref(false)
 const busy = ref(false)
 const serverError = ref('')
 const errors = reactive({})
-const err = (k) => (submitted.value ? errors[k] : '')
+// Giờ gõ không đọc được thì báo ngay khi rời ô, các lỗi khác chỉ báo sau khi bấm gửi.
+const err = (k) => (submitted.value || errors[k] === BAD_TIME ? errors[k] : '')
 const clearErr = (k) => delete errors[k]
+// Ô giờ dùng TimeInput (luôn 24 giờ, không AM/PM theo ngôn ngữ máy; người dùng chốt 22/12/2026).
+const bad = reactive({})
+function onBad(k, v) {
+  bad[k] = v
+  if (v) errors[k] = BAD_TIME
+  else if (errors[k] === BAD_TIME) delete errors[k]
+}
 
 const otMinutes = computed(() => minutesBetween(form.fromTime, form.toTime))
 const usesRange = kind === 'wfh'
@@ -60,12 +70,19 @@ function validate() {
   if (kind === 'checkin') {
     if (!form.date) errors.date = 'Chọn ngày cần sửa.'
     else if (compareDates(form.date, todayStr()) > 0) errors.date = 'Chỉ sửa được giờ của hôm nay hoặc ngày đã qua.'
-    if (!form.timeIn && !form.timeOut) errors.timeIn = 'Nhập ít nhất giờ vào hoặc giờ ra.'
+    if (bad.timeIn || bad.timeOut) {
+      if (bad.timeIn) errors.timeIn = BAD_TIME
+      if (bad.timeOut) errors.timeOut = BAD_TIME
+    } else if (!form.timeIn && !form.timeOut) errors.timeIn = 'Nhập ít nhất giờ vào hoặc giờ ra.'
     else if (form.timeIn && form.timeOut && minutesBetween(form.timeIn, form.timeOut) <= 0) errors.timeOut = 'Giờ ra phải sau giờ vào.'
   }
   if (kind === 'ot') {
     if (!form.date) errors.date = 'Chọn ngày làm thêm.'
-    if (otMinutes.value <= 0) errors.toTime = 'Giờ kết thúc phải sau giờ bắt đầu.'
+    if (bad.fromTime) errors.fromTime = BAD_TIME
+    else if (!form.fromTime) errors.fromTime = 'Nhập giờ bắt đầu.'
+    if (bad.toTime) errors.toTime = BAD_TIME
+    else if (!form.toTime) errors.toTime = 'Nhập giờ kết thúc.'
+    else if (form.fromTime && otMinutes.value <= 0) errors.toTime = 'Giờ kết thúc phải sau giờ bắt đầu.'
   }
   if (!form.reason.trim()) errors.reason = 'Nhập lý do.'
   return Object.keys(errors)
@@ -144,11 +161,11 @@ async function submit() {
           <div class="field-row">
             <div class="field">
               <label class="field__label" for="timeIn">Giờ vào đúng</label>
-              <input id="timeIn" v-model="form.timeIn" type="time" class="input" :aria-invalid="!!err('timeIn') || undefined" aria-describedby="timeIn-err" @change="clearErr('timeIn')" />
+              <TimeInput id="timeIn" v-model="form.timeIn" enterkeyhint="next" :aria-invalid="!!err('timeIn') || undefined" aria-describedby="timeIn-err" @change="clearErr('timeIn')" @update:invalid="onBad('timeIn', $event)" />
             </div>
             <div class="field">
               <label class="field__label" for="timeOut">Giờ ra đúng</label>
-              <input id="timeOut" v-model="form.timeOut" type="time" class="input" :aria-invalid="!!err('timeOut') || undefined" aria-describedby="timeOut-err" @change="clearErr('timeOut')" />
+              <TimeInput id="timeOut" v-model="form.timeOut" :after="form.timeIn" enterkeyhint="next" :aria-invalid="!!err('timeOut') || undefined" aria-describedby="timeOut-err" @change="clearErr('timeOut')" @update:invalid="onBad('timeOut', $event)" />
             </div>
           </div>
 
@@ -166,13 +183,14 @@ async function submit() {
           <div class="field-row">
             <div class="field">
               <label class="field__label" for="fromTime">Từ giờ</label>
-              <input id="fromTime" v-model="form.fromTime" type="time" class="input" step="900" />
+              <TimeInput id="fromTime" v-model="form.fromTime" enterkeyhint="next" :aria-invalid="!!err('fromTime') || undefined" aria-describedby="fromTime-err" @change="clearErr('fromTime')" @update:invalid="onBad('fromTime', $event)" />
             </div>
             <div class="field">
               <label class="field__label" for="toTime">Đến giờ</label>
-              <input id="toTime" v-model="form.toTime" type="time" class="input" step="900" :aria-invalid="!!err('toTime') || undefined" aria-describedby="toTime-err" @change="clearErr('toTime')" />
+              <TimeInput id="toTime" v-model="form.toTime" :after="form.fromTime" enterkeyhint="next" :aria-invalid="!!err('toTime') || undefined" aria-describedby="toTime-err" @change="clearErr('toTime')" @update:invalid="onBad('toTime', $event)" />
             </div>
           </div>
+          <span v-if="err('fromTime')" id="fromTime-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('fromTime') }}</span>
           <span v-if="err('toTime')" id="toTime-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('toTime') }}</span>
           <p class="meta num" aria-live="polite">Tổng: {{ fmtDuration(otMinutes) }}</p>
         </template>

@@ -335,7 +335,9 @@ function clearErr(k) { delete errors[k] }
 
       <fieldset v-for="(p, i) in form.periods" :key="i" class="form-card period">
         <legend class="period__legend">
-          <span>Kỳ nghỉ {{ form.periods.length > 1 ? i + 1 : '' }}</span>
+          <!-- Một kỳ: "Thời gian nghỉ", khớp nhãn "Thời gian" ở chi tiết đơn và không lẫn với kỳ lương, kỳ đánh giá.
+               Nhiều kỳ (FEATURES.leavePeriods) mới đánh số "Kỳ nghỉ 1, 2…" (người dùng chốt 22/12/2026). -->
+          <span>{{ form.periods.length > 1 ? `Kỳ nghỉ ${i + 1}` : 'Thời gian nghỉ' }}</span>
           <button v-if="form.periods.length > 1" type="button" class="btn btn--ghost btn--sm" :aria-label="`Xóa kỳ nghỉ ${i + 1}`" @click="removePeriod(i)">
             <Trash2 :size="18" aria-hidden="true" /> Xóa
           </button>
