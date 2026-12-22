@@ -53,6 +53,9 @@ const appraisalGroups = computed(() => {
     { key: 'none', title: 'Chưa có trong kỳ đánh giá', short: 'Chưa vào kỳ', rows: m.filter((x) => !x.inCycle) },
   ].filter((g) => g.rows.length)
 })
+// Dòng phụ thứ nhất của một người trong kỳ: tự đánh giá và mục tiêu; người đã nghỉ việc chỉ ghi vậy.
+const memberStatus = (m) => (m.left ? 'Đã nghỉ việc'
+  : `${m.selfDone ? 'Đã tự đánh giá' : 'Chưa tự đánh giá'} · ${m.goalCount ? `${m.goalCount} mục tiêu` : 'chưa giao mục tiêu'}`)
 const appraisalSummary = computed(() => {
   const m = (teamAppraisal.data.value?.members ?? []).filter((x) => x.inCycle && !x.left)
   if (!m.length) return ''
@@ -318,14 +321,15 @@ const reqChip = (r) => {
               <!-- Trạng thái đã nói ở tiêu đề nhóm nên dòng không gắn nhãn lặp lại. -->
               <ChevronRight v-if="m.inCycle" :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line">{{ m.employee.designation }}<template v-if="m.template"> · cấp {{ m.template.level || m.template.title }}</template></span>
-              <!-- Người đã nghỉ việc: chỉ còn phiếu đã gửi để tra lại, mở thẳng phiếu. -->
-              <span v-if="m.left" class="item__meta num">Đã nghỉ việc · điểm bạn chấm {{ fmtScore(m.feedback.score) }}/5</span>
-              <span v-else-if="m.inCycle" class="item__meta num">
-                {{ m.selfDone ? 'Đã tự đánh giá' : 'Chưa tự đánh giá' }}
-                · {{ m.goalCount ? `${m.goalCount} mục tiêu` : 'chưa giao mục tiêu' }}
-                · <template v-if="m.feedback.status === 'submitted'">điểm bạn chấm {{ fmtScore(m.feedback.score) }}/5</template>
-                <span v-else class="nowrap">hạn {{ fmtDate(m.dueDate) }}</span>
-              </span>
+              <!-- Hai dòng phụ (người dùng chốt 22/12/2026): tình trạng của người đó, rồi việc của bạn (hạn hoặc điểm đã chấm).
+                   Người đã nghỉ việc chỉ còn phiếu đã gửi để tra lại, mở thẳng phiếu. -->
+              <template v-if="m.inCycle">
+                <span class="item__meta">{{ memberStatus(m) }}</span>
+                <span class="item__meta num">
+                  <template v-if="m.feedback.status === 'submitted'">Điểm bạn chấm {{ fmtScore(m.feedback.score) }}/5</template>
+                  <template v-else>Hạn {{ fmtDate(m.dueDate) }}</template>
+                </span>
+              </template>
               <span v-else class="item__meta">Phòng Nhân sự chưa gán mẫu đánh giá</span>
             </component>
           </div>
