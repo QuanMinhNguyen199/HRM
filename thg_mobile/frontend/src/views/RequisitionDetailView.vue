@@ -4,7 +4,8 @@
 // và đánh dấu đã tuyển đủ khi xong. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleAlert, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
+import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
+import ProcessTimeline from '@/components/ProcessTimeline.vue'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -12,9 +13,8 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import NextStep from '@/components/NextStep.vue'
 import { api } from '@/api/index.js'
 import { can, session, toast } from '@/stores/session.js'
-import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDate, fmtDateTime, relativeTime } from '@/lib/dates.js'
+import { fmtDate, relativeTime } from '@/lib/dates.js'
 import { fmtNumber } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
 import { reqCanDecide } from '@/lib/manageTodo.js'
@@ -75,7 +75,6 @@ const timeline = computed(() => {
   if (x.status === 'approved' && !x.jobId) items.push({ pending: true, label: 'Chờ đăng tin tuyển dụng' })
   return items
 })
-const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // Dòng "Việc của bạn" ở đầu màn (15/12/2026): bước vừa xong và việc người xem phải làm. Ví dụ Ban Giám đốc vừa duyệt
 // thì Phòng Nhân sự thấy ngay "Việc của bạn: Đăng tin tuyển dụng". Việc của người khác (16/12/2026) không ghi thành
@@ -214,21 +213,7 @@ async function confirmCancel() {
 
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
-        <ol class="card timeline">
-          <li v-if="tlCanToggle" class="tl-more-row">
-            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
-              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
-            </button>
-          </li>
-          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
-            <span class="tl__dot" aria-hidden="true" />
-            <div>
-              <p class="tl__title">{{ h.label }}<template v-if="h.by"> · <span class="tl__by">{{ h.by }}</span></template></p>
-              <p v-if="h.at" class="meta num">{{ fmtDateTime(h.at) }}</p>
-              <p v-if="h.note" class="tl__note">{{ h.note }}</p>
-            </div>
-          </li>
-        </ol>
+        <ProcessTimeline :steps="timeline" />
         <RouterLink v-if="r.jobId" :to="{ name: 'job', params: { id: r.jobId } }" class="btn btn--secondary btn--block job-link">Xem tin đã đăng</RouterLink>
       </section>
 
@@ -308,23 +293,6 @@ async function confirmCancel() {
 .job-link { margin-block-start: 12px; }
 .cancel { margin-block-start: 28px; }
 
-.timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
-.tl-more-row { padding-block-start: 0; }
-.tl { position: relative; display: grid; grid-template-columns: 12px 1fr; gap: 12px; padding-block-end: 16px; }
-.tl:not(:last-child)::before {
-  content: ''; position: absolute; inset-inline-start: 5px; inset-block: 18px 0;
-  inline-size: 2px; background: var(--hairline);
-}
-.tl__dot { inline-size: 12px; block-size: 12px; border-radius: 50%; margin-block-start: 5px; background: var(--neutral-text); }
-.tl--info .tl__dot { background: var(--info-text); }
-.tl--approved .tl__dot { background: var(--approved-text); }
-.tl--rejected .tl__dot { background: var(--rejected-text); }
-.tl--hold .tl__dot { background: var(--hold-text); }
 .check { display: flex; align-items: center; gap: 12px; min-block-size: 48px; margin-block-start: 8px; font-weight: 500; }
 .check input { inline-size: 22px; block-size: 22px; margin: 0; }
-.tl--pending .tl__dot { background: var(--surface); box-shadow: inset 0 0 0 2px var(--pending-text); }
-.tl__title { font-weight: 500; }
-.tl--pending .tl__title { color: var(--pending-text); }
-.tl__note { margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
-.tl__by { white-space: nowrap; } /* tên người duyệt không bị ngắt giữa họ và tên */
 </style>

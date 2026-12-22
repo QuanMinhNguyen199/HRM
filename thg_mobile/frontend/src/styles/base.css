@@ -878,15 +878,6 @@ button.section__link { border: 0; background: none; font-family: inherit; cursor
 .toggle-switch:disabled { opacity: 0.5; cursor: default; }
 @media (forced-colors: active) { .toggle-switch { border: 1px solid CanvasText; } .toggle-switch::before { background: CanvasText; } }
 
-/* Nút mở các bước cũ của "Quá trình xử lý" (useHistoryPreview). Nằm đầu dòng thời gian, vì bước cũ ở trên. */
-.tl-more {
-  display: flex; align-items: center; gap: 6px; inline-size: 100%; min-block-size: var(--target-size);
-  margin-block: -12px 4px; padding: 0; border: 0; background: none; font: inherit;
-  font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--ink);
-  text-align: start; cursor: pointer;
-}
-.tl-more:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; border-radius: var(--r-sm, 6px); }
-
 /* Khối bản tin (Tin tức: số mới nhất; trang số bản tin: bài dẫn đầu; Trang chủ: bản tin mới nhất). Dải đỏ 4px vẽ
    bằng bóng trong để đi theo bo góc. Viền mảnh để khối không chìm vào nền trắng. */
 .news-card {

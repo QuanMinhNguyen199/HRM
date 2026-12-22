@@ -380,6 +380,13 @@ Góp ý của người dùng: hàng chip xếp nhiều hàng và màn chia nhóm
 ### Gọn thông tin (14/12/2026)
 
 - "Quá trình xử lý" ở chi tiết đơn, đề nghị tuyển dụng, hồ sơ ứng tuyển và đơn nghỉ việc chỉ hiện 3 bước cuối (bước đang chờ luôn nằm trong đó). Các bước trước mở bằng nút "Xem N bước trước" ở đầu dòng thời gian (`useHistoryPreview`).
+- **Quá trình xử lý dùng chung (người dùng chốt 22/12/2026):** bốn màn trên dùng một component `ProcessTimeline.vue`, thay cho bốn bản CSS chép riêng đã lệch nhau (đơn từ có icon trong vòng tròn 24px, ba màn kia chấm 12px). Quy tắc:
+  - Mỗi bước là chấm 12px theo màu trạng thái (`info`, `approved`, `rejected`, `hold`, `neutral`), **không icon**: nhãn bước đã nói việc gì xảy ra, và icon dễ bị dùng chung cho hai việc khác nhau.
+  - Bước đang chờ: vòng rỗng viền 2px màu `pending-text`, chữ màu chờ, không có thời gian, luôn ở cuối. Bước chưa tới (đơn nghỉ việc): vòng viền `hairline`, chữ `text-2` đậm 400.
+  - Tên bước đậm 500 cỡ chữ thường; tên người sau dấu "·" không bị ngắt giữa họ và tên; ghi chú trong khối `surface-2`, không thêm ngoặc kép.
+  - Đường nối 2px `hairline` từ chấm xuống bước sau. Danh sách có `role="list"` (Safari bỏ ngữ nghĩa của `<ol>` khi `list-style: none`).
+  - Chế độ tương phản cao: chấm đặc và đường nối màu `CanvasText`, vòng rỗng vẽ bằng `border` (không dùng `box-shadow`, vốn bị xóa ở chế độ này).
+  - Figma: component **Timeline step** (plugin `figma/code.js`) có cùng 7 trạng thái.
 - Hồ sơ ứng tuyển: bỏ dòng Vị trí và Ngày nộp ở khối Thông tin vì thẻ đầu trang đã có.
 - Danh sách đơn: đơn nghỉ nửa ngày ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", không lặp khung giờ của buổi; khung giờ vẫn có ở chi tiết đơn.
 - Chấm công cá nhân, "Ngày cần để ý": một dòng nói đúng vấn đề và giờ liên quan ("Ra 12:05, sớm 5 giờ 45 phút"), không lặp đủ giờ vào – ra đã có ở chi tiết ngày. Thời lượng ghi giờ và phút.

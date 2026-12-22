@@ -2,7 +2,8 @@
 // Chi tiết một đơn. Dùng chung cho người gửi (route "request") và người duyệt (route "approval-detail").
 import { computed, ref, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { LoaderCircle, CircleAlert, Send, Check, X, Ban, FileText, ChevronDown, ChevronUp, Info } from '@/lib/icons.js'
+import { LoaderCircle, CircleAlert, Check, X, FileText, Info } from '@/lib/icons.js'
+import ProcessTimeline from '@/components/ProcessTimeline.vue'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -10,10 +11,9 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import AdjustSheet from '@/components/AdjustSheet.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
-import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, STATUS } from '@/lib/requests.js'
-import { fmtDate, fmtRange, fmtDateTime } from '@/lib/dates.js'
+import { fmtDate, fmtRange } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
@@ -91,10 +91,10 @@ const details = computed(() => {
 })
 
 const ACTION = {
-  submitted: { label: 'Gửi đơn', icon: Send, tone: 'info' },
-  approved: { label: 'Đã duyệt', icon: Check, tone: 'approved' },
-  rejected: { label: 'Từ chối', icon: X, tone: 'rejected' },
-  cancelled: { label: 'Hủy đơn', icon: Ban, tone: 'neutral' },
+  submitted: { label: 'Gửi đơn', tone: 'info' },
+  approved: { label: 'Đã duyệt', tone: 'approved' },
+  rejected: { label: 'Từ chối', tone: 'rejected' },
+  cancelled: { label: 'Hủy đơn', tone: 'neutral' },
 }
 const timeline = computed(() => {
   const x = r.value
@@ -103,7 +103,6 @@ const timeline = computed(() => {
   if (x.status === 'open') items.push({ pending: true, label: `Chờ ${x.approver} duyệt` })
   return items
 })
-const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // ----- Hủy đơn (người gửi) -----
 const cancelSheet = ref(null)
@@ -237,21 +236,7 @@ async function confirmDecide() {
 
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
-        <ol class="card timeline">
-          <li v-if="tlCanToggle" class="tl-more-row">
-            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
-              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
-            </button>
-          </li>
-          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : `tl--${h.tone}`">
-            <span class="tl__dot" aria-hidden="true"><component :is="h.icon" v-if="h.icon" :size="14" /></span>
-            <div class="tl__body">
-              <p class="tl__title">{{ h.label }}<template v-if="h.by"> · {{ h.by }}</template></p>
-              <p v-if="h.at" class="meta num">{{ fmtDateTime(h.at) }}</p>
-              <p v-if="h.note" class="tl__note">“{{ h.note }}”</p>
-            </div>
-          </li>
-        </ol>
+        <ProcessTimeline :steps="timeline" />
       </section>
 
       <!-- Hủy đơn là thao tác hiếm và không hoàn tác được: nút nằm cuối nội dung, không ghim ở thanh dưới. -->
@@ -327,27 +312,6 @@ async function confirmDecide() {
 .sheet-pair { margin-block-end: 14px; }
 .pair-sub { display: block; color: var(--text-2); font-weight: 400; font-size: var(--fs-secondary); }
 
-.timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
-.tl-more-row { padding-block-start: 0; }
-.tl { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding-block-end: 18px; }
-.tl:not(:last-child)::before {
-  content: ''; position: absolute; inset-inline-start: 11px; inset-block: 26px 0;
-  inline-size: 2px; background: var(--hairline);
-}
-.tl__dot {
-  display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%;
-  background: var(--neutral-bg); color: var(--neutral-text);
-}
-.tl--info .tl__dot { background: var(--info-bg); color: var(--info-text); }
-.tl--approved .tl__dot { background: var(--approved-bg); color: var(--approved-text); }
-.tl--rejected .tl__dot { background: var(--rejected-bg); color: var(--rejected-text); }
-.tl--pending .tl__dot { background: var(--surface); border: 2px dashed var(--pending-text); }
-.tl__title { font-weight: 600; padding-block-start: 1px; }
-.tl--pending .tl__title { color: var(--pending-text); }
-.tl__note {
-  margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md);
-  background: var(--surface-2);
-}
 .file-link { display: inline-flex; align-items: center; gap: 6px; min-block-size: var(--target-size); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .file-link svg { flex: none; color: var(--text-2); }
 </style>

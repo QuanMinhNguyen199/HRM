@@ -4,7 +4,8 @@
 // đánh dấu từng mục bàn giao tài sản, tài chính trước khi chốt lương cuối. Cùng lúc đó Phòng Nhân sự hẹn và ghi kết quả
 // phỏng vấn nghỉ việc (mốc 30 phút, SlotPicker).
 import { computed, nextTick, ref } from 'vue'
-import { CircleAlert, ChevronRight, FileText, LoaderCircle, ChevronDown, ChevronUp } from '@/lib/icons.js'
+import { CircleAlert, ChevronRight, FileText, LoaderCircle } from '@/lib/icons.js'
+import ProcessTimeline from '@/components/ProcessTimeline.vue'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -14,7 +15,6 @@ import SlotPicker from '@/components/SlotPicker.vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
-import { useHistoryPreview } from '@/composables/useHistoryPreview.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtDateTime, fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
 import {
@@ -56,7 +56,6 @@ const timeline = computed(() => {
   }
   return items
 })
-const { tlOpen, tlHidden, tlShown, tlCanToggle } = useHistoryPreview(timeline)
 
 // Dòng "Tiếp theo" ở đầu màn (15/12/2026): bước vừa xong và việc kế tiếp, tách riêng việc của người đang xem.
 const next = computed(() => {
@@ -317,21 +316,7 @@ async function saveSchedule() {
 
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
-        <ol class="card timeline">
-          <li v-if="tlCanToggle" class="tl-more-row">
-            <button type="button" class="tl-more" :aria-expanded="tlOpen" @click="tlOpen = !tlOpen">
-              <component :is="tlOpen ? ChevronUp : ChevronDown" :size="18" aria-hidden="true" />{{ tlOpen ? 'Thu gọn các bước trước' : `Xem ${tlHidden} bước trước` }}
-            </button>
-          </li>
-          <li v-for="(h, i) in tlShown" :key="i" class="tl" :class="h.pending ? 'tl--pending' : h.later ? 'tl--later' : `tl--${h.tone}`">
-            <span class="tl__dot" aria-hidden="true" />
-            <div>
-              <p class="tl__title">{{ h.label }}<template v-if="h.by"> · <span class="tl__by">{{ h.by }}</span></template></p>
-              <p v-if="h.at" class="meta num">{{ fmtDateTime(h.at) }}</p>
-              <p v-if="h.note" class="tl__note">{{ h.note }}</p>
-            </div>
-          </li>
-        </ol>
+        <ProcessTimeline :steps="timeline" />
       </section>
     </template>
   </main>
@@ -453,22 +438,4 @@ button.clear { cursor: pointer; }
 .check { display: flex; align-items: center; gap: 12px; min-block-size: 48px; font-weight: 500; }
 .check input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--brand-red); }
 
-.timeline { list-style: none; padding: 16px 16px 0; margin: 0; }
-.tl-more-row { padding-block-start: 0; }
-.tl { position: relative; display: grid; grid-template-columns: 12px 1fr; gap: 12px; padding-block-end: 16px; }
-.tl:not(:last-child)::before {
-  content: ''; position: absolute; inset-inline-start: 5px; inset-block: 18px 0;
-  inline-size: 2px; background: var(--hairline);
-}
-.tl__dot { inline-size: 12px; block-size: 12px; border-radius: 50%; margin-block-start: 5px; background: var(--neutral-text); }
-.tl--info .tl__dot { background: var(--info-text); }
-.tl--approved .tl__dot { background: var(--approved-text); }
-.tl--rejected .tl__dot { background: var(--rejected-text); }
-.tl--pending .tl__dot { background: var(--surface); box-shadow: inset 0 0 0 2px var(--pending-text); }
-.tl--later .tl__dot { background: var(--surface); box-shadow: inset 0 0 0 2px var(--hairline); }
-.tl__title { font-weight: 500; }
-.tl__by { white-space: nowrap; }
-.tl--pending .tl__title { color: var(--pending-text); }
-.tl--later .tl__title { color: var(--text-2); font-weight: 400; }
-.tl__note { margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
 </style>
