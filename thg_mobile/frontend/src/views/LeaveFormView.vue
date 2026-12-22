@@ -23,7 +23,7 @@ const router = useRouter()
 const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFormOptions())
 
 // Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
-// session: buổi nghỉ của kỳ nửa ngày, 'am' (08:00–12:00) hoặc 'pm' (13:30–18:30). Bắt buộc khi nghỉ nửa ngày.
+// session: buổi nghỉ của kỳ nửa ngày, 'am' (08:00–12:00) hoặc 'pm' (13:30–18:00). Bắt buộc khi nghỉ nửa ngày.
 const blankPeriod = () => ({ from: '', to: '', date: '', session: '' })
 const SESSION_OPTIONS = Object.entries(HALF_SESSIONS).map(([value, s]) => ({ value, label: s.label, frame: halfFrame(value) }))
 // Một kỳ nửa ngày dạng chữ: "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày".

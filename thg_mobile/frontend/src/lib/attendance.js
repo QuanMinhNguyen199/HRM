@@ -2,7 +2,7 @@
 // - Làm 8 tiếng, nghỉ trưa 1,5 tiếng (tự trừ, không cần chấm) nên cần có mặt 9,5 tiếng kể từ giờ vào.
 // - Giờ vào tính sớm nhất từ 08:00. Vào 08:00 thì đủ công lúc 17:30, vào 09:00 thì 18:30.
 // - Vào sau 09:00 là chấm công muộn. Giờ ra muộn nhất cần có là 18:30; làm thêm không được cộng.
-// - Mỗi tháng có quỹ 2 giờ cho phần thiếu do vào muộn hoặc về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu
+// - Mỗi kỳ lương (25 tháng trước – 24 tháng này) có quỹ 2 giờ cho phần thiếu do vào muộn hoặc về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu
 //   sau đó bị phạt theo quy định công ty (app chỉ báo, không tính tiền phạt).
 // Server tính lại đúng quy tắc này trong api.py (_work_day).
 export const LATE_ALLOWANCE_MIN = 120
@@ -32,12 +32,12 @@ export function workDay(inTime, outTime) {
 }
 
 // ---------- Nghỉ nửa ngày (quy định THG xác nhận ngày 11/12/2026) ----------
-// Buổi sáng 08:00–12:00, nghỉ trưa 12:00–13:30, buổi chiều 13:30–18:30. Mỗi đơn nửa ngày tính 0,5 ngày phép
+// Buổi sáng 08:00–12:00, nghỉ trưa 12:00–13:30, buổi chiều 13:30–18:00. Mỗi đơn nửa ngày tính 0,5 ngày phép
 // dù hai khung dài khác nhau. Server lưu buổi ở trường thg_half_day_session của Leave Application ('Sáng', 'Chiều'),
 // app dùng 'am', 'pm'. Đơn cũ chưa có buổi: session null, hiện "Chưa xác định buổi", không tự đoán.
 export const HALF_SESSIONS = {
   am: { label: 'Buổi sáng', off: 'Nghỉ sáng', from: '08:00', to: '12:00' },
-  pm: { label: 'Buổi chiều', off: 'Nghỉ chiều', from: '13:30', to: '18:30' },
+  pm: { label: 'Buổi chiều', off: 'Nghỉ chiều', from: '13:30', to: '18:00' }, // đổi từ 18:30 ngày 22/12/2026
 }
 // Dấu nối chữ (U+2060) sau gạch nối để khung giờ không bị tách thành "08:00–" và "12:00" khi xuống dòng.
 export const halfFrame = (session) => (HALF_SESSIONS[session] ? `${HALF_SESSIONS[session].from}–\u2060${HALF_SESSIONS[session].to}` : '')

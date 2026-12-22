@@ -48,9 +48,10 @@ export function attendanceSheets(data) {
   const scope = data.department || 'Tất cả bộ phận'
   const quota = durText(data.allowance)
   const head = (title) => [
-    [{ v: `${title} – tháng ${month}`, s: STYLE.title }],
-    [{ v: `Bộ phận: ${scope}. Số liệu tính đến hết ngày ${dmy(data.until)}.`, s: STYLE.meta }],
-    [{ v: `Quỹ đi muộn, về sớm: mỗi người ${quota} mỗi tháng, cộng chung cả đi muộn và về sớm. Vượt quỹ là phần quá ${quota}.`, s: STYLE.meta }],
+    [{ v: `${title} – kỳ lương tháng ${month}`, s: STYLE.title }],
+    // Kỳ lương 25 tháng trước – 24 tháng này (quỹ đi muộn reset theo kỳ, người dùng 22/12/2026).
+    [{ v: `Bộ phận: ${scope}. Kỳ từ ${dmy(data.from)}, số liệu tính đến hết ngày ${dmy(data.until)}.`, s: STYLE.meta }],
+    [{ v: `Quỹ đi muộn, về sớm: mỗi người ${quota} mỗi kỳ lương (ngày 25 tháng trước tới ngày 24 tháng này), cộng chung cả đi muộn và về sớm. Vượt quỹ là phần quá ${quota}.`, s: STYLE.meta }],
     [{ v: 'Ngày thiếu giờ ra chưa trừ vào quỹ, nhân viên cần gửi đơn sửa giờ. Không tính ngày không có giờ vào, ngày nghỉ phép và làm từ xa đã duyệt.', s: STYLE.meta }],
     [],
   ]
@@ -67,7 +68,7 @@ export function attendanceSheets(data) {
     num(r.lateDays), num(r.earlyDays), num(r.incompleteDays),
     dur(r.total), { v: r.left, t: 'duration' }, dur(r.over),
   ]))
-  if (!data.summary.length) sum.push([{ v: 'Tháng này chưa có ai đi muộn, về sớm hay thiếu giờ ra.', s: STYLE.meta }])
+  if (!data.summary.length) sum.push([{ v: 'Kỳ này chưa có ai đi muộn, về sớm hay thiếu giờ ra.', s: STYLE.meta }])
 
   // Sheet 2: mỗi lần một dòng, xếp theo người (cùng thứ tự sheet 1) rồi theo ngày.
   const order = new Map(data.summary.map((r, i) => [r.employee.id, i]))

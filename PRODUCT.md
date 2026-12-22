@@ -110,7 +110,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 |---|---|---|
 | Nhân viên | Thông tin nhân viên | Chỉ có tên tính năng |
 | Nghỉ phép | Đăng ký nghỉ (cả ngày hoặc nửa ngày, nhiều kỳ), số dư phép, loại nghỉ | Bỏ nghỉ theo giờ ngày 11/12/2026 |
-| Chấm công | Giờ vào – ra 30 ngày, đi muộn sau 9:00, về sớm khi chưa đủ 9,5 tiếng, quỹ 2 giờ mỗi tháng | Chốt ngày 11/12/2026, xem mục "Chưa quyết định" số 13 |
+| Chấm công | Giờ vào – ra 30 ngày, đi muộn sau 9:00, về sớm khi chưa đủ 9,5 tiếng, quỹ 2 giờ mỗi kỳ lương (25 tháng trước – 24 tháng này) | Chốt ngày 11/12/2026, kỳ tính quỹ đổi ngày 22/12/2026, xem mục "Chưa quyết định" số 13 |
 | Chấm công | Đăng ký công tác/WFH, sửa giờ vào–ra, đăng ký OT. **Bỏ đơn đổi ca (14/12/2026):** THG không có chính sách làm ngoài giờ hành chính, làm thêm gửi đơn OT | Có ảnh màn tab và màn OT |
 | Duyệt đơn | Quản lý yêu cầu: tab Yêu cầu / Thẩm định / Phê duyệt, bộ lọc, danh sách | Có ảnh màn hình tham chiếu |
 | Quản lý bộ phận | Thông tin CBNV cấp dưới, chấm công bộ phận, quỹ phép bộ phận | Chấm công bộ phận đã dựng ngày 11/12/2026, xem mục "Chưa quyết định" số 14 |
@@ -187,7 +187,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 8. Thông báo đẩy (đơn chờ duyệt, bản tin mới). Trên iOS, PWA chỉ nhận được thông báo đẩy khi đã cài vào màn hình chính. Cần tra lại trước khi hứa.
 9. ~~Nghỉ theo giờ.~~ **Đã chốt ngày 11/12/2026:** bỏ nghỉ theo giờ. Đơn nghỉ chỉ có Cả ngày hoặc Nửa ngày, khớp Leave Application chuẩn (`half_day`). Đi muộn được xử lý bằng quỹ đi muộn ở mục 13.
     - **Quy định đã chốt (11/12/2026):**
-      - Nghỉ buổi sáng 08:00–12:00. Nghỉ buổi chiều 13:30–18:30. Nghỉ trưa 12:00–13:30.
+      - Nghỉ buổi sáng 08:00–12:00. Nghỉ buổi chiều 13:30–18:00 (đổi từ 18:30 ngày 22/12/2026, người dùng chốt). Nghỉ trưa 12:00–13:30.
       - Mỗi đơn nửa ngày tính 0,5 ngày phép, dù buổi sáng dài 4 giờ và buổi chiều dài 5 giờ.
       - Chỉ thời gian nghỉ đã được duyệt mới được miễn khi kiểm tra chấm công.
     - **Đã triển khai (11/12/2026):**
@@ -222,7 +222,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 13. Giờ làm và quỹ đi muộn. **Đã chốt ngày 11/12/2026 (sửa lần hai cùng ngày):**
     - Giờ vào tính từ 8:00. Vào sau 9:00 là đi muộn. Mỗi ngày phải có mặt đủ 9,5 tiếng tính từ giờ vào: 8 tiếng làm và 1,5 tiếng nghỉ trưa. Nghỉ trưa không cần chấm, app tự trừ. Vào 8:00 thì về từ 17:30, vào 9:00 thì về từ 18:30. Vào trước 8:00 vẫn tính từ 8:00. Vào sau 9:00 thì giờ về tối thiểu vẫn là 18:30.
     - Phần thiếu trong ngày = phút vào sau 9:00 + phút về trước giờ đủ công. Làm quá giờ không được tính thêm và không cộng vào quỹ.
-    - Mỗi tháng mỗi người có quỹ 2 giờ, chỉ trừ phần thiếu ở trên. Dùng hết thì các lần sau bị phạt. Quỹ tính lại từ ngày 1 mỗi tháng, không cộng dồn theo năm. App hiện quỹ còn lại ở Cá nhân → Chấm công. **Sửa ngày 16/12/2026 (người dùng chốt):** card Chấm công ở trang chủ bình thường không hiện quỹ, chỉ hiện "Vượt quỹ đi muộn tháng này …" khi đã vượt. Card cũng không ghi dòng "Việc riêng hôm nay … Đã cộng giờ bù": giờ dự kiến đủ công đã cộng sẵn. Mỗi ngày ghi "vào muộn n phút" hoặc "về sớm n phút". Hôm nay chưa chấm ra thì hiện "Chưa chấm ra" và giờ đủ công. App chỉ báo, không tính tiền phạt.
+    - Mỗi tháng mỗi người có quỹ 2 giờ, chỉ trừ phần thiếu ở trên. Dùng hết thì các lần sau bị phạt. Quỹ tính lại từ ngày 1 mỗi tháng, không cộng dồn theo năm. **Sửa ngày 22/12/2026 (người dùng chốt):** quỹ tính lại theo tháng đi làm, tức kỳ lương từ ngày 25 tháng trước tới ngày 24 tháng này, gọi theo tháng kết thúc kỳ (kỳ 25/11–24/12 là tháng 12). Áp cho màn Chấm công của nhân viên, trang chủ, bảng công bộ phận và toàn công ty, màn sửa giờ, và file Excel của Phòng Nhân sự. Khối tổng hợp ở Chấm công ("Thông tin tháng …": ngày công, thiếu giờ, làm từ xa) cũng tính theo kỳ này. App hiện quỹ còn lại ở Cá nhân → Chấm công. **Sửa ngày 16/12/2026 (người dùng chốt):** card Chấm công ở trang chủ bình thường không hiện quỹ, chỉ hiện "Vượt quỹ đi muộn tháng này …" khi đã vượt. Card cũng không ghi dòng "Việc riêng hôm nay … Đã cộng giờ bù": giờ dự kiến đủ công đã cộng sẵn. Mỗi ngày ghi "vào muộn n phút" hoặc "về sớm n phút". Hôm nay chưa chấm ra thì hiện "Chưa chấm ra" và giờ đủ công. App chỉ báo, không tính tiền phạt.
     - Trên server: giờ vào là lần chấm đầu tiên, giờ ra là lần chấm cuối cùng trong ngày (Employee Checkin). Không dùng giờ ca trong Shift Assignment. Ngày nghỉ phép, làm từ xa, công tác đã duyệt không tính muộn/sớm. Nghỉ nửa ngày xử lý theo mục 9: chỉ đơn đã duyệt được miễn, đơn chờ duyệt và Attendance `Half Day` không có đơn vẫn tính như ngày làm đủ.
     - Còn chờ THG xác nhận:
       - Ngày đã qua mà thiếu giờ ra: app hiện "Thiếu giờ ra" và **không trừ quỹ**, chờ nhân viên gửi đơn sửa giờ. Hay phải trừ ngay.

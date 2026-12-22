@@ -458,16 +458,18 @@ function leaveOn(id, date) {
 function dayOut(a, id = state.me.id) {
   return classifyDay(a, leaveOn(id, a.date), todayStr())
 }
+// Quỹ đi muộn reset theo kỳ lương (25 tháng trước – 24 tháng này; month = tháng kết thúc kỳ), giống api.py.
 function lateAllowance() {
-  const month = todayStr().slice(0, 7)
-  const days = state.attendance.filter((a) => a.date.startsWith(month)).map((a) => dayOut(withAdjustment(state.me.id, a)))
+  const month = currentPayMonth()
+  const [from] = wdPeriod(month)
+  const days = state.attendance.filter((a) => a.date >= from && a.date <= todayStr()).map((a) => dayOut(withAdjustment(state.me.id, a)))
     .filter((d) => d.shortMinutes > 0).map((d) => ({ date: d.date, minutes: d.shortMinutes, late: d.lateMinutes, early: d.earlyMinutes }))
   const total = days.reduce((n, d) => n + d.minutes, 0)
   return { month, allowance: LATE_ALLOWANCE_MIN, total, used: Math.min(total, LATE_ALLOWANCE_MIN), over: Math.max(0, total - LATE_ALLOWANCE_MIN), days }
 }
 export async function getLateAllowance() {
   await delay()
-  if (!tracked()) return { month: todayStr().slice(0, 7), allowance: 0, total: 0, used: 0, over: 0, days: [] }
+  if (!tracked()) return { month: currentPayMonth(), allowance: 0, total: 0, used: 0, over: 0, days: [] }
   return clone(lateAllowance())
 }
 // Như get_holidays trong api.py: ngày lễ trong năm, ngày liền nhau cùng tên gộp thành một kỳ.
@@ -486,8 +488,11 @@ export async function getHolidays(year) {
 export async function getAttendance() {
   await delay()
   if (!tracked()) return []
-  // Như api.py: ngày lễ T2–T6 trong 30 ngày thêm một dòng "holiday" kèm tên.
-  const start = addDays(todayStr(), -29)
+  // Như api.py: ngày lễ T2–T6 trong 30 ngày (luôn gồm cả kỳ lương đang chạy từ ngày 25 tháng trước) thêm một dòng
+  // "holiday" kèm tên.
+  const back = addDays(todayStr(), -29)
+  const periodStart = `${shiftMonth(currentPayMonth(), -1)}-25`
+  const start = back < periodStart ? back : periodStart
   const hol = DEMO_HOLIDAYS.filter((d) => d >= start && d <= todayStr() && pd(d).dayOfWeek <= 5)
     .map((d) => ({ date: d, status: 'holiday', holiday: DEMO_HOLIDAY_NAMES[d] ?? 'Ngày lễ', in: null, out: null, machine: { in: null, out: null },
       adjusted: null, pendingFix: null, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }))
@@ -797,12 +802,16 @@ function boardPeople(scope, department) {
   const ids = new Set(state.team.map((m) => m.id))
   return state.roster.filter((p) => ids.has(p.id))
 }
+// Các ngày của một kỳ lương (month = tháng kết thúc kỳ, 25 tháng trước – 24 tháng này) tới hôm nay: quỹ đi muộn
+// tính theo kỳ này (người dùng 22/12/2026), giống _pay_bounds ở api.py.
 function monthDays(id, month, until = todayStr()) {
-  return logsOf(id).filter((a) => a.date.startsWith(month) && a.date <= until).map((a) => dayOut(withAdjustment(id, a), id))
+  const [from, to] = wdPeriod(month)
+  return logsOf(id).filter((a) => a.date >= from && a.date <= to && a.date <= until).map((a) => dayOut(withAdjustment(id, a), id))
 }
+const payMonthOf = (date) => (Number(date.slice(8, 10)) > 24 ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7))
 // Một dòng của danh sách ngày: trạng thái theo quy tắc giờ công, kèm tổng phần thiếu của tháng để xem trước khi sửa.
 const hhmmToMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
-// Buổi phải làm khi nghỉ nửa ngày đã bắt đầu (nghỉ sáng: 13:30, nghỉ chiều: 9:00) hoặc đã hết (18:30, 12:00). Giống api.py.
+// Buổi phải làm khi nghỉ nửa ngày đã bắt đầu (nghỉ sáng: 13:30, nghỉ chiều: 9:00) hoặc đã hết (18:00, 12:00). Giống api.py.
 const halfStarted = (session) => (session === 'am' ? nowMinutes() >= 13 * 60 + 30 : session === 'pm' ? nowMinutes() >= 9 * 60 : false)
 const halfEnded = (session) => { const w = halfWork(session); return !!w && nowMinutes() >= hhmmToMin(w.to) }
 function boardRow(p, date) {
@@ -823,7 +832,7 @@ function boardRow(p, date) {
   // Hôm nay chưa chấm ra: chỉ đưa vào danh sách khi đã qua giờ đủ công.
   else if (!d.out) group = !isToday || (d.requiredOut && nowMinutes() >= hhmmToMin(d.requiredOut) + 1440 * (d.requiredOutDayOffset ?? 0)) ? 'short' : 'ok'
   else group = 'ok'
-  const monthShort = monthDays(p.id, date.slice(0, 7)).reduce((n, x) => n + x.shortMinutes, 0)
+  const monthShort = monthDays(p.id, payMonthOf(date)).reduce((n, x) => n + x.shortMinutes, 0)
   return { employee: p, ...d, group, monthShort, pendingFix: pendingFixOf(p.id, date) }
 }
 // Một người, một ngày trên bảng công: dùng khi duyệt đơn sửa giờ.
@@ -844,7 +853,7 @@ export async function getAttendanceDay({ date = todayStr(), scope = 'team', depa
     rows: people.map((p) => boardRow(p, date)),
   })
 }
-export async function getAttendanceMonth({ month = todayStr().slice(0, 7), scope = 'team', department = '' } = {}) {
+export async function getAttendanceMonth({ month = currentPayMonth(), scope = 'team', department = '' } = {}) {
   await delay()
   const people = boardPeople(scope, department)
   const rows = people.map((p) => {
@@ -866,11 +875,12 @@ function exportDay(d) {
   if (d.lateMinutes || d.earlyMinutes) return true
   return !d.out && d.date < todayStr()
 }
-export async function getAttendanceExport({ month = todayStr().slice(0, 7), department = '' } = {}) {
+export async function getAttendanceExport({ month = currentPayMonth(), department = '' } = {}) {
   requirePerm('attendance.company', 'Chỉ Phòng Nhân sự xuất được file chấm công')
   await delay(300, 600)
   const people = boardPeople('company', department)
-  const last = `${month}-31` < todayStr() ? new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10) : todayStr()
+  const [from, end] = wdPeriod(month)
+  const last = end < todayStr() ? end : todayStr()
   const summary = []
   const days = []
   for (const p of people) {
@@ -892,7 +902,7 @@ export async function getAttendanceExport({ month = todayStr().slice(0, 7), depa
   }
   summary.sort((a, b) => b.total - a.total || a.employee.name.localeCompare(b.employee.name, 'vi'))
   days.sort((a, b) => a.date.localeCompare(b.date) || a.employee.name.localeCompare(b.employee.name, 'vi'))
-  return clone({ month, until: last, department, allowance: LATE_ALLOWANCE_MIN, summary, days })
+  return clone({ month, from, until: last, department, allowance: LATE_ALLOWANCE_MIN, summary, days })
 }
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 export async function adjustAttendance({ employee, date, in: tin, out: tout, reason }) {

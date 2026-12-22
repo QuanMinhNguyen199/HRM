@@ -14,6 +14,7 @@ import { useAsync } from '@/composables/useAsync.js'
 import { todayStr, fmtDate, fmtDateLong, fmtMonth, prevWorkingDay, nextWorkingDay, isWeekend } from '@/lib/dates.js'
 import { fmtDuration, initials } from '@/lib/format.js'
 import { isHalfStatus, halfOff, halfFrame, requiredOutLabel } from '@/lib/attendance.js'
+import { currentPayMonth } from '@/lib/workdays.js'
 
 const props = defineProps({
   scope: { type: String, default: 'team' }, // 'team' | 'company'
@@ -24,10 +25,13 @@ const today = todayStr()
 const date = ref(isWeekend(today) ? prevWorkingDay(today) : today)
 const department = ref('')
 const day = useAsync(() => api.getAttendanceDay({ date: date.value, scope: props.scope, department: department.value }))
-const month = useAsync(() => api.getAttendanceMonth({ month: date.value.slice(0, 7), scope: props.scope, department: department.value }))
-watch([date, department], ([d], [prevD, prevDep]) => {
+// Quỹ đi muộn reset theo kỳ lương (người dùng 22/12/2026): kỳ chứa ngày đang xem, 25 tháng trước – 24 tháng này,
+// gọi theo tháng kết thúc kỳ (lib/workdays.js). Ngày 25/12 thuộc kỳ tháng 1.
+const payMonth = computed(() => currentPayMonth(date.value))
+const month = useAsync(() => api.getAttendanceMonth({ month: payMonth.value, scope: props.scope, department: department.value }))
+watch([payMonth, date, department], ([m], [prevM, , prevDep]) => {
   day.run()
-  if (d.slice(0, 7) !== prevD.slice(0, 7) || department.value !== prevDep) month.run()
+  if (m !== prevM || department.value !== prevDep) month.run()
 })
 const departments = ref([])
 watch(day.data, (v) => { if (v?.departments?.length) departments.value = v.departments })
@@ -76,7 +80,7 @@ function line(r) {
 }
 const subOf = (r) => (props.scope === 'company' ? r.employee.department : r.employee.designation)
 
-// Quỹ tháng: người hết quỹ lên đầu, rồi người dùng nhiều. Chỉ liệt kê người đã dùng quỹ.
+// Quỹ của kỳ lương: người hết quỹ lên đầu, rồi người dùng nhiều. Chỉ liệt kê người đã dùng quỹ.
 const FIRST = 5
 const showAll = ref(false)
 const used = computed(() => (month.data.value?.rows ?? []).filter((r) => r.total > 0).sort((a, b) => b.total - a.total))
@@ -94,15 +98,15 @@ function monthMeta(r) {
 const hasIssues = computed(() => (month.data.value?.rows ?? []).some((r) => r.total > 0 || r.incompleteDays > 0))
 const exporting = ref(false)
 const exportError = ref('')
-const monthLabel = computed(() => `${date.value.slice(5, 7)}/${date.value.slice(0, 4)}`)
+const monthLabel = computed(() => `${payMonth.value.slice(5, 7)}/${payMonth.value.slice(0, 4)}`)
 // Nút tải nằm ở thanh trên của màn (ManageSectionView); tên nút nói rõ tháng và phạm vi vì nút chỉ có icon.
 const canExport = computed(() => props.scope === 'company' && hasIssues.value)
-const exportLabel = computed(() => (exporting.value ? 'Đang tạo file Excel' : `Tải Excel chấm công tháng ${monthLabel.value}, ${department.value ? `bộ phận ${department.value}` : 'toàn công ty'}${date.value.slice(0, 7) === today.slice(0, 7) ? ', tính đến hôm nay' : ''}`))
+const exportLabel = computed(() => (exporting.value ? 'Đang tạo file Excel' : `Tải Excel chấm công tháng ${monthLabel.value}, ${department.value ? `bộ phận ${department.value}` : 'toàn công ty'}${payMonth.value === currentPayMonth(today) ? ', tính đến hôm nay' : ''}`))
 async function exportMonth() {
   exporting.value = true
   exportError.value = ''
   try {
-    const data = await api.getAttendanceExport({ month: date.value.slice(0, 7), department: department.value })
+    const data = await api.getAttendanceExport({ month: payMonth.value, department: department.value })
     // Tải phần dựng file khi cần, không làm nặng màn chấm công.
     const { downloadAttendanceExport, exportFileName } = await import('@/lib/attendanceExport.js')
     const how = await downloadAttendanceExport(data)
@@ -186,7 +190,7 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
 
     <!-- Quỹ đi muộn của tháng -->
     <section class="section" aria-labelledby="att-month">
-      <h2 id="att-month" class="grp__title">Quỹ đi muộn {{ fmtMonth(`${date.slice(0, 7)}-01`).toLowerCase() }}</h2>
+      <h2 id="att-month" class="grp__title">Quỹ đi muộn {{ fmtMonth(`${payMonth}-01`).toLowerCase() }}</h2>
       <States v-if="month.loading.value && !month.data.value" kind="loading" :rows="2" />
       <States v-else-if="month.error.value" kind="error" :error="month.error.value" @retry="month.run" />
       <template v-else-if="month.data.value">

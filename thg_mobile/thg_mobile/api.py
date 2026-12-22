@@ -43,11 +43,11 @@ HR_ROLES = {"HR User", "HR Manager"}
 HALF_SESSION_FIELD = "thg_half_day_session"
 HALF_SESSION = {"Sáng": "am", "Chiều": "pm"}
 HALF_SESSION_VALUE = {v: k for k, v in HALF_SESSION.items()}
-HALF_OFF = {"am": "Nghỉ sáng (08:00–12:00)", "pm": "Nghỉ chiều (13:30–18:30)", None: "Nghỉ nửa ngày, chưa xác định buổi"}
+HALF_OFF = {"am": "Nghỉ sáng (08:00–12:00)", "pm": "Nghỉ chiều (13:30–18:00)", None: "Nghỉ nửa ngày, chưa xác định buổi"}
 HALF_STATUSES = ("half_am", "half_pm", "half")
-# Buổi phải làm (phút trong ngày) khi nghỉ nửa ngày: nghỉ sáng thì làm 13:30–18:30, nghỉ chiều thì 08:00–12:00.
+# Buổi phải làm (phút trong ngày) khi nghỉ nửa ngày: nghỉ sáng thì làm 13:30–18:00, nghỉ chiều thì 08:00–12:00.
 # Chỉ dùng cho mốc nhắc và nhóm trên bảng công, không dùng để tính muộn, sớm (cách tính buổi còn lại chưa chốt).
-HALF_WORK = {"am": (13 * 60 + 30, 18 * 60 + 30), "pm": (8 * 60, 12 * 60)}
+HALF_WORK = {"am": (13 * 60 + 30, 18 * 60), "pm": (8 * 60, 12 * 60)}
 MANAGER_ROLES = {"Leave Approver", "HR Manager"}
 # Ban Giám đốc duyệt bước cuối đơn nghỉ việc (vai trò tạo trong setup_fields.py). Kế toán kiểm phần bàn giao tài chính.
 # Cần người quản trị Frappe xác nhận: ai được gán THG Director, và vai trò kế toán của THG có đúng hai vai trò dưới không.
@@ -1063,8 +1063,9 @@ def get_team_leave_outlook():
 # - Làm 8 tiếng, nghỉ trưa 1,5 tiếng (tự trừ, không cần chấm): cần có mặt 9,5 tiếng kể từ giờ vào.
 # - Giờ vào tính sớm nhất từ 08:00. Vào 08:00 đủ công lúc 17:30, vào 09:00 đủ công lúc 18:30.
 # - Vào sau 09:00 là chấm công muộn; giờ ra cần có muộn nhất là 18:30. Làm thêm không được cộng.
-# - Quỹ 2 giờ mỗi tháng trừ phần thiếu do vào muộn và về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu sau đó
-#   bị phạt theo quy định công ty (app chỉ báo, không tự tính tiền phạt).
+# - Quỹ 2 giờ mỗi kỳ lương (25 tháng trước – 24 tháng này, đổi ngày 22/12/2026) trừ phần thiếu do vào muộn và về
+#   sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu sau đó bị phạt theo quy định công ty (app chỉ báo, không tự tính
+#   tiền phạt).
 # Áp chung cho mọi người, không đọc Shift Type. Ngày nghỉ phép, nửa ngày, làm từ xa không tính.
 LATE_ALLOWANCE_MIN = 120
 DAY_START_MIN = 8 * 60
@@ -1302,12 +1303,14 @@ def get_holidays(year=None):
 
 @frappe.whitelist()
 def get_attendance():
-    """Bảng công 30 ngày của tôi. Ngày lễ rơi vào T2–T6 (Holiday List) trả thêm một dòng status "holiday" kèm tên,
-    để lịch ghi "Lễ" thay vì ô trống; dòng này không phải ngày công (các tổng hợp khác không dùng hàm này)."""
+    """Bảng công 30 ngày của tôi, luôn gồm cả kỳ lương đang chạy từ ngày 25 tháng trước (màn Chấm công tổng hợp theo
+    kỳ lương). Ngày lễ rơi vào T2–T6 (Holiday List) trả thêm một dòng status "holiday" kèm tên, để lịch ghi "Lễ" thay
+    vì ô trống; dòng này không phải ngày công (các tổng hợp khác không dùng hàm này)."""
     me = _employee()
     if me in _untracked([me]):
         return []
-    start, end = add_days(nowdate(), -29), nowdate()
+    end = nowdate()
+    start = str(min(getdate(add_days(end, -29)), _pay_bounds(_pay_month(end))[0]))
     rows = _attendance_rows(me, start, end)
     have = {r["date"] for r in rows}
     for ds, name in _holiday_names(me, start, end).items():
@@ -1320,15 +1323,16 @@ def get_attendance():
 
 @frappe.whitelist()
 def get_late_allowance():
-    today = getdate(nowdate())
-    month_start = today.replace(day=1)
+    """Quỹ đi muộn của tôi trong kỳ lương đang chạy (25 tháng trước – 24 tháng này; month = tháng kết thúc kỳ)."""
+    month = _pay_month(nowdate())
     me = _employee()
     if me in _untracked([me]):
-        return {"month": str(month_start)[:7], "allowance": LATE_ALLOWANCE_MIN, "total": 0, "used": 0, "over": 0, "days": []}
+        return {"month": month, "allowance": LATE_ALLOWANCE_MIN, "total": 0, "used": 0, "over": 0, "days": []}
+    first, last = _pay_bounds(month)
     days = [{"date": r["date"], "minutes": r["shortMinutes"], "late": r["lateMinutes"], "early": r["earlyMinutes"]}
-            for r in _attendance_rows(_employee(), str(month_start), str(today)) if r["shortMinutes"]]
+            for r in _attendance_rows(me, str(first), str(last)) if r["shortMinutes"]]
     total = sum(x["minutes"] for x in days)
-    return {"month": str(month_start)[:7], "allowance": LATE_ALLOWANCE_MIN, "total": total,
+    return {"month": month, "allowance": LATE_ALLOWANCE_MIN, "total": total,
             "used": min(total, LATE_ALLOWANCE_MIN), "over": max(0, total - LATE_ALLOWANCE_MIN), "days": days}
 
 
@@ -1358,16 +1362,23 @@ def _person(e):
     return {"id": e.name, "name": e.employee_name, "designation": e.designation, "department": e.department}
 
 
-def _month_bounds(month):
-    first = getdate(f"{month}-01")
-    last = getdate(add_days(add_months(first, 1), -1))
-    return first, min(last, getdate(nowdate()))
+def _pay_month(ds):
+    """Kỳ lương chứa ngày ds, gọi theo tháng kết thúc kỳ: từ ngày 25 trở đi là đã sang kỳ tháng sau."""
+    d = getdate(ds)
+    return str(d)[:7] if d.day <= 24 else str(add_months(d, 1))[:7]
+
+
+def _pay_bounds(month):
+    """Quỹ đi muộn reset theo kỳ lương (người dùng 22/12/2026): ngày 25 tháng trước tới ngày 24 tháng này, cắt ở hôm nay."""
+    first, last = _wd_period(month)
+    return getdate(first), min(getdate(last), getdate(nowdate()))
 
 
 def _board_row(person, date, rows):
-    """Một dòng của danh sách ngày, nhóm giống mock.js boardRow: off | waiting | absent | late | short | ok."""
+    """Một dòng của danh sách ngày, nhóm giống mock.js boardRow: off | waiting | absent | late | short | ok.
+    monthShort: tổng phần thiếu trong kỳ lương chứa ngày này (quỹ đi muộn)."""
     d = next((r for r in rows if r["date"] == date), None)
-    month_short = sum(r["shortMinutes"] for r in rows if r["date"][:7] == date[:7])
+    month_short = sum(r["shortMinutes"] for r in rows if _pay_month(r["date"]) == _pay_month(date))
     if d is None:  # ngày nghỉ theo lịch công ty
         return {"employee": person, "date": date, "in": None, "out": None, "machine": {"in": None, "out": None},
                 "adjusted": None, "pendingFix": None, "status": "holiday", "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0,
@@ -1380,7 +1391,7 @@ def _board_row(person, date, rows):
     elif d["status"] in HALF_STATUSES:
         # Nghỉ nửa ngày đã duyệt. Không giờ vào: "Chưa chấm công" khi ngày đã qua hoặc buổi phải làm đã bắt đầu
         # (nghỉ sáng: 13:30, nghỉ chiều: 9:00). Có giờ vào, thiếu giờ ra: "Thiếu giờ" khi ngày đã qua hoặc buổi phải
-        # làm đã hết (nghỉ sáng: 18:30, nghỉ chiều: 12:00). Chưa rõ buổi thì chỉ xét ngày đã qua.
+        # làm đã hết (nghỉ sáng: 18:00, nghỉ chiều: 12:00). Chưa rõ buổi thì chỉ xét ngày đã qua.
         session = (d.get("half") or {}).get("session")
         work = HALF_WORK.get(session)
         started = bool(work) and now_min >= (LATE_AFTER_MIN if session == "pm" else work[0])
@@ -1411,7 +1422,7 @@ def get_attendance_day(date=None, scope="team", department=""):
     if date > nowdate():
         frappe.throw(_("Chưa có dữ liệu ngày này"))
     people = _board_people(scope, department)
-    first, last = _month_bounds(date[:7])
+    first, last = _pay_bounds(_pay_month(date))
     rows = _rows_by_employee([p.name for p in people], str(first), str(last))
     departments = []
     if scope == "company":
@@ -1422,9 +1433,10 @@ def get_attendance_day(date=None, scope="team", department=""):
 
 @frappe.whitelist()
 def get_attendance_month(month=None, scope="team", department=""):
-    month = (month or nowdate())[:7]
+    """Quỹ đi muộn từng người trong một kỳ lương (month = tháng kết thúc kỳ, 25 tháng trước – 24 tháng này)."""
+    month = (month or _pay_month(nowdate()))[:7]
     people = _board_people(scope, department)
-    first, last = _month_bounds(month)
+    first, last = _pay_bounds(month)
     rows = _rows_by_employee([p.name for p in people], str(first), str(last)) if first <= last else {}
     out = []
     for p in people:
@@ -1450,12 +1462,13 @@ def _export_day(d, today):
 
 @frappe.whitelist()
 def get_attendance_export(month=None, department=""):
-    """Dữ liệu cho file Excel đi muộn, về sớm, thiếu giờ ra của một tháng (Phòng Nhân sự).
+    """Dữ liệu cho file Excel đi muộn, về sớm, thiếu giờ ra của một kỳ lương (Phòng Nhân sự; month = tháng kết thúc
+    kỳ, 25 tháng trước – 24 tháng này, cùng kỳ với quỹ đi muộn).
     Client dựng file .xlsx (frontend/src/lib/attendanceExport.js) để bản minh họa và Frappe ra cùng một file."""
     _require_perm("attendance.company", _("Chỉ Phòng Nhân sự xuất được file chấm công"))
-    month = (month or nowdate())[:7]
+    month = (month or _pay_month(nowdate()))[:7]
     people = _board_people("company", department)
-    first, last = _month_bounds(month)
+    first, last = _pay_bounds(month)
     rows = _rows_by_employee([p.name for p in people], str(first), str(last)) if first <= last else {}
     today = nowdate()
     summary, days_out = [], []
@@ -1480,7 +1493,7 @@ def get_attendance_export(month=None, department=""):
             "pendingLeave", "pendingFix", "halfMark")}} for d in picked]
     summary.sort(key=lambda r: (-r["total"], r["employee"]["name"] or ""))
     days_out.sort(key=lambda r: (r["date"], r["employee"]["name"] or ""))
-    return {"month": month, "until": str(last), "department": department or "", "allowance": LATE_ALLOWANCE_MIN,
+    return {"month": month, "from": str(first), "until": str(last), "department": department or "", "allowance": LATE_ALLOWANCE_MIN,
             "summary": summary, "days": days_out}
 
 
@@ -1503,7 +1516,7 @@ def get_attendance_row(employee, date):
     if not emp:
         frappe.throw(_("Không tìm thấy nhân viên này"))
     date = str(getdate(date))
-    first, last = _month_bounds(date[:7])
+    first, last = _pay_bounds(_pay_month(date))
     return _board_row(_person(emp), date, _rows_by_employee([emp.name], str(first), str(last))
                       .get(emp.name, []))
 
@@ -1546,7 +1559,7 @@ def _apply_adjustment(employee, date, time_in, time_out, reason, correction=None
             "subject": title, "email_content": body,
             "from_user": frappe.session.user,
         })
-    first, last = _month_bounds(date[:7])
+    first, last = _pay_bounds(_pay_month(date))
     rows = _rows_by_employee([emp.name], str(first), str(last)).get(emp.name, [])
     return _board_row(_person(emp), date, rows)
 

@@ -10,6 +10,7 @@ import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd, relativeTime } from '@/lib/dates.js'
 import { fmtDuration } from '@/lib/format.js'
 import { isHalfStatus, halfOff, requiredOutLabel } from '@/lib/attendance.js'
+import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import HolidayItem from '@/components/HolidayItem.vue'
 
@@ -22,7 +23,7 @@ const holidays = useAsync(async () => {
   return { today: a.today, next: next.slice(0, 2) }
 })
 const { data, error, loading, run } = useAsync(() => api.getAttendance())
-// Quỹ 2 giờ mỗi tháng cho phần thiếu do vào sau 9:00 hoặc về trước khi đủ 8 tiếng (lib/attendance.js).
+// Quỹ 2 giờ mỗi kỳ lương (25 tháng trước – 24 tháng này, đổi 22/12/2026) cho phần thiếu do vào sau 9:00 hoặc về trước khi đủ 8 tiếng (lib/attendance.js).
 const late = useAsync(() => api.getLateAllowance())
 const lateLeft = computed(() => {
   const l = late.data.value
@@ -47,15 +48,20 @@ const STATUS = {
   half_am: { label: 'Nghỉ sáng', short: 'Nghỉ sáng', tone: 'neutral' },
   half_pm: { label: 'Nghỉ chiều', short: 'Nghỉ chiều', tone: 'neutral' },
   half: { label: 'Nghỉ nửa ngày', short: 'Nửa ngày', tone: 'neutral' },
-  // Ngày lễ trong Holiday List (15/12/2026): không phải ngày công, không tính vào tổng hợp 30 ngày.
+  // Ngày lễ trong Holiday List (15/12/2026): không phải ngày công, không tính vào tổng hợp tháng.
   holiday: { label: 'Nghỉ lễ', short: 'Lễ', tone: 'neutral' },
 }
 // Giờ của ngày nghỉ nửa ngày đã duyệt là giờ thực tế, không đánh giá đúng hay sai giờ nên không tô xanh/đỏ.
 const timeClass = (a, minutes) => (isHalfStatus(a.status) ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
 
 const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])))
+// Tổng hợp theo kỳ lương đang chạy (người dùng 22/12/2026, thay cho 30 ngày gần nhất): ngày 25 tháng trước tới
+// hôm nay, kỳ kết thúc ngày 24 (cùng cách tính với phiếu ngày công và cơm trưa, lib/workdays.js).
+const payMonth = currentPayMonth()
+const periodFrom = `${shiftMonth(payMonth, -1)}-25`
+const periodTo = `${payMonth}-24`
 const summary = computed(() => {
-  const list = (data.value ?? []).filter((a) => a.status !== 'holiday')
+  const list = (data.value ?? []).filter((a) => a.status !== 'holiday' && a.date >= periodFrom && a.date <= periodTo)
   return {
     days: list.length,
     short: list.filter((a) => a.shortMinutes > 0).length,
@@ -146,7 +152,7 @@ const sel = computed(() => byDate.value.get(selected.value))
       </section>
 
       <section class="sum" aria-labelledby="sum-title">
-        <h2 id="sum-title" class="late__title">30 ngày gần nhất</h2>
+        <h2 id="sum-title" class="late__title num">Thông tin {{ fmtMonth(`${payMonth}-01`).toLowerCase() }}</h2>
         <dl class="stats">
           <div><dt>Ngày công</dt><dd>{{ summary.days }}</dd></div>
           <div><dt>Thiếu giờ</dt><dd>{{ summary.short }}</dd></div>

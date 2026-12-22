@@ -60,7 +60,11 @@ const details = computed(() => {
           // Đơn nhiều ngày có một nửa ngày (vd. phần phép năm hoặc phần không lương của kỳ thiếu phép).
           ? [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Nửa ngày', `${fmtDate(f.halfDayDate ?? f.from)} · ${f.halfDaySession ? HALF_SESSIONS[f.halfDaySession].off.toLowerCase() : 'chưa xác định buổi'}`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
         : f.halfDay
-          ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.from)], ['Buổi nghỉ', f.halfDaySession ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())} ${halfFrame(f.halfDaySession)}` : 'Nghỉ nửa ngày · Chưa xác định buổi'], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+          // Cùng bốn dòng như đơn cả ngày (người dùng 22/12/2026): ngày và buổi gộp vào "Thời gian", không tách
+          // "Ngày" và "Buổi nghỉ". Khoảng trắng không ngắt để màn hẹp xuống dòng ngay trước khung giờ.
+          ? [['Loại nghỉ', f.leaveType], ['Thời gian', f.halfDaySession
+            ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())}\u00A0${fmtDate(f.from)}\u00A0· ${halfFrame(f.halfDaySession)}`
+            : `${fmtDate(f.from)}\u00A0· chưa xác định buổi`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
           : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
       const leaveMode = f.mode === 'hours' ? 'Theo giờ'
         : (f.halfDay || f.mode === 'half')
@@ -126,7 +130,7 @@ const decision = ref('approved')
 const note = ref('')
 const noteError = ref('')
 const deciding = ref(false)
-// Đơn sửa giờ vào – ra: Duyệt mở sheet chốt giờ (giờ theo đơn, log máy, quỹ tháng sau khi sửa). Lưu là đơn được duyệt
+// Đơn sửa giờ vào – ra: Duyệt mở sheet chốt giờ (giờ theo đơn, log máy, quỹ của kỳ lương sau khi sửa). Lưu là đơn được duyệt
 // và giờ được sửa cùng lúc, Phòng Nhân sự không phải sang Chấm công sửa tay lần nữa (người dùng chốt 14/12/2026).
 const adjSheet = ref(null)
 const opening = ref(false)

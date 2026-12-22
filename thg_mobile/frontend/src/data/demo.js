@@ -208,7 +208,7 @@ export function buildDemo() {
     attendance.push(row)
   }
 
-  // Nghỉ nửa ngày trên bảng công của tôi (quy định 11/12/2026: sáng 08:00–12:00, chiều 13:30–18:30).
+  // Nghỉ nửa ngày trên bảng công của tôi (quy định 11/12/2026: sáng 08:00–12:00, chiều 13:30–18:00).
   // Mỗi trường hợp một ngày đã qua, tránh các ngày đã dùng ở trên (WFH, đơn sửa giờ, hôm qua đi muộn).
   const halfLeave = (session, date, status, extra = {}) =>
     mk('leave', me, status, leaveFields('Nghỉ có phép', date, date, extra.reason ?? 'Việc cá nhân', { halfDay: true, halfDaySession: session, totalDays: 0.5, deductDays: 0.5 }),

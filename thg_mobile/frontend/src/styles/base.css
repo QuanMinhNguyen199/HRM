@@ -351,7 +351,7 @@ html, * { scrollbar-width: none; }
 .time { font-weight: 600; }
 .time--ok { color: var(--approved-text); }
 .time--off { color: var(--rejected-text); }
-/* Hàng số liệu ngắn (số dư phép, chấm công 30 ngày): cột ngăn bằng đường mảnh, giống điểm ở màn Đánh giá. */
+/* Hàng số liệu ngắn (số dư phép, chấm công theo kỳ lương): cột ngăn bằng đường mảnh, giống điểm ở màn Đánh giá. */
 /* Hàng số liệu: dl.stats > div > dt + dd. Nhãn không bao giờ xuống dòng (người dùng 11/12/2026: không để một
    dòng một chữ). Số cột theo chiều rộng thật của khối (container query trên chính dl, đơn vị em theo cỡ chữ nên
    phóng to chữ cũng tự chuyển):

@@ -1,7 +1,7 @@
 <script setup>
 // Phòng Nhân sự sửa giờ chấm công của một người trong một ngày.
 // Log máy giữ nguyên; server lưu một bản ghi điều chỉnh (giờ mới, lý do, người sửa) và báo cho người được sửa.
-// Trước khi lưu, sheet cho xem số phút muộn/sớm và quỹ tháng sau khi sửa, theo cùng quy tắc giờ công (lib/attendance.js).
+// Trước khi lưu, sheet cho xem số phút muộn/sớm và quỹ của kỳ lương sau khi sửa, theo cùng quy tắc giờ công (lib/attendance.js).
 // Ngày có đơn sửa giờ vào – ra đang chờ: sheet chuyển sang "duyệt đơn và chốt giờ". Giờ điền sẵn theo đơn, Phòng Nhân sự
 // đối chiếu log máy, sửa nếu cần rồi lưu một lần: đơn được duyệt và giờ được sửa cùng lúc (người dùng chốt 14/12/2026).
 import { computed, nextTick, reactive, ref } from 'vue'
@@ -14,6 +14,7 @@ import { toast } from '@/stores/session.js'
 import { workDay, LATE_ALLOWANCE_MIN, isHalfStatus, halfOff } from '@/lib/attendance.js'
 import { fmtDateLong, fmtMonth, relativeTime } from '@/lib/dates.js'
 import { fmtDuration, initials } from '@/lib/format.js'
+import { currentPayMonth } from '@/lib/workdays.js'
 
 const emit = defineEmits(['saved', 'approved'])
 const route = useRoute()
@@ -79,7 +80,7 @@ const machine = computed(() => {
   if (!m || (!m.in && !m.out)) return 'Không có log máy trong ngày này'
   return `Vào ${m.in ?? '—'} · Ra ${m.out ?? '—'}`
 })
-// Xem trước: phần thiếu trong ngày sau khi sửa và quỹ còn lại của tháng (bỏ phần thiếu cũ của ngày này).
+// Xem trước: phần thiếu trong ngày sau khi sửa và quỹ còn lại của kỳ lương (bỏ phần thiếu cũ của ngày này).
 const preview = computed(() => {
   const r = row.value
   if (!r || !form.in || (form.out && form.out <= form.in)) return null
@@ -204,7 +205,7 @@ async function save() {
             </template>
           </p>
           <p class="after__meta num">
-            Quỹ {{ fmtMonth(row.date).toLowerCase() }}:
+            Quỹ {{ fmtMonth(`${currentPayMonth(row.date)}-01`).toLowerCase() }}:
             <strong v-if="preview.over">hết quỹ, vượt {{ fmtDuration(preview.over) }}</strong>
             <strong v-else>còn {{ fmtDuration(preview.left) }}</strong>
             (trước khi sửa còn {{ fmtDuration(preview.leftBefore) }})

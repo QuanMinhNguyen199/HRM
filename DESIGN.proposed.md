@@ -93,7 +93,7 @@ Nhãn dùng trong file:
   - Nhóm đang chọn lưu ở `?nhom=` (`useQueryState`) để quay lại từ màn chi tiết vẫn đúng nhóm.
 - **Nút "đi tới" (`.section__go`):** thay chữ "Tất cả", "Bảng công", "Chi tiết" bằng icon mũi tên ↗ trong ô tròn (theo ảnh Inspire), vùng chạm 48px, tên đầy đủ ở `aria-label`. Không dùng chữ đỏ cho liên kết.
 - **Rê chuột và nhấn trên dòng:** khối nhóm có lề trong 4px, dòng bo `calc(--r-lg - 4px)`; rê chuột nền `--interactive-soft #ebebed`, nhấn `--interactive-hover`. Đường ngăn của dòng đang sáng và dòng ngay dưới ẩn đi. Thẻ bấm được (bản tin, loại đơn) dùng cùng cặp màu.
-- **Hàng số liệu (`.stats`):** cột ngăn bằng đường mảnh, không đặt ô trắng lồng trong khối xám. Dùng ở Số dư phép, Chấm công 30 ngày; cùng kiểu với điểm ở màn Đánh giá.
+- **Hàng số liệu (`.stats`):** cột ngăn bằng đường mảnh, không đặt ô trắng lồng trong khối xám. Dùng ở Số dư phép, tổng hợp Chấm công theo kỳ lương (25 tháng trước – 24 tháng này); cùng kiểu với điểm ở màn Đánh giá.
 - **Giờ chấm công:** **[BC, người dùng chốt 11/12/2026]** giờ máy chấm công ghi nhận dùng `.time` đậm 600: xanh `--approved-text` khi đúng giờ (`.time--ok`), đỏ `--rejected-text` khi vào muộn hoặc về sớm (`.time--off`). Giờ hệ thống tính ra dùng `.time--forecast` (xám `--text-3`, 500) kèm nhãn "Dự kiến đủ công". Áp cho Trang chủ, chi tiết ngày trên lịch và danh sách ngày cần để ý. Chip trạng thái và câu "muộn n phút" nói cùng nghĩa nên không chỉ dựa vào màu.
 - **Lịch chấm công:** bỏ chú thích màu. Hôm nay đánh dấu bằng viền xanh than 2px quanh ô (không gạch chân số); hôm nay đang được chọn thì thêm vòng trắng bên trong nền xanh than.
 - **Cử chỉ vuốt quay lại:** không tự làm; dùng cử chỉ của hệ điều hành và trình duyệt (người dùng chốt 11/12/2026).
@@ -177,7 +177,7 @@ Nhãn dùng trong file:
 - **Giữ nguyên:** lưu nháp, chặn rời form khi đang soạn, và form một bước.
 
 - **Buổi nghỉ khi nghỉ nửa ngày (11/12/2026):**
-  - Mỗi kỳ có nhóm radio "Buổi nghỉ" bắt buộc, hai dòng xếp dọc: "Buổi sáng" và "Buổi chiều". Khung giờ (08:00–12:00, 13:30–18:30) ghi ngay dưới tên buổi.
+  - Mỗi kỳ có nhóm radio "Buổi nghỉ" bắt buộc, hai dòng xếp dọc: "Buổi sáng" và "Buổi chiều". Khung giờ (08:00–12:00, 13:30–18:00) ghi ngay dưới tên buổi.
   - Dùng dòng lựa chọn (`.option`) thay segmented, vì cần hai dòng chữ và vẫn đọc được khi phóng to.
   - "Trước khi gửi" liệt kê từng kỳ trên một dòng đủ nghĩa, ví dụ "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày".
   - Khung giờ dùng dấu nối chữ (U+2060) sau gạch nối và "0,5 ngày" dùng khoảng trắng không ngắt, để không tách cụm khi xuống dòng.
@@ -205,7 +205,7 @@ Nhãn dùng trong file:
   - Danh sách chấm công bộ phận: dòng nghỉ nửa ngày ghi "Nghỉ sáng 08:00–12:00 · Vào … · Ra …", không ghi số phút; đơn chờ duyệt thêm "đơn nghỉ … chờ duyệt"; thiếu giờ ra thêm "thiếu giờ ra".
 - **Bớt chữ phụ (14/12/2026, người dùng yêu cầu):**
   - Bỏ: dòng "Vào muộn n phút · về sớm n phút" ở chi tiết ngày (số phút vẫn ở "Ngày cần để ý"); câu giải thích giờ làm dưới "30 ngày gần nhất"; câu giải thích quỹ (chỉ còn "Đã dùng X / 2 giờ"); câu "Mỗi người có 2 giờ…" ở quỹ đi muộn của bảng công; câu quy định tích lũy phép ở Trang chủ; gợi ý ô bàn giao; dòng "Nửa ngày, tính 0,5 ngày phép…" của kỳ nghỉ.
-  - Khung ghi chú nghỉ nửa ngày còn một câu: "Nghỉ buổi chiều 13:30–18:30, đơn đã duyệt. Chưa tính đi muộn, về sớm."
+  - Khung ghi chú nghỉ nửa ngày còn một câu: "Nghỉ buổi chiều 13:30–18:00, đơn đã duyệt. Chưa tính đi muộn, về sớm."
   - Tiêu đề mục ngắn lại: "Chấm công", "Đơn chờ duyệt", "Quỹ đi muộn tháng 12/2026", "Những người còn lại", tab "Cần nhận xét", "Đã nhận", "Chờ Nhân sự duyệt", "Đã xử lý".
   - Trang chủ, mục Chấm công: icon mũi tên thay bằng link chữ "Bảng công" (`.section__link` sẵn có, vùng chạm 48px). Các mục khác của Trang chủ vẫn dùng nút mũi tên; cần chốt có đổi đồng loạt không.
 
