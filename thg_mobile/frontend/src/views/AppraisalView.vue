@@ -3,13 +3,11 @@ import { computed } from 'vue'
 import { ChevronRight, ClipboardCheck, MessageSquareQuote } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
-import Segmented from '@/components/Segmented.vue'
 import GoalBoard from '@/components/GoalBoard.vue'
-import { useQueryState } from '@/composables/useQueryState.js'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtRange, relativeTime } from '@/lib/dates.js'
-import { fmtScore, fmtNumber, initials } from '@/lib/format.js'
+import { fmtScore } from '@/lib/format.js'
 
 const { data, error, loading, run } = useAsync(() => api.getAppraisal())
 const mine = computed(() => data.value?.mine)
@@ -27,18 +25,6 @@ const scores = computed(() => {
   ].filter((s) => s.value != null) // Ô chưa có điểm bỏ đi: mục Mục tiêu, Tự đánh giá, Nhận xét bên dưới đã nói chưa có.
 })
 const selfTodo = computed(() => mine.value?.status === 'open' && mine.value.selfScore == null)
-const hasTodo = computed(() => selfTodo.value || !!data.value?.tasks.length)
-
-// Phần tham khảo bên dưới: một danh sách một lúc, chọn bằng chip (?nhom=). Phiếu cần làm đã nằm trên cùng.
-const views = computed(() => {
-  const d = data.value
-  if (!d) return []
-  return [
-    { value: 'received', label: 'Nhận xét bạn nhận' },
-    ...(d.done.length ? [{ value: 'done', label: 'Phiếu đã gửi' }] : []),
-  ]
-})
-const view = useQueryState('nhom', () => views.value.map((v) => v.value), () => 'received')
 const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c.title) ?? [])
 </script>
 
@@ -59,24 +45,18 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
         <p class="meta">{{ mine.template.title }}</p>
       </header>
 
-      <!-- Việc cần làm trong kỳ đứng trước điểm số: tự đánh giá (nếu chưa làm) và phiếu nhận xét được giao. -->
-      <section v-if="hasTodo" class="section" aria-labelledby="todo-title">
+      <!-- Việc của chính mình đứng trước điểm số: tự đánh giá (nếu chưa làm). Phiếu nhận xét cấp dưới (chờ gửi, đã gửi)
+           chuyển hẳn sang Quản lý → Đánh giá (22/12/2026); Trang chủ → Việc cần làm dẫn thẳng tới đó. -->
+      <section v-if="selfTodo" class="section" aria-labelledby="todo-title">
         <h2 id="todo-title" class="section__title">Cần bạn làm</h2>
         <div class="group">
-          <RouterLink v-if="selfTodo" :to="{ name: 'self-appraisal' }" class="item">
-            <!-- Cùng khung avatar với các dòng nhận xét bên dưới để tên thẳng cột. -->
+          <RouterLink :to="{ name: 'self-appraisal' }" class="item">
+            <!-- Khung tròn như dòng người ở các danh sách khác của app. -->
             <span class="avatar" aria-hidden="true"><ClipboardCheck :size="20" /></span>
             <span class="item__title">Tự đánh giá</span>
             <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
             <span class="item__line">Chấm {{ mine.template.criteria.length }} tiêu chí của bạn</span>
             <span class="item__meta num">Hạn {{ fmtDate(mine.period.to) }}</span>
-          </RouterLink>
-          <RouterLink v-for="t in data.tasks" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
-            <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
-            <span class="item__title">Nhận xét {{ t.employee.name }}</span>
-            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
-            <span class="item__line">{{ t.cycle }}</span>
-            <span class="item__meta num">Hạn {{ fmtDate(t.dueDate) }}</span>
           </RouterLink>
         </div>
       </section>
@@ -107,13 +87,8 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
         <GoalBoard :goals="mine.goals ?? []" :kras="mine.kras ?? mine.template.kras ?? []" :can-progress="!!mine.canUpdateProgress" @changed="run" />
       </section>
 
-      <div class="section">
-        <Segmented v-if="views.length > 1" v-model="view" :options="views" legend="Thông tin của kỳ đánh giá" class="switch" />
-        <h2 v-else class="section__title">Nhận xét bạn nhận</h2>
-      </div>
-
-      <section v-if="view === 'received'" aria-labelledby="fb-title">
-        <h2 id="fb-title" class="visually-hidden">Nhận xét bạn đã nhận</h2>
+      <section class="section" aria-labelledby="fb-title">
+        <h2 id="fb-title" class="section__title">Nhận xét bạn nhận</h2>
         <States v-if="!mine.feedbackReceived.length" :icon="MessageSquareQuote" title="Chưa có nhận xét" />
         <template v-else>
 
@@ -137,19 +112,6 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
           </div>
         </template>
       </section>
-
-      <section v-else-if="view === 'done'" aria-labelledby="d-title">
-        <h2 id="d-title" class="visually-hidden">Phiếu đã gửi</h2>
-        <div class="group">
-          <RouterLink v-for="t in data.done" :key="t.id" :to="{ name: 'feedback', params: { id: t.id } }" class="item">
-            <span class="avatar" aria-hidden="true">{{ initials(t.employee.name) }}</span>
-            <span class="item__title">{{ t.employee.name }}</span>
-            <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
-            <span class="item__line">{{ t.cycle }}</span>
-            <span class="item__meta num">Đã gửi {{ relativeTime(t.submittedAt) }}</span>
-          </RouterLink>
-        </div>
-      </section>
     </template>
   </main>
 </template>
@@ -161,7 +123,6 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 .cycle-head__when strong { font-weight: 600; color: var(--text-2); }
 .cycle-head__when strong.is-open { color: var(--ink); }
 .cycle { background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }
-.switch { margin-block-end: 12px; }
 /* Ba điểm đặt cạnh nhau, ngăn bằng đường mảnh, không lồng thẻ trong thẻ. */
 .scores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding-block-end: 12px; border-block-end: 1px solid var(--hairline); }
 .score { min-inline-size: 0; padding-inline: 12px; }

@@ -48,9 +48,9 @@ async function submit() {
     await api.submitFeedback(t.value.id, { ...form.ratings }, form.comment.trim())
     guard.done()
     toast('Đã gửi nhận xét', 'success')
-    // Quay lại đúng nơi đã mở phiếu (Đánh giá của mình, hay Quản lý → Đánh giá của nhóm).
+    // Quay lại đúng nơi đã mở phiếu (Trang chủ, Quản lý → Đánh giá, trang một người). Mở từ thông báo đẩy thì về nhóm Đã nhận xét.
     if (window.history.state?.back) router.back()
-    else router.replace({ name: 'appraisal' })
+    else router.replace({ name: 'manage-appraisal', query: { nhom: 'done' } })
   } catch (e) {
     serverError.value = e.message
   } finally {
@@ -60,7 +60,7 @@ async function submit() {
 </script>
 
 <template>
-  <AppBar title="Phiếu nhận xét" :back="{ name: 'appraisal' }" />
+  <AppBar title="Phiếu nhận xét" :back="{ name: 'manage-appraisal' }" />
   <main id="main" class="page" :class="{ 'page--with-action': t && !done }">
     <States v-if="loading && !t" kind="loading" :rows="3" />
     <States v-else-if="error && !t" kind="error" :error="error" @retry="run" />

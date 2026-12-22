@@ -66,7 +66,15 @@ def target(doc):
         return {"name": "attendance", **({"query": {"ngay": str(date)}} if date else {})}
     if doctype in ("Employee", "Employee Checkin"):
         return {"name": "attendance"}
-    if doctype in ("Appraisal", "Employee Performance Feedback"):
+    if doctype in ("Appraisal", "Employee Performance Feedback") and name:
+        # Người nhận là người được đánh giá: mở Đánh giá của tôi. Người nhận là người nhận xét (trưởng bộ phận):
+        # mở thẳng phiếu nhận xét (22/12/2026); phiếu nhận xét cấp dưới không còn nằm ở Cá nhân.
+        appraisal = name if doctype == "Appraisal" else frappe.db.get_value(doctype, name, "appraisal")
+        employee = frappe.db.get_value("Appraisal", appraisal, "employee") if appraisal else None
+        user = doc.get("for_user") or frappe.session.user
+        mine = frappe.db.get_value("Employee", {"user_id": user}, "name")
+        if appraisal and employee and mine and employee != mine:
+            return {"name": "feedback", "params": {"id": appraisal}}
         return {"name": "appraisal"}
     return {"name": "notifications"}
 
@@ -76,6 +84,8 @@ def target_url(route):
     ident = quote(str((route.get("params") or {}).get("id", "")), safe="")
     if name == "request":
         path = "/don-tu/" + ident
+    elif name == "feedback":
+        path = "/danh-gia/nhan-xet/" + ident
     else:
         path = next((prefix + ident for kind, prefix in DETAILS.values() if kind == name), None)
     path = path or {"attendance": "/ca-nhan/cham-cong", "lunch": "/com-trua",

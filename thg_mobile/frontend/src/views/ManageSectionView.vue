@@ -54,7 +54,7 @@ const appraisalGroups = computed(() => {
   ].filter((g) => g.rows.length)
 })
 const appraisalSummary = computed(() => {
-  const m = (teamAppraisal.data.value?.members ?? []).filter((x) => x.inCycle)
+  const m = (teamAppraisal.data.value?.members ?? []).filter((x) => x.inCycle && !x.left)
   if (!m.length) return ''
   const self = m.filter((x) => x.selfDone).length
   const fb = m.filter((x) => x.feedback?.status === 'submitted').length
@@ -310,7 +310,7 @@ const reqChip = (r) => {
               :is="m.inCycle ? 'RouterLink' : 'div'"
               v-for="m in appraisalGroup.rows"
               :key="m.employee.id"
-              :to="m.inCycle ? { name: 'member-appraisal', params: { id: m.employee.id } } : undefined"
+              :to="m.left ? { name: 'feedback', params: { id: m.feedback.taskId } } : m.inCycle ? { name: 'member-appraisal', params: { id: m.employee.id } } : undefined"
               class="item"
             >
               <span class="avatar" aria-hidden="true">{{ initials(m.employee.name) }}</span>
@@ -318,7 +318,9 @@ const reqChip = (r) => {
               <!-- Trạng thái đã nói ở tiêu đề nhóm nên dòng không gắn nhãn lặp lại. -->
               <ChevronRight v-if="m.inCycle" :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line">{{ m.employee.designation }}<template v-if="m.template"> · cấp {{ m.template.level || m.template.title }}</template></span>
-              <span v-if="m.inCycle" class="item__meta num">
+              <!-- Người đã nghỉ việc: chỉ còn phiếu đã gửi để tra lại, mở thẳng phiếu. -->
+              <span v-if="m.left" class="item__meta num">Đã nghỉ việc · điểm bạn chấm {{ fmtScore(m.feedback.score) }}/5</span>
+              <span v-else-if="m.inCycle" class="item__meta num">
                 {{ m.selfDone ? 'Đã tự đánh giá' : 'Chưa tự đánh giá' }}
                 · {{ m.goalCount ? `${m.goalCount} mục tiêu` : 'chưa giao mục tiêu' }}
                 · <template v-if="m.feedback.status === 'submitted'">điểm bạn chấm {{ fmtScore(m.feedback.score) }}/5</template>

@@ -218,10 +218,12 @@ Khối xám chứa avatar chữ cái cỡ vừa (56px ở cỡ chữ mặc đị
 Thứ tự trên màn (đổi ngày 14/12/2026, việc cần làm lên trước điểm):
 
 1. Tên kỳ, mẫu đánh giá, khoảng thời gian và trạng thái kỳ, không đặt trong thẻ.
-2. "Cần bạn làm": Tự đánh giá (khi kỳ mở và chưa làm) và từng phiếu nhận xét được giao, hạn gần nhất ở trên. Không có việc thì bỏ cả mục.
+2. "Cần bạn làm": chỉ Tự đánh giá (khi kỳ mở và chưa làm). Không có việc thì bỏ cả mục.
 3. "Điểm của bạn": ba điểm thành phần cạnh nhau. Điểm tổng chỉ hiện khi Frappe HR đã tính (`Appraisal.final_score`, server trả `finalScore`). App không tự lấy trung bình ba điểm vì công thức do kỳ đánh giá quyết định. Chưa có điểm tổng thì ghi một câu nói khi nào có.
-4. Chip chọn phần tham khảo: Mục tiêu, Nhận xét đã nhận, Phiếu đã gửi.
+4. Mục tiêu.
 5. Nhận xét đã nhận: lời nhận xét đứng trước, điểm từng tiêu chí nằm trong bảng mở bằng "Điểm từng tiêu chí". Câu ẩn tên người nhận xét nói một lần ở đầu danh sách.
+
+**Phiếu nhận xét cấp dưới chỉ ở Quản lý → Đánh giá (người dùng chốt 22/12/2026).** Màn Đánh giá ở Cá nhân là của riêng người đăng nhập: tự đánh giá, mục tiêu, điểm và nhận xét mình nhận. Phiếu chờ gửi và đã gửi nằm ở Quản lý → Đánh giá, nhóm "Cần nhận xét" và "Đã nhận xét". Người đã nghỉ việc mà mình đã gửi phiếu trong kỳ đang mở vẫn nằm ở "Đã nhận xét", dòng ghi "Đã nghỉ việc" và mở thẳng phiếu. Trang chủ → Việc cần làm mở thẳng nhóm "Cần nhận xét"; số phiếu chỉ đếm cấp dưới đang làm, cho khớp nhóm đó. Thông báo về phiếu: người nhận xét mở thẳng phiếu, người được đánh giá mở Đánh giá của tôi. Đọc thông báo chỉ đổi trạng thái đã đọc; gửi phiếu xong thông báo vẫn còn và mở lại phiếu đã gửi.
 
 Form chấm sao (Tự đánh giá, Phiếu nhận xét):
 

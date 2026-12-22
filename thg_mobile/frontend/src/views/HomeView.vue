@@ -4,7 +4,7 @@ import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, M
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
-import { session, hasRole, attendanceTracked, filesRequests } from '@/stores/session.js'
+import { session, attendanceTracked, filesRequests } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useCutoffRefresh } from '@/composables/useCutoffRefresh.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
@@ -45,7 +45,8 @@ const tasks = computed(() => {
   // Phiếu xác nhận ngày công: nhân viên chưa trả lời; người phát hành có phiếu bị báo sai.
   if (d.workdaysPending) list.push({ to: { name: 'pay' }, icon: ClipboardCheck, count: d.workdaysPending, title: 'phiếu ngày công chờ bạn xác nhận' })
   if (d.workdaysDisputed) list.push({ to: { name: 'manage-workdays' }, icon: ClipboardCheck, count: d.workdaysDisputed, title: 'phiếu ngày công bị báo sai' })
-  if (d.feedbackPending) list.push({ to: hasRole('manager') ? { name: 'manage-appraisal' } : { name: 'appraisal' }, icon: MessageSquareQuote, count: d.feedbackPending, title: 'phiếu nhận xét cần gửi' })
+  // Phiếu nhận xét cấp dưới chỉ xử lý ở Quản lý → Đánh giá (22/12/2026); ai có cấp dưới đang làm đều có vai trò trưởng bộ phận.
+  if (d.feedbackPending) list.push({ to: { name: 'manage-appraisal', query: { nhom: 'todo' } }, icon: MessageSquareQuote, count: d.feedbackPending, title: 'phiếu nhận xét cần gửi' })
   return list
 })
 

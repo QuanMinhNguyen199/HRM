@@ -2449,10 +2449,13 @@ def get_appraisal():
             "finalScore": flt(a.get("final_score")) if a.get("final_score") else None,
         }
 
-    # Phiếu cần nhận xét: Appraisal đang mở của nhân viên cấp dưới mà tôi chưa gửi nhận xét.
+    # Phiếu cần nhận xét: Appraisal đang mở của nhân viên cấp dưới mà tôi chưa gửi nhận xét. Danh sách hiện ở
+    # Quản lý → Đánh giá (22/12/2026), màn phiếu (get_feedback_task) và số trên Trang chủ cùng lấy từ đây.
+    # Chỉ đếm cấp dưới đang làm, cho khớp nhóm "Cần nhận xét" của get_team_appraisals; phiếu đã gửi giữ cả người đã nghỉ.
+    reportees = frappe.get_all("Employee", filters={"reports_to": me}, fields=["name", "status"]) if me else []
+    active = {e.name for e in reportees if e.status == "Active"}
     tasks, done = [], []
-    for a in frappe.get_all("Appraisal", filters={"docstatus": 0, "employee": ["in", frappe.get_all(
-            "Employee", filters={"reports_to": me}, pluck="name") or [""]]},
+    for a in frappe.get_all("Appraisal", filters={"docstatus": 0, "employee": ["in", [e.name for e in reportees] or [""]]},
             fields=["name", "employee", "employee_name", "appraisal_cycle", "appraisal_template"]):
         cycle = frappe.db.get_value("Appraisal Cycle", a.appraisal_cycle, ["cycle_name", "end_date", "status"], as_dict=True)
         if cycle.status != "In Progress":
@@ -2467,7 +2470,7 @@ def get_appraisal():
             ratings = {r.criteria: _stars(r.rating) for r in rows}
             done.append({**task, "status": "submitted", "ratings": ratings, "comment": frappe.utils.strip_html(fb.feedback or ""),
                          "submittedAt": _iso(fb.modified), "score": _weighted(task["template"]["criteria"], ratings)})
-        else:
+        elif a.employee in active:
             tasks.append({**task, "status": "pending"})
     return {"mine": mine, "tasks": tasks, "done": done}
 
@@ -2510,6 +2513,18 @@ def get_team_appraisals():
                                              {"parent": a.name, "parenttype": "Appraisal", "parentfield": "self_ratings"})),
             "feedback": {"taskId": a.name, "status": "submitted" if fb else "pending", "score": score,
                          "submittedAt": _iso(fb.modified) if fb else None},
+        })
+    # Phiếu đã gửi cho người đã nghỉ việc trong kỳ đang mở: trước 22/12/2026 chỉ tra được ở Cá nhân → Đánh giá,
+    # nay đưa vào nhóm "Đã nhận xét" để Quản lý là nơi tra cứu duy nhất. Mở thẳng phiếu, không mở trang mục tiêu.
+    for t in get_appraisal()["done"]:
+        if any(m["feedback"] and m["feedback"]["taskId"] == t["id"] for m in members):
+            continue
+        tpl = t["template"]
+        members.append({
+            "employee": {k: t["employee"].get(k) for k in ("id", "name", "designation", "department")}, "inCycle": True, "left": True,
+            "template": {"title": tpl["title"], "level": tpl["title"].replace("Mẫu đánh giá", "").strip()},
+            "cycle": t["cycle"], "dueDate": t["dueDate"], "goalCount": 0, "selfDone": False,
+            "feedback": {"taskId": t["id"], "status": "submitted", "score": t["score"], "submittedAt": t["submittedAt"]},
         })
     return {"members": members}
 

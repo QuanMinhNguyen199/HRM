@@ -1119,6 +1119,16 @@ export async function getTeamAppraisals() {
       feedback: t ? { taskId: t.id, status: t.status, score: t.score ?? null, submittedAt: t.submittedAt ?? null } : null,
     }
   })
+  // Phiếu đã gửi cho người không còn trong nhóm (đã nghỉ việc): vẫn tra được ở nhóm "Đã nhận xét" (22/12/2026).
+  for (const t of myDone()) {
+    if (members.some((m) => m.feedback?.taskId === t.id)) continue
+    members.push({
+      employee: t.employee, inCycle: true, left: true,
+      template: { title: t.template.title, level: t.template.level ?? '' },
+      cycle: t.cycle, dueDate: t.dueDate, selfDone: false, goalCount: 0,
+      feedback: { taskId: t.id, status: 'submitted', score: t.score ?? null, submittedAt: t.submittedAt ?? null },
+    })
+  }
   return clone({ members })
 }
 export async function saveSelfAppraisal(ratings, reflection) {
@@ -1140,7 +1150,6 @@ export async function submitFeedback(id, ratings, comment) {
   if (!comment.trim()) throw new Error('Nhập nhận xét bằng chữ')
   const [t] = state.appraisal.tasks.splice(i, 1)
   state.appraisal.done.unshift({ ...t, status: 'submitted', ratings, comment, submittedAt: nowIso(), score: weightedScore(t.template.criteria, ratings) })
-  state.notifications = state.notifications.filter((n) => n.to?.params?.id !== id)
   save()
 }
 
