@@ -238,6 +238,9 @@ ANNUAL_QUOTA = 12          # "tối đa 12 ngày phép/năm" trong điều kiệ
 SENIORITY_EVERY = 5        # mỗi 5 năm thâm niên cộng 1 ngày vào quỹ phép năm
 SUDDEN_DEADLINE_HOUR = 8   # nghỉ đột xuất báo chậm nhất 08:00 ngày hôm sau
 LATE_PENALTY = 1.5         # báo muộn: trừ x1,5 thời gian nghỉ
+# Tạm ứng phép (người dùng chốt 22/12/2026): chỉ ứng phép của tháng sau, tối đa 1 ngày mỗi lần; hết tháng sau không được
+# cộng phép để bù. Leave Advance Settings đặt mức thấp hơn thì theo mức đó.
+ADVANCE_MAX = 1
 
 # GIẢ ĐỊNH, cần người quản trị Frappe xác nhận: tên trường trong Leave Advance Settings.
 # Đọc không được thì app bỏ qua giới hạn đó (server Leave Advance vẫn kiểm tra khi duyệt).
@@ -309,14 +312,14 @@ def _annual_info(employee, balances, batch=None):
     seniority = _seniority(employee)
     if not a:
         return {"official": _is_official(employee), "quota": ANNUAL_QUOTA + seniority["days"], "baseQuota": ANNUAL_QUOTA,
-                "seniority": seniority, "accrued": 0, "used": 0, "pending": 0, "debt": 0, "maxAdvancePerRequest": None}
+                "seniority": seniority, "accrued": 0, "used": 0, "pending": 0, "debt": 0, "maxAdvancePerRequest": ADVANCE_MAX}
     # Quỹ năm = phép cơ bản (max_leaves_allowed của Leave Type, mặc định 12) + ngày thâm niên của người này.
     base = flt(frappe.db.get_value("Leave Type", a["name"], "max_leaves_allowed")) or ANNUAL_QUOTA
     debt = max(0, a["used"] + a["pending"] - _batch_days(batch) - a["allocated"])
     max_adv = _setting("max_advance")
     return {"official": _is_official(employee), "quota": base + seniority["days"], "baseQuota": base, "seniority": seniority,
             "accrued": a["allocated"], "used": a["used"], "pending": a["pending"], "debt": debt,
-            "maxAdvancePerRequest": flt(max_adv) if max_adv else None}
+            "maxAdvancePerRequest": min(flt(max_adv), ADVANCE_MAX) if max_adv else ADVANCE_MAX}
 
 
 @frappe.whitelist()
@@ -453,8 +456,13 @@ def _leave_policy(me, f):
         # "pending" đã gồm các kỳ trước trong cùng lần gửi.
         if info["used"] + info["pending"] + days > info["quota"]:
             frappe.throw(_("Không tạm ứng được phép: vượt quỹ {0} ngày phép của năm").format(info["quota"]))
+        # Nghỉ tạm ứng phép chỉ dùng khi đã hết phép (người dùng chốt 22/12/2026): còn từ nửa ngày thì dùng Nghỉ có phép.
+        left = flt(info["accrued"]) - flt(info["used"]) - flt(info["pending"])
+        if left >= 0.5 - 1e-9:
+            frappe.throw(_("Không tạm ứng được phép: bạn còn {0} ngày phép, dùng Nghỉ có phép trước").format(_vn(left)))
         if info["maxAdvancePerRequest"] and advance > info["maxAdvancePerRequest"]:
-            frappe.throw(_("Không tạm ứng được phép: mỗi lần chỉ được ứng tối đa {0} ngày").format(info["maxAdvancePerRequest"]))
+            frappe.throw(_("Không tạm ứng được phép: mỗi lần chỉ được ứng tối đa {0} ngày, là phép của tháng sau").format(
+                f"{info['maxAdvancePerRequest']:g}".replace(".", ",")))
         tags.append(f"[Tạm Ứng Phép: {advance:g} ngày]")
     if f.get("convertedFrom"):
         tags.append(f"[Chuyển từ {f['convertedFrom'].replace(']', '')}]")
@@ -724,8 +732,8 @@ def _split_parts(workdays, paid):
 
 @frappe.whitelist(methods=["POST"])
 def create_leave_split(fields):
-    """Kỳ nghỉ phép năm thiếu phép, không tạm ứng: dùng hết phép còn lại, phần thiếu là nghỉ không lương
-    (quy định 14/12/2026). Tạo hai Leave Application trong cùng một request: lỗi ở bất kỳ bước nào thì Frappe
+    """Kỳ nghỉ phép năm thiếu phép: dùng hết phép còn lại, phần thiếu là nghỉ không lương (quy định 14/12/2026).
+    advance: phần đầu là Nghỉ tạm ứng phép (tối đa 1 ngày, 22/12/2026) thay cho phép còn lại, phần sau không lương. Tạo hai Leave Application trong cùng một request: lỗi ở bất kỳ bước nào thì Frappe
     hoàn tác cả hai, không còn trường hợp phần phép năm đã gửi mà phần không lương chưa có."""
     _require_files_requests()
     f = frappe.parse_json(fields)
@@ -753,10 +761,14 @@ def create_leave_split(fields):
     # Số dư có thể đã đổi từ lúc mở form (đơn khác vừa được duyệt, hủy hoặc gửi thêm).
     a_part, u_part = _split_parts(workdays, paid)
     common = {"mode": "full", "reason": f.get("reason", ""), "handover": f.get("handover")}
-    annual = _leave_doc(me, {**common, **a_part, "leaveType": f["leaveType"], "from": a_part["from"]})
+    advance = bool(f.get("advance"))
+    adv_days = paid * (LATE_PENALTY if f.get("late") else 1)
+    adv = {"advanceDays": adv_days, "deductDays": adv_days, "totalDays": paid, "batch": f.get("batch")} if advance else {}
+    # Tạm ứng: _leave_policy kiểm điều kiện (hết phép, không nợ, trong quỹ năm, tối đa 1 ngày) và gắn nhãn [Tạm Ứng Phép].
+    annual = _leave_doc(me, {**common, **a_part, **adv, "leaveType": f["leaveType"], "from": a_part["from"]})
     factor = LATE_PENALTY if TAG_LATE in (annual.description or "") else 1
     remaining = next((b["remaining"] for b in get_leave_balances() if b["role"] == "annual"), 0) or 0
-    if paid * factor > flt(remaining) + 1e-9:
+    if not advance and paid * factor > flt(remaining) + 1e-9:
         frappe.throw(_("Số dư phép năm vừa đổi, còn {0} ngày. Chưa gửi đơn nào. Kiểm tra form rồi gửi lại.")
                      .format(_vn(remaining)))
 

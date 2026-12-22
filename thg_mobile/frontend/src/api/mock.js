@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v29' // v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v30' // v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -81,6 +81,12 @@ export async function login(usr, pwd) {
   await delay(400, 700)
   if (!usr || !pwd) throw new Error('Nhập email và mật khẩu')
   const key = Object.keys(state.personas).find((k) => state.personas[k].email === usr.toLowerCase()) ?? 'manager'
+  // Số dư phép theo từng tài khoản thử: cất bộ của người đang dùng, lấy bộ của người mới (chưa có thì dùng bộ chung).
+  state.balances ??= {}
+  if (state.me?.id && state.me.id !== state.personas[key].id) {
+    state.balances[state.me.id] = state.leaveTypes
+    state.leaveTypes = state.balances[state.personas[key].id] ?? structuredClone(state.balances['*'] ?? state.leaveTypes)
+  }
   state.me = state.personas[key]
   save()
   localStorage.setItem(SESSION_KEY, 'in')
@@ -252,6 +258,9 @@ function checkLeave(fields, others = []) {
   if (advance > 0) {
     // Kiểm tra lại điều kiện tạm ứng phép như server.
     const blockers = t?.role === 'annual' ? advanceBlockers(annualSummary(fields.batch), days, advance) : ['chỉ phép năm mới được tạm ứng']
+    // Nghỉ tạm ứng phép chỉ dùng khi đã hết phép (22/12/2026): còn từ nửa ngày phép thì dùng Nghỉ có phép trước.
+    const left = t?.role === 'annual' ? balanceOf(t) : 0
+    if (!blockers.length && left >= 0.5 - 1e-9) blockers.push(`bạn còn ${String(left).replace('.', ',')} ngày phép, dùng Nghỉ có phép trước`)
     if (blockers.length) throw new Error(`Không tạm ứng được phép: ${blockers[0]}`)
   } else if (t?.allocated != null && days > balanceOf(t) + 1e-9) {
     throw new Error(`Số ngày xin nghỉ (${days}) vượt số ngày ${t.name} còn lại (${Math.max(0, balanceOf(t))}). Chọn tạm ứng phép hoặc nghỉ không lương.`)
@@ -278,8 +287,8 @@ function addRequest(kind, fields, announce = true) {
   if (announce) demoNotify(requestWatchers(r), 'approval', 'Có đơn mới chờ duyệt', '', { name: 'request', params: { id: r.id } }, `request:${r.id}`)
   return r
 }
-// Kỳ nghỉ phép năm thiếu phép, không tạm ứng: hai đơn (phép năm + không lương), lưu cùng lúc hoặc không lưu đơn nào,
-// như create_leave_split trên server.
+// Kỳ nghỉ phép năm thiếu phép: hai đơn (phép năm + không lương), lưu cùng lúc hoặc không lưu đơn nào, như
+// create_leave_split trên server. advance: phần đầu là Nghỉ tạm ứng phép (tối đa 1 ngày) thay cho phép còn lại.
 export async function createLeaveSplit(fields) {
   await delay(500, 800)
   if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm chưa gửi đơn trên app')
@@ -297,13 +306,14 @@ export async function createLeaveSplit(fields) {
   if (!(paid > 0) || paid >= work.length || paid * 2 !== Math.floor(paid * 2)) throw new Error(`Số ngày dùng phép của kỳ ${label} không hợp lệ. Tải lại form rồi gửi lại.`)
   const factor = fields.late ? 1.5 : 1
   const left = Math.max(0, balanceOf(t))
-  if (paid * factor > left + 1e-9) throw new Error(`Số dư phép năm vừa đổi, còn ${String(left).replace('.', ',')} ngày. Chưa gửi đơn nào. Kiểm tra form rồi gửi lại.`)
+  if (!fields.advance && paid * factor > left + 1e-9) throw new Error(`Số dư phép năm vừa đổi, còn ${String(left).replace('.', ',')} ngày. Chưa gửi đơn nào. Kiểm tra form rồi gửi lại.`)
   const k = Math.floor(paid)
   const [a, u] = paid === k
     ? [{ from: work[0], to: work[k - 1], halfDay: false }, { from: work[k], to: work.at(-1), halfDay: false }]
     : [{ from: work[0], to: work[k], halfDay: true, halfDayDate: work[k], halfDaySession: 'am' }, { from: work[k], to: work.at(-1), halfDay: true, halfDayDate: work[k], halfDaySession: 'pm' }]
-  const { paidDays, totalDays, late, ...common } = fields
-  const annual = { ...common, ...a, mode: 'full', leaveType: t.name, totalDays: paid, deductDays: Math.round(paid * factor * 100) / 100, late: late || undefined }
+  const { paidDays, totalDays, late, advance, ...common } = fields
+  const deduct = Math.round(paid * factor * 100) / 100
+  const annual = { ...common, ...a, mode: 'full', leaveType: t.name, totalDays: paid, deductDays: deduct, advanceDays: advance ? deduct : undefined, late: late || undefined }
   const unpaid = { ...common, ...u, mode: 'full', leaveType: lwp.name, totalDays: Math.round((work.length - paid) * 100) / 100, convertedFrom: t.name, deductDays: undefined, late: undefined }
   unpaid.deductDays = unpaid.totalDays
   checkLeave(annual)

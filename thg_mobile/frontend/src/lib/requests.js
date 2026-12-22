@@ -1,4 +1,5 @@
 import { CalendarDays, Laptop, Clock, Timer } from '@/lib/icons.js'
+import { ADVANCE_TYPE } from '@/lib/leavePolicy.js'
 import { fmtRange, fmtDate, todayStr } from './dates.js'
 import { fmtNumber, fmtDuration } from './format.js'
 import { halfText, halfFrame, HALF_SESSIONS } from './attendance.js'
@@ -25,6 +26,12 @@ export const STATUS = {
   pending_director: { label: 'Chờ Ban Giám đốc', tone: 'pending' },
 }
 
+// Tên loại nghỉ hiện trên app. Đơn ứng trọn phép (nhãn [Tạm Ứng Phép] bằng số ngày trừ phép) là "Nghỉ tạm ứng phép";
+// đơn cũ chỉ ứng một phần vẫn hiện tên loại gốc kèm "tạm ứng n ngày".
+export const isAdvanceLeave = (f) => f.advanceDays > 0 && f.advanceDays + 1e-9 >= (f.deductDays ?? f.totalDays)
+export const leaveTypeLabel = (f) => (isAdvanceLeave(f) ? ADVANCE_TYPE : f.leaveType)
+const advanceTag = (f) => (f.advanceDays && !isAdvanceLeave(f) ? `tạm ứng ${fmtNumber(f.advanceDays)} ngày` : '')
+
 // Một dòng tóm tắt nội dung đơn, dùng trong danh sách.
 export function requestSummary(r) {
   const f = r.fields
@@ -32,10 +39,11 @@ export function requestSummary(r) {
     case 'leave': {
       const days = fmtNumber(f.totalDays)
       // Đánh dấu ngắn các trường hợp người duyệt cần để ý (chính sách THG): đột xuất, báo muộn, tạm ứng.
-      const tag = (f.late ? ' · đột xuất, báo muộn' : f.notice === 'sudden' ? ' · đột xuất' : f.advanceDays ? ` · tạm ứng ${fmtNumber(f.advanceDays)} ngày` : '') + (f.pairId ? ' · kỳ nghỉ tách 2 đơn' : '')
-      if (f.mode === 'hours') return `${f.leaveType} · ${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}${tag}`
-      if (f.halfDay) return `${f.leaveType} · ${leaveWhen(f)}${tag}`
-      return `${f.leaveType} · ${fmtRange(f.from, f.to)} · ${days} ngày${tag}`
+      const tag = (f.late ? ' · đột xuất, báo muộn' : f.notice === 'sudden' ? ' · đột xuất' : advanceTag(f) ? ` · ${advanceTag(f)}` : '') + (f.pairId ? ' · kỳ nghỉ tách 2 đơn' : '')
+      const type = leaveTypeLabel(f)
+      if (f.mode === 'hours') return `${type} · ${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}${tag}`
+      if (f.halfDay) return `${type} · ${leaveWhen(f)}${tag}`
+      return `${type} · ${fmtRange(f.from, f.to)} · ${days} ngày${tag}`
     }
     case 'wfh':
       return `${f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa'} · ${fmtRange(f.from, f.to)}`
@@ -54,13 +62,13 @@ export function requestParts(r) {
   const f = r.fields
   switch (r.kind) {
     case 'leave': {
-      const tag = f.late ? 'đột xuất, báo muộn' : f.notice === 'sudden' ? 'đột xuất' : f.advanceDays ? `tạm ứng ${fmtNumber(f.advanceDays)} ngày` : ''
+      const tag = f.late ? 'đột xuất, báo muộn' : f.notice === 'sudden' ? 'đột xuất' : advanceTag(f)
       // Kỳ nghỉ thiếu phép tách thành phép năm + không lương: người duyệt thấy hai đơn là một kỳ.
       const pair = f.pairId ? 'kỳ nghỉ tách 2 đơn' : ''
       const when = f.mode === 'hours'
         ? `${fmtDate(f.date)} · ${f.fromTime}–${f.toTime}`
         : f.halfDay ? leaveWhenShort(f) : `${fmtRange(f.from, f.to)} · ${fmtNumber(f.totalDays)} ngày`
-      return { when, detail: [f.leaveType, tag, pair].filter(Boolean).join(' · ') }
+      return { when, detail: [leaveTypeLabel(f), tag, pair].filter(Boolean).join(' · ') }
     }
     case 'wfh':
       return { when: fmtRange(f.from, f.to), detail: f.reasonType === 'On Duty' ? 'Công tác' : 'Làm từ xa' }
@@ -78,8 +86,9 @@ export function requestParts(r) {
 export function requestRow(r) {
   const { when, detail } = requestParts(r)
   if (r.kind !== 'leave' || !r.fields.leaveType) return { title: REQUEST_KINDS[r.kind].label, when, detail }
-  const rest = detail.split(' · ').filter((s) => s && s !== r.fields.leaveType).join(' · ')
-  return { title: r.fields.leaveType, when, detail: rest }
+  const type = leaveTypeLabel(r.fields)
+  const rest = detail.split(' · ').filter((s) => s && s !== type).join(' · ')
+  return { title: type, when, detail: rest }
 }
 
 // Dòng thời gian trên danh sách đơn: nửa ngày một buổi ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", bỏ khung giờ

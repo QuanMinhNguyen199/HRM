@@ -12,8 +12,9 @@ import AdjustSheet from '@/components/AdjustSheet.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { REQUEST_KINDS, STATUS } from '@/lib/requests.js'
-import { fmtDate, fmtRange } from '@/lib/dates.js'
+import { REQUEST_KINDS, STATUS, leaveTypeLabel, isAdvanceLeave } from '@/lib/requests.js'
+import { advanceMonth } from '@/lib/leavePolicy.js'
+import { fmtDate, fmtRange, fmtMonth, instantToDate } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, initials } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
@@ -55,17 +56,17 @@ const details = computed(() => {
   switch (x.kind) {
     case 'leave': {
       const base = f.mode === 'hours'
-        ? [['Loại nghỉ', f.leaveType], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
+        ? [['Loại nghỉ', leaveTypeLabel(f)], ['Ngày', fmtDate(f.date)], ['Thời gian', `${f.fromTime}–${f.toTime}`], ['Quy đổi', `${fmtNumber(f.totalDays)} ngày`]]
         : f.halfDay && f.to && f.to !== f.from
           // Đơn nhiều ngày có một nửa ngày (vd. phần phép năm hoặc phần không lương của kỳ thiếu phép).
-          ? [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Nửa ngày', `${fmtDate(f.halfDayDate ?? f.from)} · ${f.halfDaySession ? HALF_SESSIONS[f.halfDaySession].off.toLowerCase() : 'chưa xác định buổi'}`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+          ? [['Loại nghỉ', leaveTypeLabel(f)], ['Thời gian', fmtRange(f.from, f.to)], ['Nửa ngày', `${fmtDate(f.halfDayDate ?? f.from)} · ${f.halfDaySession ? HALF_SESSIONS[f.halfDaySession].off.toLowerCase() : 'chưa xác định buổi'}`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
         : f.halfDay
           // Cùng bốn dòng như đơn cả ngày (người dùng 22/12/2026): ngày và buổi gộp vào "Thời gian", không tách
           // "Ngày" và "Buổi nghỉ". Khoảng trắng không ngắt để màn hẹp xuống dòng ngay trước khung giờ.
-          ? [['Loại nghỉ', f.leaveType], ['Thời gian', f.halfDaySession
+          ? [['Loại nghỉ', leaveTypeLabel(f)], ['Thời gian', f.halfDaySession
             ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())}\u00A0${fmtDate(f.from)}\u00A0· ${halfFrame(f.halfDaySession)}`
             : `${fmtDate(f.from)}\u00A0· chưa xác định buổi`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
-          : [['Loại nghỉ', f.leaveType], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
+          : [['Loại nghỉ', leaveTypeLabel(f)], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
       const leaveMode = f.mode === 'hours' ? 'Theo giờ'
         : (f.halfDay || f.mode === 'half')
           ? (f.from && f.to && f.from !== f.to ? 'Cả ngày và nửa ngày' : 'Nửa ngày')
@@ -74,7 +75,11 @@ const details = computed(() => {
       // Thông tin theo chính sách nghỉ phép của THG (lib/leavePolicy.js).
       const policy = []
       if (f.deductDays != null && f.deductDays !== f.totalDays) policy.push(['Trừ phép năm', `${fmtNumber(f.deductDays)} ngày (x1,5 do báo muộn)`])
-      if (f.advanceDays) policy.push(['Tạm ứng phép', `${fmtNumber(f.advanceDays)} ngày`])
+      // Đơn Nghỉ tạm ứng phép: nói ngày ứng được bù thế nào (ứng phép của tháng sau tháng gửi đơn, 22/12/2026).
+      if (isAdvanceLeave(f)) {
+        const m = x.createdAt ? advanceMonth(instantToDate(x.createdAt)) : ''
+        policy.push(['Bù phép', m ? `Hết ${fmtMonth(`${m}-01`).toLowerCase()} không được cộng phép` : 'Tháng sau không được cộng phép'])
+      } else if (f.advanceDays) policy.push(['Tạm ứng phép', `${fmtNumber(f.advanceDays)} ngày`])
       if (f.convertedFrom) policy.push(['Ghi chú', f.pairId ? `Phần thiếu ${f.convertedFrom.toLowerCase()} của kỳ nghỉ, gửi thành nghỉ không lương` : `Thiếu ${f.convertedFrom.toLowerCase()} nên gửi thành nghỉ không lương`])
       if (f.handover) policy.push(['Bàn giao việc gấp', f.handover])
       return [...base, ...policy]

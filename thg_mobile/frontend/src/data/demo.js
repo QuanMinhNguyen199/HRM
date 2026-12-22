@@ -87,6 +87,10 @@ export function buildDemo() {
     { name: 'Nghỉ việc riêng có lương (hiếu, hỉ)', role: 'other', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
     { name: 'Nghỉ không lương', role: 'lwp', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
   ]
+  // Mỗi tài khoản thử một bộ số dư phép, như bản thật mỗi người một số dư. Bộ trên là của trưởng bộ phận (và tài khoản khác).
+  // Nhân viên minh họa đã dùng hết phép năm (tích lũy 11: đã nghỉ 10, đang chờ 1) để thử Nghỉ tạm ứng phép (22/12/2026).
+  // '*': bộ ban đầu cho tài khoản chưa có bộ riêng.
+  const balances = { '*': leaveTypes.map((t) => ({ ...t })), [personas.staff.id]: leaveTypes.map((t) => (t.role === 'annual' ? { ...t, used: 10, pending: 1 } : { ...t })) }
   // Thông tin phép năm của tài khoản đang đăng nhập. maxAdvancePerRequest để trống: bản thật đọc từ
   // Leave Advance Settings của Frappe HR; bản minh họa không tự đặt con số.
   const annualInfo = { official: true, quota: 12, maxAdvancePerRequest: null }
@@ -575,7 +579,7 @@ export function buildDemo() {
 
   return {
     directory,
-    me, personas, team, leaveTypes, annualInfo, payslips, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
+    me, personas, team, leaveTypes, balances, annualInfo, payslips, myRequests, approvals, attendance, teamToday, teamLeave, appraisal, teamAppraisal, notifications,
     roster, companyLogs, adjustments, reminder: { enabled: false },
     uploads: [], issues: [], requisitions, applicants, resignations, departments, designations, locations,
   }

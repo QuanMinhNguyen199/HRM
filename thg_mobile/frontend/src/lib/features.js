@@ -5,8 +5,8 @@ export const FEATURES = {
   resignation: false,
   // Đơn nghỉ phép nhiều kỳ trong một lần gửi (nút "Thêm kỳ nghỉ"): tạm bỏ (người dùng 15/12/2026).
   leavePeriods: false,
-  // Tạm ứng phép: tạm bỏ (người dùng 15/12/2026). Đang tắt thì ô "Đến hết ngày" của đơn phép năm chỉ cho chọn tới ngày còn
-  // đủ phép; những ngày sau nhân viên tạo thêm một đơn Nghỉ không lương, trưởng bộ phận duyệt hai đơn tách bạch (người dùng
-  // chốt cùng ngày, thay cho tự tách đơn). Các loại nghỉ đặc biệt không trừ phép năm không bị ảnh hưởng.
-  leaveAdvance: false,
+  // Tạm ứng phép: tạm bỏ 15/12/2026, bật lại 22/12/2026 (người dùng). Bật: danh sách Loại nghỉ có "Nghỉ tạm ứng phép" ngay
+  // sau phép năm (ứng phép tháng sau, tối đa 1 ngày, chỉ khi đã hết phép; nghỉ dài hơn thì phần còn lại tách thành đơn
+  // Nghỉ không lương). Nghỉ có phép luôn chỉ cho chọn tới ngày còn đủ phép, bật hay tắt đều vậy.
+  leaveAdvance: true,
 }

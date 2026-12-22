@@ -12,8 +12,8 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
-import { todayStr, addDays, compareDates, isWeekend, fmtDate, fmtRange } from '@/lib/dates.js'
-import { planLeave, suddenDeadline, needsCertificate, isLate, POLICY } from '@/lib/leavePolicy.js'
+import { todayStr, addDays, compareDates, isWeekend, fmtDate, fmtRange, fmtMonth } from '@/lib/dates.js'
+import { planLeave, suddenDeadline, needsCertificate, isLate, POLICY, advanceCap, advanceMonth, ADVANCE_TYPE } from '@/lib/leavePolicy.js'
 import { fmtNumber } from '@/lib/format.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 import { leaveWhen } from '@/lib/requests.js'
@@ -28,8 +28,8 @@ const blankPeriod = () => ({ from: '', to: '', date: '', session: '' })
 const SESSION_OPTIONS = Object.entries(HALF_SESSIONS).map(([value, s]) => ({ value, label: s.label, frame: halfFrame(value) }))
 // Một kỳ nửa ngày dạng chữ: "Nghỉ buổi sáng · 15/12/2026 · 08:00–12:00 · 0,5 ngày".
 const halfLabel = (p) => leaveWhen({ halfDay: true, halfDaySession: p.session || null, from: p.date, totalDays: 0.5 })
-// choice: cách xử lý khi thiếu phép năm ('advance' tạm ứng | 'unpaid' nghỉ không lương). handover: người nhận việc gấp.
-const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '', handover: '', choice: '' })
+// handover: người nhận việc gấp.
+const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '', handover: '' })
 const isDirty = () => !!(form.leaveType || form.reason || form.periods.some((p) => p.from || p.date))
 const guard = useFormGuard('draft-leave', form, { isDirty })
 // Bản nháp cũ có thể còn hình thức 'Theo giờ' đã bỏ.
@@ -43,8 +43,66 @@ const serverError = ref('')
 const errors = reactive({})
 
 // Phép năm chỉ dành cho người đã ký hợp đồng chính thức (chính sách THG).
-const leaveTypes = computed(() => (opts.value?.leaveTypes ?? []).filter((t) => t.role !== 'annual' || opts.value.annual?.official !== false))
+// "Nghỉ tạm ứng phép" là loại riêng ngay sau phép năm (người dùng chốt 22/12/2026): ứng phép của tháng sau, tối đa 1 ngày;
+// nghỉ dài hơn thì phần còn lại là nghỉ không lương. Frappe HR không có loại này: đơn gửi đi là phép năm kèm nhãn tạm ứng.
+// Nghỉ có phép chỉ dùng phép đã tích lũy, không tự hỏi tạm ứng nữa.
+const leaveTypes = computed(() => {
+  const list = (opts.value?.leaveTypes ?? []).filter((t) => t.role !== 'annual' || opts.value.annual?.official !== false)
+  const i = list.findIndex((t) => t.role === 'annual')
+  if (!FEATURES.leaveAdvance || i < 0) return list
+  const advance = { name: ADVANCE_TYPE, role: 'advance', remaining: null, includeHoliday: list[i].includeHoliday }
+  return [...list.slice(0, i + 1), advance, ...list.slice(i + 1)]
+})
 const selectedType = computed(() => leaveTypes.value.find((t) => t.name === form.leaveType))
+const annualType = computed(() => leaveTypes.value.find((t) => t.role === 'annual'))
+const isAdvance = computed(() => selectedType.value?.role === 'advance')
+const advanceMonthLabel = computed(() => fmtMonth(`${advanceMonth()}-01`).toLowerCase())
+// Tạm ứng được bao nhiêu ngày, hoặc vì sao chưa được: còn nợ, hết quỹ năm, còn phép (dùng Nghỉ có phép trước).
+// later: số ngày sẽ ứng được sau khi dùng hết phép còn lại, để Nghỉ có phép gợi ý đúng loại cho những ngày sau.
+const advanceInfo = computed(() => {
+  const t = annualType.value
+  const a = opts.value?.annual
+  if (!t || !a) return { days: 0, later: 0, kind: 'unknown', why: 'chưa đọc được số phép năm của bạn' }
+  const left = Math.max(0, t.remaining ?? 0)
+  if (a.debt > 0) return { days: 0, later: 0, kind: 'debt', why: `bạn còn nợ ${fmtNumber(a.debt)} ngày phép đã ứng, chưa được bù` }
+  const room = Math.floor((a.quota - a.used - a.pending - left) * 2 + 1e-9) / 2
+  const later = Math.max(0, Math.min(advanceCap(a), room))
+  if (later <= 0) return { days: 0, later: 0, kind: 'quota', why: `đã hết quỹ ${a.quota} ngày phép của năm` }
+  if (left >= 0.5) return { days: 0, later, kind: 'hasLeave', left, why: `bạn còn ${fmtNumber(left)} ngày phép, dùng Nghỉ có phép trước, hết phép mới tạm ứng` }
+  return { days: later, later, why: '' }
+})
+// Chọn Nghỉ tạm ứng phép mà chưa ứng được: ẩn phần còn lại của form (người dùng 22/12/2026), chỉ để lý do và một nút
+// chuyển sang loại dùng được. Ngày, lý do đã nhập vẫn giữ trong form, chuyển loại là thấy lại.
+const advanceBlocked = computed(() => isAdvance.value && !!advanceInfo.value.why)
+const blockedText = computed(() => {
+  const v = advanceInfo.value
+  if (v.kind === 'hasLeave') return `Bạn còn ${fmtNumber(v.left)} ngày phép. Dùng Nghỉ có phép trước, hết phép mới tạm ứng được.`
+  if (v.kind === 'debt') return `Bạn còn nợ ${fmtNumber(opts.value.annual.debt)} ngày phép đã ứng, chưa được bù nên chưa tạm ứng tiếp được.`
+  if (v.kind === 'quota') return `Bạn đã dùng hết quỹ ${opts.value.annual.quota} ngày phép của năm nên không tạm ứng được.`
+  return 'Chưa đọc được số phép năm của bạn. Tải lại trang hoặc liên hệ Phòng Nhân sự.'
+})
+const blockedSwitch = computed(() => (advanceInfo.value.kind === 'hasLeave' ? annualType.value?.name : advanceInfo.value.kind === 'unknown' ? '' : unpaidType.value))
+async function switchType(name) {
+  form.leaveType = name
+  clearErr('leaveType')
+  await nextTick()
+  document.getElementById('leaveType')?.focus()
+}
+// Dòng gợi ý dưới Loại nghỉ: nói trước khi chọn ngày.
+const typeHint = computed(() => {
+  const t = selectedType.value
+  if (t?.role === 'annual' && t.remaining != null) {
+    const left = `Còn ${fmtNumber(Math.max(0, t.remaining))} ngày phép.`
+    // Hết phép (dưới nửa ngày): chỉ luôn sang loại dùng được, khỏi phải chọn ngày rồi mới thấy lỗi.
+    return t.remaining < 0.5 ? `${left} Hết phép thì gửi đơn ${afterAnnual.value}.` : left
+  }
+  if (!isAdvance.value) return ''
+  const v = advanceInfo.value
+  if (v.why) return ''
+  // Hai điều cần biết trước khi chọn ngày: ứng bao nhiêu, trả bằng cách nào. Nghỉ quá số ngày ứng thì thông báo phía dưới
+  // và Thông tin đơn nói phần không lương, nên không nhắc ở đây (người dùng 22/12/2026: gợi ý quá dài).
+  return `Ứng tối đa ${fmtNumber(v.days)} ngày từ phép ${advanceMonthLabel.value}. Tháng đó bạn sẽ không được cộng phép.`
+})
 const unpaidType = computed(() => leaveTypes.value.find((t) => t.role === 'lwp')?.name ?? '')
 
 // Giấy chứng nhận của bệnh viện: bắt buộc với loại nghỉ role 'sick'. File chỉ giữ trong bộ nhớ, không lưu vào bản nháp.
@@ -99,7 +157,7 @@ function periodDays(p) {
   return workDates(p.from, p.to || p.from).length
 }
 const totalDays = computed(() => Math.round(form.periods.reduce((n, p) => n + periodDays(p), 0) * 100) / 100)
-const overBalance = computed(() => selectedType.value?.role !== 'annual' && selectedType.value?.remaining != null && totalDays.value > selectedType.value.remaining)
+const overBalance = computed(() => !['annual', 'advance'].includes(selectedType.value?.role) && selectedType.value?.remaining != null && totalDays.value > selectedType.value.remaining)
 
 // Áp chính sách cho từng kỳ nghỉ, theo thứ tự ngày: đột xuất, báo muộn (trừ x1,5), tạm ứng hay nghỉ không lương.
 const periodStart = (p) => (form.mode === 'full' ? p.from : p.date)
@@ -109,7 +167,15 @@ const plan = computed(() => {
     .map((p, i) => ({ i, start: periodStart(p), days: Math.round(periodDays(p) * 100) / 100 }))
     .filter((p) => p.start && p.days > 0)
     .sort((a, b) => a.start.localeCompare(b.start))
-  return planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods, choice: form.choice, allowAdvance: FEATURES.leaveAdvance })
+  // Chưa tạm ứng được (còn phép, còn nợ, hết quỹ): không tính gì, lỗi đã nói ở ô Loại nghỉ.
+  if (t?.role === 'advance' && advanceInfo.value.why) return planLeave({ role: 'other', periods })
+  if (t?.role === 'advance') {
+    // Tạm ứng: coi số ngày được ứng như số phép còn lại; phần vượt là nghỉ không lương (tách đơn như phép năm thiếu phép).
+    const p = planLeave({ role: 'annual', remaining: advanceInfo.value.days, annual: opts.value?.annual, periods, choice: 'unpaid', allowAdvance: false })
+    for (const r of p.rows) if (!r.unpaid) r.advance = r.deduct
+    return p
+  }
+  return planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods, choice: 'unpaid', allowAdvance: false })
 })
 // Tóm tắt cuối form chỉ hiện khi đã chọn ít nhất một ngày (form trống thì "Tổng cộng 0 ngày" không nói gì).
 const hasDate = computed(() => form.periods.some((p) => periodStart(p)))
@@ -119,28 +185,14 @@ const lateRows = computed(() => plan.value.rows.filter((r) => r.late))
 const afterRows = computed(() => plan.value.rows.some((r) => r.notice === 'after'))
 const annualDeduct = computed(() => plan.value.rows.filter((r) => !r.unpaid).reduce((n, r) => n + r.deduct, 0))
 const unpaidDays = computed(() => Math.round(plan.value.rows.reduce((n, r) => n + (r.unpaidDays || 0), 0) * 100) / 100)
-// Kế hoạch nếu chọn "nghỉ không lương phần thiếu", để lựa chọn ghi đúng số ngày dùng phép và số ngày không lương.
-const unpaidPlan = computed(() => {
-  if (!(plan.value.short > 0)) return null
-  const t = selectedType.value
-  const rows = planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods: plan.value.rows.map(({ i, start, days }) => ({ i, start, days })), choice: 'unpaid' }).rows
-  const sum = (f) => Math.round(rows.reduce((n, r) => n + f(r), 0) * 100) / 100
-  return { paid: sum((r) => (r.unpaid ? 0 : r.paidDays)), unpaid: sum((r) => r.unpaidDays) }
-})
-// Số đơn sẽ tạo trên Frappe HR: kỳ bị tách thành hai đơn (phép năm + không lương).
-// Tên lựa chọn "không lương phần thiếu", ghi đúng số ngày: "Dùng 1,5 ngày phép, 0,5 ngày nghỉ không lương".
-const shortUnpaidTitle = computed(() => {
-  const u = unpaidPlan.value
-  if (!u) return ''
-  return u.paid > 0 ? `Dùng ${fmtNumber(u.paid)} ngày phép, ${fmtNumber(u.unpaid)} ngày nghỉ không lương` : `Nghỉ không lương ${fmtNumber(u.unpaid)} ngày`
-})
-const appCount = computed(() => form.periods.reduce((n, _, i) => n + (FEATURES.leaveAdvance && rowOf(i)?.split ? 2 : 1), 0))
+const advanceDays = computed(() => Math.round(plan.value.rows.reduce((n, r) => n + (r.advance || 0), 0) * 100) / 100)
+// Số đơn sẽ tạo trên Frappe HR: kỳ bị tách thành hai đơn (phép năm hoặc tạm ứng + không lương).
+const appCount = computed(() => form.periods.reduce((n, _, i) => n + (rowOf(i)?.split ? 2 : 1), 0))
 let sentApps = 0 // số đơn đã tạo qua các lần gửi, cho thông báo cuối
-const needsChoice = computed(() => FEATURES.leaveAdvance && plan.value.short > 0 && plan.value.canAdvance)
-// Phép năm khi tạm ứng đang tắt (15/12/2026): ô "Đến hết ngày" chỉ cho chọn tới ngày còn đủ phép, để mỗi đơn nằm trong
-// số phép còn lại; những ngày sau nhân viên tạo thêm một đơn Nghỉ không lương riêng, trưởng bộ phận duyệt hai đơn tách bạch.
+// Nghỉ có phép: ô "Đến hết ngày" chỉ cho chọn tới ngày còn đủ phép, để mỗi đơn nằm trong số phép còn lại; những ngày sau
+// nhân viên gửi thêm đơn Nghỉ tạm ứng phép hoặc Nghỉ không lương, trưởng bộ phận duyệt từng đơn (15/12 và 22/12/2026).
 // Báo muộn (x1,5) thì mỗi ngày nghỉ tốn 1,5 ngày phép. Phép lẻ nửa ngày dùng hình thức Nửa ngày.
-const annualCap = computed(() => !FEATURES.leaveAdvance && selectedType.value?.role === 'annual' && selectedType.value.remaining != null)
+const annualCap = computed(() => selectedType.value?.role === 'annual' && selectedType.value.remaining != null)
 const capFactor = (from) => (isLate(from, 'annual') ? POLICY.latePenalty : 1)
 function maxTo(p) {
   if (!annualCap.value || !p.from) return null
@@ -154,7 +206,9 @@ function maxTo(p) {
 // Không đủ phép cho kỳ đang chọn (còn dưới 1 ngày khi nghỉ cả ngày, dưới nửa ngày khi nghỉ nửa ngày): chặn gửi.
 // Ngày kết thúc vượt mức đã báo ngay dưới ô ngày, nên không báo lần nữa ở đây.
 const overCap = computed(() => form.mode === 'full' && form.periods.some((p) => maxTo(p) && p.to && compareDates(p.to, maxTo(p)) > 0))
-const shortBlocked = computed(() => !FEATURES.leaveAdvance && plan.value.short > 0 && !overCap.value)
+const shortBlocked = computed(() => selectedType.value?.role === 'annual' && plan.value.short > 0 && !overCap.value)
+// Sau Nghỉ có phép, gợi ý loại nào cho những ngày còn lại.
+const afterAnnual = computed(() => (FEATURES.leaveAdvance && advanceInfo.value.later > 0 ? `${ADVANCE_TYPE} (tối đa ${fmtNumber(advanceInfo.value.later)} ngày) hoặc ${unpaidType.value || 'Nghỉ không lương'}` : unpaidType.value || 'Nghỉ không lương'))
 
 // Ngày đi làm lại: ngày làm việc sau kỳ nghỉ cuối (nghỉ nửa ngày thì vẫn đi làm buổi còn lại).
 const backOn = computed(() => {
@@ -190,7 +244,7 @@ function validate() {
     if (form.mode === 'full') {
       if (!p.from) errors[`p${i}-from`] = 'Chọn ngày bắt đầu.'
       else if (p.to && compareDates(p.to, p.from) < 0) errors[`p${i}-to`] = 'Ngày kết thúc phải sau ngày bắt đầu.'
-      else if (maxTo(p) && p.to && compareDates(p.to, maxTo(p)) > 0) errors[`p${i}-to`] = `Phép năm chỉ đủ đến hết ${fmtDate(maxTo(p))}. Ngày sau đó tạo thêm đơn ${unpaidType.value || 'Nghỉ không lương'}.`
+      else if (maxTo(p) && p.to && compareDates(p.to, maxTo(p)) > 0) errors[`p${i}-to`] = `Phép năm chỉ đủ đến hết ${fmtDate(maxTo(p))}. Ngày sau đó gửi thêm đơn ${afterAnnual.value}.`
       else if (!workDates(p.from, p.to || p.from).length) errors[`p${i}-from`] = 'Khoảng ngày này chỉ có ngày cuối tuần hoặc ngày lễ.'
     } else {
       if (!p.date) errors[`p${i}-date`] = 'Chọn ngày nghỉ.'
@@ -207,8 +261,8 @@ function validate() {
       if (compareDates(sorted[k].from, sorted[k - 1].to) <= 0) errors[`p${sorted[k].i}-from`] = 'Kỳ nghỉ này trùng với một kỳ khác.'
     }
   }
-  if (shortBlocked.value) errors.choice = `Còn ${fmtNumber(selectedType.value.remaining)} ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn ${unpaidType.value || 'Nghỉ không lương'}.`
-  else if (needsChoice.value && !form.choice) errors.choice = 'Chọn tạm ứng phép hoặc nghỉ không lương.'
+  if (isAdvance.value && advanceInfo.value.why) errors.leaveType = `Chưa tạm ứng được: ${advanceInfo.value.why}.`
+  if (shortBlocked.value) errors.choice = `Còn ${fmtNumber(selectedType.value.remaining)} ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn ${afterAnnual.value}.`
   if (!shortBlocked.value && plan.value.rows.some((r) => r.unpaidDays > 0) && !unpaidType.value) errors.choice = 'Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.'
   if (needsCert.value && !cert.value) errors.cert = 'Đính kèm giấy chứng nhận của bệnh viện.'
   if (!form.reason.trim()) errors.reason = 'Nhập lý do.'
@@ -247,7 +301,9 @@ async function submit() {
     if (needsCert.value && uploaded?.file !== cert.value) uploaded = { file: cert.value, url: await api.uploadAttachment(cert.value) }
     const certificate = needsCert.value ? uploaded.url : undefined
     const common = () => ({ reason: form.reason.trim(), handover: form.handover.trim() || undefined, certificate, batch: batchId })
-    const unpaidPolicy = (totalDays) => ({ leaveType: unpaidType.value, convertedFrom: form.leaveType, deductDays: totalDays })
+    // Tạm ứng gửi lên là phép năm kèm số ngày ứng; Frappe HR không có loại "Nghỉ tạm ứng phép".
+    const sentType = isAdvance.value ? annualType.value.name : form.leaveType
+    const unpaidPolicy = (totalDays) => ({ leaveType: unpaidType.value, convertedFrom: sentType, deductDays: totalDays })
     for (const [i, p] of form.periods.entries()) {
       const row = rowOf(i)
       const notice = row?.notice ?? 'planned'
@@ -255,7 +311,7 @@ async function submit() {
         // Thiếu phép: phần đầu kỳ dùng hết phép còn lại, phần sau là nghỉ không lương (quy định 14/12/2026).
         // Server tách kỳ theo lịch nghỉ của Frappe HR và tạo hai đơn trong một lần gọi: lỗi thì không đơn nào được tạo.
         const to = p.to || p.from
-        await api.createLeaveSplit({ leaveType: form.leaveType, from: p.from, to, totalDays: periodDays(p), paidDays: row.paidDays, late: row.late || undefined, notice, ...common() })
+        await api.createLeaveSplit({ leaveType: annualType.value.name, from: p.from, to, totalDays: periodDays(p), paidDays: row.paidDays, late: row.late || undefined, advance: isAdvance.value || undefined, notice, ...common() })
         sentApps += 2
       } else {
         const base = form.mode === 'full'
@@ -263,7 +319,7 @@ async function submit() {
           : { mode: 'full', from: p.date, to: p.date, halfDay: true, halfDaySession: p.session, totalDays: 0.5 }
         const policy = row?.unpaid
           ? unpaidPolicy(base.totalDays)
-          : { leaveType: form.leaveType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
+          : { leaveType: sentType, deductDays: row?.deduct ?? base.totalDays, advanceDays: row?.advance || undefined, late: row?.late || undefined }
         await api.createRequest('leave', { ...base, ...policy, notice, ...common() })
         sentApps++
       }
@@ -295,7 +351,7 @@ function clearErr(k) { delete errors[k] }
 
 <template>
   <AppBar title="Đơn nghỉ phép" :back="{ name: 'requests' }" />
-  <main id="main" class="page page--with-action">
+  <main id="main" class="page" :class="{ 'page--with-action': !advanceBlocked }">
     <States v-if="loading && !opts" kind="loading" :rows="3" />
     <States v-else-if="optsError && !opts" kind="error" :error="optsError" @retry="run" />
 
@@ -317,22 +373,30 @@ function clearErr(k) { delete errors[k] }
       <div class="form-card">
         <div class="field">
           <label class="field__label" for="leaveType">Loại nghỉ <span class="field__req" aria-hidden="true">*</span></label>
-          <select id="leaveType" v-model="form.leaveType" class="select" required :aria-invalid="!!err('leaveType') || undefined" aria-describedby="leaveType-err" @change="clearErr('leaveType')">
+          <select id="leaveType" v-model="form.leaveType" class="select" required :aria-invalid="!!err('leaveType') || undefined" aria-describedby="leaveType-err leaveType-hint" @change="clearErr('leaveType')">
             <option value="" disabled>Chọn loại nghỉ</option>
             <option v-for="t in leaveTypes" :key="t.name" :value="t.name">
               {{ t.name }}
             </option>
           </select>
-
+          <p v-if="typeHint" id="leaveType-hint" class="field__hint num">{{ typeHint }}</p>
+          <template v-if="advanceBlocked">
+            <p id="leaveType-hint" class="notice notice--warn num" role="status">
+              <CircleAlert :size="18" aria-hidden="true" /><span>{{ blockedText }}</span>
+            </p>
+            <button v-if="blockedSwitch" type="button" class="btn btn--secondary btn--block" @click="switchType(blockedSwitch)">Chuyển sang {{ blockedSwitch }}</button>
+          </template>
           <span v-if="err('leaveType')" id="leaveType-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('leaveType') }}</span>
         </div>
 
-        <div class="field">
+        <div v-if="!advanceBlocked" class="field">
           <span class="field__label" id="mode-label">Hình thức nghỉ</span>
           <Segmented v-model="form.mode" legend="Hình thức nghỉ" :options="[{ value: 'full', label: 'Cả ngày' }, { value: 'half', label: 'Nửa ngày' }]" />
         </div>
       </div>
 
+      <!-- Chưa tạm ứng được thì ẩn từ đây tới hết form, kể cả nút gửi. -->
+      <template v-if="!advanceBlocked">
       <fieldset v-for="(p, i) in form.periods" :key="i" class="form-card period">
         <legend class="period__legend">
           <!-- Một kỳ: "Thời gian nghỉ", khớp nhãn "Thời gian" ở chi tiết đơn và không lẫn với kỳ lương, kỳ đánh giá.
@@ -401,39 +465,17 @@ function clearErr(k) { delete errors[k] }
         <span>{{ form.leaveType }} gửi được sau khi nghỉ, không tính là nghỉ đột xuất.</span>
       </p>
 
-      <!-- Thiếu phép năm: tạm ứng (nếu đủ điều kiện) hoặc chuyển thành nghỉ không lương. -->
+      <!-- Nghỉ có phép không đủ phép cho kỳ này: đổi ngày, hoặc gửi đơn tạm ứng / không lương cho những ngày sau. -->
       <p v-if="shortBlocked" id="choice" class="notice notice--warn" role="status" tabindex="-1">
         <CircleAlert :size="18" aria-hidden="true" />
-        <span>Còn <span class="num">{{ fmtNumber(selectedType.remaining) }}</span> ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn {{ unpaidType || 'Nghỉ không lương' }}.</span>
+        <span>Còn <span class="num">{{ fmtNumber(selectedType.remaining) }}</span> ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn {{ afterAnnual }}.</span>
       </p>
-      <!-- Tạm ứng và tự tách đơn chỉ dùng khi bật tạm ứng (lib/features.js). Đang tắt: mỗi đơn nằm trong số phép còn lại. -->
-      <fieldset v-else-if="plan.short > 0 && FEATURES.leaveAdvance" class="form-card short" :aria-describedby="err('choice') ? 'choice-err' : undefined">
-        <legend class="short__legend">Thiếu <span class="num">{{ fmtNumber(plan.short) }}</span> ngày phép năm</legend>
-        <template v-if="plan.canAdvance">
-          <label class="option">
-            <input id="choice" v-model="form.choice" type="radio" name="choice" value="advance" class="radio-dot" aria-describedby="choice-err" @change="clearErr('choice')" />
-            <span>
-              <span class="option__title">Xin tạm ứng <span class="num">{{ fmtNumber(plan.short) }}</span> ngày phép</span>
-              <span class="option__desc">Ngày ứng tính là nợ phép đến khi bạn tích lũy đủ.</span>
-            </span>
-          </label>
-          <label class="option">
-            <input v-model="form.choice" type="radio" name="choice" value="unpaid" class="radio-dot" @change="clearErr('choice')" />
-            <span>
-              <span class="option__title">{{ shortUnpaidTitle }}</span>
-              <span class="option__desc">Phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng, cùng người duyệt.</span>
-            </span>
-          </label>
-        </template>
-        <!-- Tạm ứng đang tắt (lib/features.js): hết phép năm thì phần thiếu tự thành nghỉ không lương. -->
-        <p v-else-if="!FEATURES.leaveAdvance" class="short__text">
-          {{ shortUnpaidTitle }}. Phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng, cùng người duyệt.
-        </p>
-        <p v-else class="short__text">
-          Chưa tạm ứng được vì {{ plan.blockers.join('; ') }}. {{ shortUnpaidTitle }}: phần thiếu gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng.
-        </p>
-        <span v-if="err('choice')" id="choice-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('choice') }}</span>
-      </fieldset>
+      <!-- Nghỉ tạm ứng phép dài hơn số ngày được ứng: phần còn lại tự thành đơn nghỉ không lương đi kèm. -->
+      <p v-else-if="isAdvance && advanceDays > 0 && unpaidDays > 0" class="notice notice--info" role="status">
+        <Info :size="18" aria-hidden="true" />
+        <span>Ứng <span class="num">{{ fmtNumber(advanceDays) }}</span> ngày phép {{ advanceMonthLabel }}. <span class="num">{{ fmtNumber(unpaidDays) }}</span> ngày còn lại gửi thành đơn {{ unpaidType || 'Nghỉ không lương' }} riêng, cùng người duyệt.</span>
+      </p>
+      <span v-if="err('choice') && !shortBlocked" id="choice" class="field__error" tabindex="-1"><CircleAlert :size="16" aria-hidden="true" />{{ err('choice') }}</span>
 
       <!-- Giấy chứng nhận của bệnh viện: ảnh chụp hoặc PDF, bắt buộc. -->
       <div v-if="needsCert" class="form-card">
@@ -480,20 +522,16 @@ function clearErr(k) { delete errors[k] }
         <dl class="kv summary">
           <dt>Tổng cộng</dt>
           <dd class="num">{{ fmtNumber(totalDays) }} ngày<template v-if="form.periods.length > 1">, {{ form.periods.length }} kỳ</template></dd>
-          <!-- Chưa chọn tạm ứng hay không lương thì chưa biết trừ bao nhiêu: không ghi số tạm để tránh hiểu nhầm. -->
-          <template v-if="selectedType?.role === 'annual' && plan.pending">
-            <dt>Trừ phép năm</dt>
-            <dd>Chọn cách xử lý phần thiếu ở trên</dd>
-          </template>
-          <template v-else-if="selectedType?.role === 'annual' && annualDeduct > 0">
+          <template v-if="selectedType?.role === 'annual' && annualDeduct > 0">
             <dt>Trừ phép năm</dt>
             <dd class="num">{{ fmtNumber(annualDeduct) }} ngày</dd>
           </template>
-          <template v-if="form.choice === 'advance' && plan.canAdvance">
-            <dt>Trong đó tạm ứng</dt>
-            <dd class="num">{{ fmtNumber(plan.advanceTotal) }} ngày</dd>
+          <template v-if="isAdvance && advanceDays > 0">
+            <dt>Tạm ứng</dt>
+            <dd class="num">{{ fmtNumber(advanceDays) }} ngày phép {{ advanceMonthLabel }}</dd>
           </template>
-          <template v-if="unpaidDays && FEATURES.leaveAdvance">
+          <!-- Chỉ Nghỉ tạm ứng phép tự tách phần không lương; Nghỉ có phép vượt số phép bị chặn ở trên, không tách. -->
+          <template v-if="isAdvance && unpaidDays > 0">
             <dt>Nghỉ không lương</dt>
             <dd class="num">{{ fmtNumber(unpaidDays) }} ngày</dd>
           </template>
@@ -512,13 +550,15 @@ function clearErr(k) { delete errors[k] }
 
       </section>
 
+      </template>
+
       <p v-if="serverError" id="server-error" class="notice notice--error" role="alert" tabindex="-1">
         <CircleAlert :size="18" aria-hidden="true" />{{ serverError }}
       </p>
     </form>
   </main>
 
-  <div v-if="opts" class="action-bar" v-bar-height="'--action-space'">
+  <div v-if="opts && !advanceBlocked" class="action-bar" v-bar-height="'--action-space'">
     <button type="submit" form="leave-form" class="btn btn--primary btn--block" :disabled="busy">
       <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
       {{ busy ? 'Đang gửi…' : sentPeriods.length ? `Gửi lại ${form.periods.length > 1 ? `${form.periods.length} kỳ còn lại` : 'kỳ còn lại'}` : appCount > 1 ? `Gửi ${appCount} đơn nghỉ` : 'Gửi đơn nghỉ' }}
@@ -537,6 +577,7 @@ function clearErr(k) { delete errors[k] }
 </template>
 
 <style scoped>
+.field__hint { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text-2); padding-inline: 2px; }
 .stack { display: grid; gap: 12px; }
 .period__legend { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; font-weight: 600; min-block-size: 40px; }
 .period { padding-block-start: 8px; }
@@ -549,9 +590,6 @@ function clearErr(k) { delete errors[k] }
 .session { display: grid; gap: 0; margin-block-start: 4px; }
 .session__legend { padding-block-end: 2px; }
 .summary dd { font-weight: 600; }
-.short { display: grid; gap: 4px; }
-.short__legend { font-weight: 600; padding-block: 4px 8px; }
-.short__text { line-height: var(--lh-body); }
 .option { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding-block: 10px; min-block-size: var(--target-size); cursor: pointer; }
 .option + .option { border-block-start: 1px solid var(--hairline); }
 .option .radio-dot { margin-block-start: 1px; }
