@@ -9,7 +9,7 @@ import { useAsync } from '@/composables/useAsync.js'
 import { useCutoffRefresh } from '@/composables/useCutoffRefresh.js'
 import { fmtDateLong, todayStr, fmtRange, fmtDate, greeting } from '@/lib/dates.js'
 import { fmtNumber, fmtDuration, firstName } from '@/lib/format.js'
-import { REQUEST_KINDS, STATUS, requestRow, upcomingLeaveParts } from '@/lib/requests.js'
+import { STATUS, upcomingLeaveParts } from '@/lib/requests.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import { reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { FEATURES } from '@/lib/features.js'
@@ -26,6 +26,9 @@ const tasks = computed(() => {
   const d = data.value
   if (!d) return []
   const list = []
+  // Chỉ việc đang chờ chính người này xử lý, theo quyền hiện tại; số đếm tính từ trạng thái đơn/phiếu, không từ thông báo,
+  // nên đọc thông báo rồi mà việc chưa xong thì dòng vẫn còn. Đơn mình gửi chờ người khác duyệt không phải việc của mình:
+  // theo dõi ở tab Đơn từ, kết quả về Thông báo (người dùng chốt 22/12/2026, bỏ khối "Đơn của bạn đang chờ").
   // Mỗi việc một dòng, số đứng đầu để quét nhanh; icon cho biết loại việc.
   if (d.approvalsPending) list.push({ to: { name: 'manage-approvals' }, icon: Inbox, count: d.approvalsPending, title: 'đơn chờ bạn duyệt' })
   // Mỗi dòng mở đúng nhóm "Việc của bạn" của danh sách, không mở trang chung.
@@ -46,7 +49,7 @@ const tasks = computed(() => {
   return list
 })
 
-// Sắp nghỉ chỉ nhắc kỳ nghỉ đã duyệt; đơn còn chờ đã có ở mục "Đơn của bạn đang chờ" bên dưới.
+// Sắp nghỉ chỉ nhắc kỳ nghỉ đã duyệt; đơn còn chờ duyệt xem ở tab Đơn từ.
 const upcoming = computed(() => {
   const u = data.value?.upcomingLeave
   if (!u || u.status !== 'approved') return null
@@ -116,7 +119,7 @@ async function toggleLunch(e) {
 
     <template v-else-if="data">
       <!-- Phép năm: điểm nhấn duy nhất của Trang chủ (PRODUCT.md: số dư phép là việc nhân viên xem nhiều nhất, giả định chưa đo). -->
-      <!-- Ban Giám đốc tạm thời không gửi đơn (14/12/2026): không có thẻ phép và danh sách đơn của mình. -->
+      <!-- Ban Giám đốc tạm thời không gửi đơn (14/12/2026): không có thẻ phép. -->
       <!-- Bấm vào bất kỳ đâu trên thẻ để mở Số dư phép: link mũi tên phủ cả thẻ bằng ::after; nút Tạo đơn nằm trên lớp phủ nên vẫn bấm riêng. -->
       <section v-if="data.annual && filesRequests()" class="leave" aria-labelledby="leave-title">
         <div class="leave__head">
@@ -214,24 +217,6 @@ async function toggleLunch(e) {
           <p v-if="data.late?.over" class="att__note meta">
             Vượt quỹ đi muộn tháng này <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong>
           </p>
-        </div>
-      </section>
-
-
-      <section v-if="data.myOpen.length && filesRequests()" class="section" aria-labelledby="mine-title">
-        <div class="section__head">
-          <h2 id="mine-title" class="section__title">Đơn của bạn đang chờ</h2>
-          <RouterLink :to="{ name: 'requests' }" class="section__link" aria-label="Xem tất cả đơn của bạn">Tất cả</RouterLink>
-        </div>
-        <div class="group">
-          <RouterLink v-for="r in data.myOpen" :key="r.id" :to="{ name: 'request', params: { id: r.id } }" class="item">
-            <!-- Dòng đơn luôn có icon loại đơn, kể cả khi mọi đơn cùng loại (người dùng 18/12/2026). -->
-            <span class="row__icon" aria-hidden="true"><component :is="REQUEST_KINDS[r.kind].icon" :size="20" /></span>
-            <span class="item__title">{{ requestRow(r).title }}</span>
-            <span class="item__line num">{{ requestRow(r).when }}</span>
-            <span v-if="r.fields.reason" class="item__line reason">Lý do: {{ r.fields.reason }}</span>
-            <span v-if="requestRow(r).detail" class="item__meta">{{ requestRow(r).detail }}</span>
-          </RouterLink>
         </div>
       </section>
 

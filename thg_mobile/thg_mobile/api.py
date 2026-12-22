@@ -2284,8 +2284,9 @@ def get_home():
     others = [b for b in counted if b is not annual]
     mine = list_my_requests()
     today = nowdate()
+    # Sắp nghỉ: kỳ nghỉ đã duyệt gần nhất. Đơn còn chờ duyệt không lên Trang chủ (22/12/2026), xem ở tab Đơn từ.
     upcoming = sorted(
-        [r for r in mine if r["kind"] == "leave" and r["status"] in ("open", "approved") and (r["fields"].get("from") or "") >= today],
+        [r for r in mine if r["kind"] == "leave" and r["status"] == "approved" and (r["fields"].get("from") or "") >= today],
         key=lambda r: r["fields"]["from"],
     )
     att = get_attendance()
@@ -2301,7 +2302,6 @@ def get_home():
         "compOff": others[0] if others else None,
         "today": next((a for a in att if a["date"] == today), None),
         "attendanceTracked": _employee() not in _untracked([_employee()]),
-        "myOpen": [r for r in mine if r["status"] == "open"],
         "upcomingLeave": upcoming[0] if upcoming else None,
         "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles or "attendance.company" in _perms() else 0,
         # Đề nghị chờ người này duyệt: bước Phòng Nhân sự (quyền requisitions.decide) hoặc bước Ban Giám đốc.

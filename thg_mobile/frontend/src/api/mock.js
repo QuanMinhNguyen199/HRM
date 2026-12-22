@@ -156,7 +156,7 @@ export async function getHome() {
   await delay()
   const annual = state.leaveTypes[0]
   const upcoming = state.myRequests
-    .filter((r) => r.kind === 'leave' && r.status !== 'rejected' && r.status !== 'cancelled' && (r.fields.from ?? r.fields.date) >= todayStr())
+    .filter((r) => r.kind === 'leave' && r.status === 'approved' && (r.fields.from ?? r.fields.date) >= todayStr())
     .sort((a, b) => (a.fields.from ?? a.fields.date).localeCompare(b.fields.from ?? b.fields.date))[0]
   const todayRow = state.attendance.find((a) => a.date === todayStr())
   const today = todayRow && tracked() ? dayOut(withAdjustment(state.me.id, todayRow)) : null
@@ -167,7 +167,6 @@ export async function getHome() {
     annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: annualSummary().quota },
     compOff: { name: state.leaveTypes[1].name, remaining: balanceOf(state.leaveTypes[1]) },
     today,
-    myOpen: myRequestsList().filter((r) => r.status === 'open'),
     upcomingLeave: upcoming ?? null,
     approvalsPending: approvalRows().filter((r) => r.status === 'open').length,
     // Tạm hoãn không tính là việc cần làm. Ban Giám đốc đếm đề nghị đã qua Phòng Nhân sự.

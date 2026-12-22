@@ -119,9 +119,9 @@ Nhãn dùng trong file:
      - Lịch nghỉ sắp tới.
   3. Việc cần làm, với con số đứng đầu dòng.
   4. Chấm công hôm nay.
-  5. Đơn đang chờ duyệt.
-  6. Bản tin mới nhất.
-  7. Vị trí đang tuyển, chỉ HR và trưởng bộ phận thấy.
+  5. Bản tin mới nhất.
+  6. Vị trí đang tuyển, chỉ HR và trưởng bộ phận thấy.
+- **Bỏ "Đơn của bạn đang chờ" (người dùng chốt 22/12/2026):** Trang chủ không còn danh sách đơn mình đã gửi và đang đợi người khác duyệt. Theo dõi ở tab Đơn từ, kết quả về Thông báo. "Việc cần làm" giữ cho mọi vai trò và chỉ gồm việc đang chờ chính người đăng nhập xử lý; số đếm tính theo trạng thái đơn/phiếu nên đọc thông báo rồi việc vẫn còn, xử lý xong mới mất. Hết việc thì ẩn cả mục. Dòng "Sắp nghỉ" trong thẻ phép chỉ lấy kỳ nghỉ đã duyệt gần nhất. DESIGN.md (mục Dòng danh sách) còn nhắc khối này, sửa khi gộp bản đề xuất.
 - **Trạng thái:**
   - Đang tải và lỗi dùng `States`.
   - Chưa chấm công thì hiện câu "Chưa có giờ vào hôm nay".
