@@ -13,7 +13,7 @@ import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { todayStr, fmtDate, fmtDateLong, fmtMonth, prevWorkingDay, nextWorkingDay, isWeekend } from '@/lib/dates.js'
 import { fmtDuration, initials } from '@/lib/format.js'
-import { isHalfStatus, halfOff, halfFrame, requiredOutLabel } from '@/lib/attendance.js'
+import { isHalfStatus, halfOff, halfFrame } from '@/lib/attendance.js'
 import { currentPayMonth } from '@/lib/workdays.js'
 
 const props = defineProps({
@@ -70,7 +70,10 @@ function line(r) {
     if (r.out) parts.push(`Ra ${r.out}`)
     if (r.lateMinutes) parts.push(`muộn ${r.lateMinutes} phút`)
     if (r.earlyMinutes) parts.push(`về sớm ${r.earlyMinutes} phút`)
-    if (!r.out) parts.push(isToday.value ? (r.group === 'short' ? `chưa chấm ra, đủ công ${requiredOutLabel(r)}` : `đủ công lúc ${requiredOutLabel(r)}`) : 'thiếu giờ ra')
+    // Trưởng bộ phận và Phòng Nhân sự không theo dõi giờ đủ công của từng người (người dùng chốt 23/12/2026):
+    // hôm nay chưa chấm ra thì chỉ ghi khi đã quá giờ đủ công (nhóm Về sớm, thiếu giờ ra).
+    if (!r.out && !isToday.value) parts.push('thiếu giờ ra')
+    else if (!r.out && r.group === 'short') parts.push('chưa chấm ra')
   } else if (r.group !== 'absent') parts.push(isToday.value ? 'Chưa có giờ vào' : 'Không có giờ vào')
   // Đơn đang chờ không miễn giờ, chỉ ghi chú để người xem biết.
   if (r.pendingFix) parts.push('đơn sửa giờ chờ duyệt')

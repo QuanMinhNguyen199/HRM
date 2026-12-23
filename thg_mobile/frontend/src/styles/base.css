@@ -11,6 +11,7 @@
   --excel-green: #107c41;         /* chỉ cho nút xuất Excel */
   --excel-green-hover: #0d6a37;
   --excel-green-pressed: #0b5a2f;
+  --excel-fg: #ffffff;            /* chữ, icon trên nền xanh Excel: 5.3:1, cả sáng lẫn tối */
   --on-brand: #ffffff;
   /* Đỏ cho nét và chữ không nằm trên nền đỏ: vòng focus, viền ô đang nhập, nút radio đã chọn. Nền tối dùng #ff5c70. */
   --brand-red-ui: var(--brand-red);
@@ -902,7 +903,7 @@ button.section__link { border: 0; background: none; font-family: inherit; cursor
 .bar-action:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .bar-action:disabled { cursor: progress; }
 /* Xuất Excel: màu xanh của Excel để nhận ra ngay là file bảng tính. Chữ trắng trên #107c41 đạt 5.3:1. */
-.bar-action--excel { background: var(--excel-green); }
+.bar-action--excel { background: var(--excel-green); color: var(--excel-fg); }
 @media (hover: hover) { .bar-action--excel:hover:not(:disabled) { background: var(--excel-green-hover); } }
 .bar-action--excel:active:not(:disabled) { background: var(--excel-green-pressed); }
 .bar-action--excel:focus-visible { outline-color: var(--excel-green); }

@@ -150,8 +150,9 @@ const reqTitleIsChip = computed(() => reqOptions.value.length > 1 && reqOptions.
 // Đơn sửa giờ vào – ra không chọn được: khi duyệt phải nhập giờ đã chốt cho từng đơn (mở đơn để duyệt).
 const canBulk = (r) => r.kind !== 'checkin'
 const selectable = computed(() => (approvals.data.value?.pending ?? []).filter(canBulk))
-// Nói một lần ở đầu danh sách, chỉ khi có đơn phải mở ra mới duyệt được.
-const someNotBulk = computed(() => (approvals.data.value?.pending ?? []).some((r) => !canBulk(r)))
+// Nói một lần ở đầu danh sách, chỉ khi danh sách lẫn cả đơn chọn được và đơn phải mở ra mới duyệt được. Danh sách
+// toàn đơn sửa giờ (Phòng Nhân sự) không có ô chọn nào nên câu này thừa (người dùng chốt 23/12/2026).
+const someNotBulk = computed(() => selectable.value.length > 0 && (approvals.data.value?.pending ?? []).some((r) => !canBulk(r)))
 const selected = ref([])
 const selectedRows = computed(() => selectable.value.filter((r) => selected.value.includes(r.id)))
 const allSelected = computed(() => selectable.value.length > 0 && selectedRows.value.length === selectable.value.length)
