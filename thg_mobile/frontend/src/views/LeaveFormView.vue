@@ -177,13 +177,10 @@ const plan = computed(() => {
   }
   return planLeave({ role: t?.role, remaining: t?.remaining, annual: opts.value?.annual, periods, choice: 'unpaid', allowAdvance: false })
 })
-// Tóm tắt cuối form chỉ hiện khi đã chọn ít nhất một ngày (form trống thì "Tổng cộng 0 ngày" không nói gì).
-const hasDate = computed(() => form.periods.some((p) => periodStart(p)))
 const rowOf = (i) => plan.value.rows.find((r) => r.i === i)
 const suddenRows = computed(() => plan.value.rows.filter((r) => r.notice === 'sudden'))
 const lateRows = computed(() => plan.value.rows.filter((r) => r.late))
 const afterRows = computed(() => plan.value.rows.some((r) => r.notice === 'after'))
-const annualDeduct = computed(() => plan.value.rows.filter((r) => !r.unpaid).reduce((n, r) => n + r.deduct, 0))
 const unpaidDays = computed(() => Math.round(plan.value.rows.reduce((n, r) => n + (r.unpaidDays || 0), 0) * 100) / 100)
 const advanceDays = computed(() => Math.round(plan.value.rows.reduce((n, r) => n + (r.advance || 0), 0) * 100) / 100)
 // Số đơn sẽ tạo trên Frappe HR: kỳ bị tách thành hai đơn (phép năm hoặc tạm ứng + không lương).
@@ -210,12 +207,6 @@ const shortBlocked = computed(() => selectedType.value?.role === 'annual' && pla
 // Sau Nghỉ có phép, gợi ý loại nào cho những ngày còn lại.
 const afterAnnual = computed(() => (FEATURES.leaveAdvance && advanceInfo.value.later > 0 ? `${ADVANCE_TYPE} (tối đa ${fmtNumber(advanceInfo.value.later)} ngày) hoặc ${unpaidType.value || 'Nghỉ không lương'}` : unpaidType.value || 'Nghỉ không lương'))
 
-// Ngày đi làm lại: ngày làm việc sau kỳ nghỉ cuối (nghỉ nửa ngày thì vẫn đi làm buổi còn lại).
-const backOn = computed(() => {
-  if (form.mode !== 'full') return ''
-  const last = form.periods.map((p) => p.to || p.from).filter(Boolean).sort().at(-1)
-  return last ? nextWork(last) : ''
-})
 
 function addPeriod() {
   const last = form.periods.at(-1)
@@ -275,14 +266,6 @@ const sentPeriods = ref([])
 let batchId = ''
 let uploaded = null
 const periodLabel = (p) => (form.mode === 'full' ? fmtRange(p.from, p.to || p.from) : halfLabel(p))
-// Các kỳ đã chọn ngày, cho phần "Thông tin đơn". Chỉ một kỳ thì dòng Tổng cộng ngay dưới đã nói số ngày,
-// nên dòng kỳ chỉ ghi khoảng ngày; nhiều kỳ thì mỗi dòng giữ số ngày để đối chiếu với tổng.
-const recapPeriods = computed(() => {
-  const list = form.periods.filter((p) => (form.mode === 'full' ? p.from : p.date))
-  return list.map((p) => (form.mode === 'full'
-    ? fmtRange(p.from, p.to || p.from) + (form.periods.length > 1 ? ` · ${fmtNumber(periodDays(p))} ngày` : '')
-    : halfLabel(p)))
-})
 
 async function submit() {
   submitted.value = true
@@ -512,43 +495,12 @@ function clearErr(k) { delete errors[k] }
         </div>
       </div>
 
-      <!-- Tóm tắt hệ quả trước khi gửi: tổng ngày nghỉ, phần trừ phép năm, tạm ứng, nghỉ không lương. -->
-      <section v-if="hasDate" class="form-card recap" aria-labelledby="recap-h">
-        <h3 id="recap-h" class="card-legend">Thông tin đơn</h3>
-        <!-- Từng kỳ nghỉ viết đủ một dòng, gồm buổi và khung giờ khi nghỉ nửa ngày. -->
-        <ul v-if="recapPeriods.length" class="recap__periods num" aria-label="Các kỳ nghỉ sẽ gửi">
-          <li v-for="(t, k) in recapPeriods" :key="k">{{ t }}</li>
-        </ul>
-        <dl class="kv summary">
-          <dt>Tổng cộng</dt>
-          <dd class="num">{{ fmtNumber(totalDays) }} ngày<template v-if="form.periods.length > 1">, {{ form.periods.length }} kỳ</template></dd>
-          <template v-if="selectedType?.role === 'annual' && annualDeduct > 0">
-            <dt>Trừ phép năm</dt>
-            <dd class="num">{{ fmtNumber(annualDeduct) }} ngày</dd>
-          </template>
-          <template v-if="isAdvance && advanceDays > 0">
-            <dt>Tạm ứng</dt>
-            <dd class="num">{{ fmtNumber(advanceDays) }} ngày phép {{ advanceMonthLabel }}</dd>
-          </template>
-          <!-- Chỉ Nghỉ tạm ứng phép tự tách phần không lương; Nghỉ có phép vượt số phép bị chặn ở trên, không tách. -->
-          <template v-if="isAdvance && unpaidDays > 0">
-            <dt>Nghỉ không lương</dt>
-            <dd class="num">{{ fmtNumber(unpaidDays) }} ngày</dd>
-          </template>
-          <template v-if="backOn">
-            <dt>Đi làm lại</dt>
-            <dd class="num">{{ fmtDate(backOn) }}</dd>
-          </template>
-          <dt>Người duyệt</dt>
-          <!-- Không có người duyệt (vd. Ban Giám đốc không có quản lý trực tiếp): nói rõ thay vì để trống. -->
-          <dd>{{ opts.approver || 'Chưa đặt người duyệt. Liên hệ Phòng Nhân sự' }}</dd>
-        </dl>
-        <p v-if="overBalance" class="notice notice--warn">
-          <CircleAlert :size="18" aria-hidden="true" />
-          <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác.</span>
-        </p>
-
-      </section>
+      <!-- Bỏ thẻ "Thông tin đơn" (người dùng 22/12/2026): ngày đã thấy ở ô ngày; tạm ứng, không lương, trừ x1,5 đã có
+           thông báo riêng ở trên. Chỉ giữ cảnh báo vượt số dư của loại nghỉ có giới hạn. -->
+      <p v-if="overBalance" class="notice notice--warn">
+        <CircleAlert :size="18" aria-hidden="true" />
+        <span>Vượt số ngày {{ form.leaveType }} còn lại ({{ fmtNumber(selectedType.remaining) }} ngày). Giảm số ngày nghỉ hoặc chọn loại nghỉ khác.</span>
+      </p>
 
       </template>
 
@@ -584,9 +536,6 @@ function clearErr(k) { delete errors[k] }
 .check { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; min-block-size: var(--target-size); cursor: pointer; }
 .check input { inline-size: 20px; block-size: 20px; }
 .summary { padding: 0; }
-.recap { display: grid; gap: 10px; }
-.recap__periods { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-weight: 600; }
-.recap__periods li + li { padding-block-start: 6px; border-block-start: 1px solid var(--hairline); }
 .session { display: grid; gap: 0; margin-block-start: 4px; }
 .session__legend { padding-block-end: 2px; }
 .summary dd { font-weight: 600; }

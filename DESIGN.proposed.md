@@ -158,6 +158,7 @@ Nhãn dùng trong file:
 
 ### Form đơn nghỉ
 
+- **Bỏ thẻ "Thông tin đơn" cuối form (người dùng chốt 23/12/2026).** Ngày đã thấy ở ô ngày; tạm ứng, phần không lương, trừ x1,5 khi báo muộn có thông báo riêng ngay dưới ô ngày; nút gửi ghi "Gửi 2 đơn nghỉ" khi kỳ nghỉ tách đơn. Không còn hiện trên form: tổng số ngày (đã bỏ cuối tuần, ngày lễ), ngày đi làm lại và người duyệt.
 - **Tiêu đề khối ngày nghỉ là "Thời gian nghỉ" (người dùng chốt 22/12/2026)**, thay cho "Kỳ nghỉ". Khớp nhãn "Thời gian" ở chi tiết đơn, không lẫn với kỳ lương, kỳ đánh giá. Khi bật lại nhiều kỳ trong một đơn (`FEATURES.leavePeriods`) mới ghi "Kỳ nghỉ 1", "Kỳ nghỉ 2". Nửa ngày: "Ngày nghỉ" (một ô), Buổi nghỉ ghi khung giờ dạng "08:00–12:00".
 - **Ô giờ luôn 24 giờ (người dùng chốt 22/12/2026).** Mọi ô nhập giờ (Đơn OT: Từ giờ, Đến giờ; Đơn sửa giờ vào – ra; sheet sửa giờ của Phòng Nhân sự) dùng `TimeInput`, không dùng `<input type="time">` vì ô đó hiện AM/PM theo ngôn ngữ máy. Người dùng gõ số (1830, 18:30, 18h30), app hiện lại "18:30". Giờ ra/giờ kết thúc đoán buổi theo giờ bắt đầu ("9" sau 18:00 thành 21:00). Gõ không đọc được thì báo ngay khi rời ô: "Chưa hiểu giờ này. Gõ số như 830, 8:30 hoặc 17:30."
 - **Đã sửa lỗi vượt số dư.**
