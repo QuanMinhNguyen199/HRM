@@ -2,7 +2,7 @@
 // Form chung cho đơn Công tác/WFH, Sửa giờ vào – ra và Làm thêm giờ.
 import { computed, reactive, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LoaderCircle, CircleAlert, RotateCcw } from '@/lib/icons.js'
+import { LoaderCircle, CircleAlert } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import TimeInput from '@/components/TimeInput.vue'
@@ -36,7 +36,7 @@ const INITIAL = {
 const form = reactive(INITIAL[kind]?.() ?? {})
 const blank = JSON.stringify(INITIAL[kind]?.() ?? {})
 const isDirty = () => JSON.stringify(form) !== blank
-const guard = useFormGuard(`draft-${kind}`, form, { isDirty })
+const guard = useFormGuard(`draft-${kind}`, form, { isDirty, restoredMessage: 'Đã khôi phục đơn bạn đang soạn dở.' })
 
 const submitted = ref(false)
 const busy = ref(false)
@@ -123,9 +123,6 @@ async function submit() {
     <States v-else-if="optsError && !opts" kind="error" :error="optsError" @retry="run" />
 
     <form v-else-if="opts && conf" id="req-form" novalidate class="stack" @submit.prevent="submit">
-      <p v-if="guard.restored.value" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đơn bạn đang soạn dở.
-      </p>
 
       <div class="form-card">
         <!-- Công tác / WFH -->

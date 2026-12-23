@@ -3,7 +3,7 @@
 // Mở từ đề nghị tuyển dụng đã duyệt (?de-nghi=...) thì điền sẵn vị trí, bộ phận, số lượng, yêu cầu.
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleAlert, LoaderCircle, Plus, RotateCcw, Trash2 } from '@/lib/icons.js'
+import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
@@ -12,29 +12,47 @@ import SuggestInput from '@/components/SuggestInput.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
+import { JOB_FIELDS, LOCATION_HEADING, jobFieldOf } from '@/lib/jobSections.js'
 
 const route = useRoute()
 const router = useRouter()
 const editId = route.params.id ?? null
 const fromReq = typeof route.query['de-nghi'] === 'string' ? route.query['de-nghi'] : null
 
-const DEFAULT_SECTIONS = ['Mô tả công việc', 'Yêu cầu', 'Quyền lợi', 'Cách ứng tuyển']
+// Mục nội dung cố định, dùng chung với màn tin (lib/jobSections.js).
+const FIELDS = JOB_FIELDS
+const fieldOfHeading = jobFieldOf
 const blank = () => ({
   title: '', department: '', location: '', positions: '', deadline: '', summary: '',
-  sections: DEFAULT_SECTIONS.map((heading) => ({ heading, body: '' })),
+  body: Object.fromEntries(FIELDS.map((f) => [f.key, ''])),
+  // Mục không thuộc danh sách cố định (tin cũ): giữ nguyên khi lưu để không mất nội dung.
+  extra: [],
   requisitionId: fromReq,
   reviewerId: null,
 })
 const form = reactive(blank())
 let initial = JSON.stringify(form)
 const isDirty = () => JSON.stringify(form) !== initial
-const guard = useFormGuard(`draft-job-${editId ?? 'new'}`, form, { isDirty })
+const guard = useFormGuard(`draft-job2-${editId ?? 'new'}`, form, { isDirty, restoredMessage: 'Đã khôi phục nội dung bạn đang soạn dở.' })
 
 // Nội dung một mục: nhiều dòng thành danh sách gạch đầu dòng, một dòng thành đoạn văn.
 const toBody = (s) => (s.items?.length ? s.items.join('\n') : s.text ?? '')
-function fromBody(heading, body) {
+// Tách mục của tin đã có vào các ô cố định; mục Địa điểm làm việc bỏ qua (lấy từ ô Địa điểm), mục lạ giữ ở extra.
+function splitSections(list = []) {
+  const body = Object.fromEntries(FIELDS.map((f) => [f.key, '']))
+  const extra = []
+  for (const sec of list) {
+    if (sec.heading.trim().toLowerCase() === LOCATION_HEADING.toLowerCase()) continue
+    const f = fieldOfHeading(sec.heading)
+    if (f && !body[f.key]) body[f.key] = toBody(sec)
+    else extra.push(sec)
+  }
+  return { body, extra }
+}
+function fromBody(heading, body, list = true) {
   const lines = body.split('\n').map((l) => l.replace(/^[•\-–*]\s*/, '').trim()).filter(Boolean)
-  return lines.length > 1 ? { heading: heading.trim(), items: lines } : { heading: heading.trim(), text: lines[0] ?? '' }
+  if (!list) return { heading, text: lines.join(' ') }
+  return lines.length > 1 ? { heading, items: lines } : { heading, text: lines[0] ?? '' }
 }
 
 const opts = ref(null)
@@ -53,18 +71,22 @@ async function load() {
     if (guard.restored.value) return
     // Tin mới: điền sẵn địa điểm đầu tiên trong danh sách của Frappe HR, HR sửa được.
     if (!job && !form.location) form.location = o.locations?.[0] ?? ''
+    // Cách ứng tuyển gần như không đổi giữa các tin: tin mới điền sẵn theo tin gần nhất.
+    if (!job && !form.body.apply) form.body.apply = o.applyText ?? ''
     if (job) {
       Object.assign(form, {
         title: job.title, department: job.department, location: job.location,
         positions: job.positions ?? '', deadline: job.deadline ?? '', summary: job.summary ?? '',
-        sections: job.sections.map((s) => ({ heading: s.heading, body: toBody(s) })),
+        ...splitSections(job.sections),
         requisitionId: job.requisitionId ?? null,
-        reviewerId: job.reviewerId ?? null,
+        // Tin cũ từ đề nghị chưa lưu người chọn: hiện người đang cho ý kiến (người gửi đề nghị) trong ô chọn.
+        reviewerId: job.reviewerId ?? (job.requisitionId ? reviewerIdByName(job.reviewer) : null),
       })
     } else if (req) {
       Object.assign(form, {
         title: req.designation, department: req.department, positions: req.positions, summary: '',
-        sections: form.sections.map((s) => (s.heading === 'Yêu cầu' ? { ...s, body: req.description } : s)),
+        reviewerId: reviewerIdByName(req.requestedBy),
+        body: { ...form.body, reqs: req.description ?? '', apply: o.applyText ?? '' },
       })
     }
     initial = JSON.stringify(form)
@@ -83,19 +105,8 @@ function validate() {
   if (!form.department) errors.department = 'Chọn bộ phận.'
   if (!form.location.trim()) errors.location = 'Nhập địa điểm làm việc.'
   if (form.positions !== '' && !(Number(form.positions) >= 1)) errors.positions = 'Số lượng phải từ 1 trở lên.'
-  form.sections.forEach((s, i) => {
-    if (s.body.trim() && !s.heading.trim()) errors[`h${i}`] = 'Đặt tên cho mục này.'
-  })
-  if (!form.sections.some((s) => s.heading.trim() && s.body.trim())) errors.sections = 'Viết nội dung cho ít nhất một mục.'
+  for (const f of FIELDS) if (f.required && !form.body[f.key].trim()) errors[f.key] = `Nhập ${f.heading.toLowerCase()}.`
   return Object.keys(errors).length === 0
-}
-
-function addSection() {
-  form.sections.push({ heading: '', body: '' })
-  nextTick(() => document.getElementById(`sec-h-${form.sections.length - 1}`)?.focus())
-}
-function removeSection(i) {
-  form.sections.splice(i, 1)
 }
 
 const busy = ref(false)
@@ -104,14 +115,20 @@ async function submit() {
   serverError.value = ''
   if (!validate()) {
     await nextTick()
-    document.querySelector('[aria-invalid="true"], #sections-err')?.focus()
+    document.querySelector('[aria-invalid="true"]')?.focus()
     return
   }
   busy.value = true
   const data = {
     title: form.title, department: form.department, location: form.location,
     positions: form.positions === '' ? null : Number(form.positions), deadline: form.deadline, summary: form.summary,
-    sections: form.sections.filter((s) => s.heading.trim() && s.body.trim()).map((s) => fromBody(s.heading, s.body)),
+    // Thứ tự như trang careers: 1–5, rồi Địa điểm làm việc, rồi Cách ứng tuyển. Mục trống không gửi.
+    sections: [
+      ...FIELDS.filter((f) => f.key !== 'apply').map((f) => fromBody(f.heading, form.body[f.key], f.list)),
+      { heading: LOCATION_HEADING, text: form.location.trim() },
+      fromBody('Cách ứng tuyển', form.body.apply),
+      ...form.extra,
+    ].filter((sec) => sec.text || sec.items?.length),
     requisitionId: form.requisitionId,
     reviewerId: form.reviewerId,
   }
@@ -140,7 +157,9 @@ const reviewers = computed(() => {
   const list = opts.value?.reviewers ?? []
   return [...list.filter((r) => r.department === form.department), ...list.filter((r) => r.department !== form.department)]
 })
-const reviewerDefault = computed(() => (form.requisitionId ? 'Người gửi đề nghị tuyển dụng' : 'Phòng Nhân sự tự sàng lọc'))
+// Người cho ý kiến hồ sơ (người dùng chốt 23/12/2026): vẫn là ô chọn như mọi ô khác. Tin từ đề nghị chọn sẵn trưởng bộ
+// phận gửi đề nghị và không có lựa chọn Phòng Nhân sự; tin tự tạo mặc định Phòng Nhân sự (tự sàng lọc).
+const reviewerIdByName = (name) => (opts.value?.reviewers ?? []).find((r) => r.name === name)?.id ?? null
 const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } : { name: 'manage-hiring', query: { xem: 'tin-dang' } }))
 </script>
 
@@ -151,9 +170,6 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
     <States v-else-if="loadError" kind="error" :error="loadError" @retry="load" />
 
     <form v-else id="job-form" novalidate class="stack" @submit.prevent="submit">
-      <p v-if="guard.restored.value" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục nội dung bạn đang soạn dở.
-      </p>
       <p v-if="requisition" class="notice notice--info">
         Tạo từ đề nghị {{ requisition.id }} của {{ requisition.requestedBy }}.
       </p>
@@ -203,7 +219,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
         <div class="field">
           <label class="field__label" for="reviewer">Trưởng bộ phận cho ý kiến hồ sơ</label>
           <select id="reviewer" v-model="form.reviewerId" class="select">
-            <option :value="null">{{ reviewerDefault }}</option>
+            <option v-if="!form.requisitionId || !form.reviewerId" :value="null">Phòng Nhân sự</option>
             <option v-for="r in reviewers" :key="r.id" :value="r.id">{{ r.name }} · {{ r.department }}</option>
           </select>
         </div>
@@ -211,26 +227,17 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
 
       <h2 class="section__title sections-title">Nội dung tin</h2>
 
-      <fieldset v-for="(s, i) in form.sections" :key="i" class="form-card sec">
-        <legend class="visually-hidden">Mục {{ i + 1 }}</legend>
-        <div class="field">
-          <div class="sec__top">
-            <label class="field__label" :for="`sec-h-${i}`">Tên mục</label>
-            <!-- Nút xóa trung tính (16/12/2026): bốn mục mặc định đều có, nên không tô đỏ cho đỡ rối. -->
-            <button type="button" class="icon-btn icon-btn--plain sec__remove" :aria-label="`Xóa mục ${s.heading.trim() || i + 1}`" :title="`Xóa mục ${s.heading.trim() || i + 1}`" @click="removeSection(i)">
-              <Trash2 :size="20" aria-hidden="true" />
-            </button>
-          </div>
-          <input :id="`sec-h-${i}`" v-model="s.heading" class="input" :aria-invalid="!!err(`h${i}`) || undefined" :aria-describedby="`sec-h-${i}-err`" @input="clearErr(`h${i}`)" />
-          <span v-if="err(`h${i}`)" :id="`sec-h-${i}-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(`h${i}`) }}</span>
+      <div class="form-card">
+        <div v-for="f in FIELDS" :key="f.key" class="field">
+          <label class="field__label" :for="`f-${f.key}`">{{ f.heading }}<span v-if="f.required" class="field__req" aria-hidden="true"> *</span></label>
+          <textarea
+            :id="`f-${f.key}`" v-model="form.body[f.key]" class="textarea" :rows="f.rows ?? 4" :required="f.required"
+            :aria-invalid="!!err(f.key) || undefined" :aria-describedby="err(f.key) ? `f-${f.key}-err` : undefined"
+            @input="clearErr(f.key)"
+          />
+          <span v-if="err(f.key)" :id="`f-${f.key}-err`" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err(f.key) }}</span>
         </div>
-        <div class="field">
-          <label class="field__label" :for="`sec-b-${i}`">Nội dung</label>
-          <textarea :id="`sec-b-${i}`" v-model="s.body" class="textarea" rows="4" @input="clearErr('sections')" />
-        </div>
-      </fieldset>
-      <p v-if="err('sections')" id="sections-err" class="field__error" tabindex="-1"><CircleAlert :size="16" aria-hidden="true" />{{ err('sections') }}</p>
-      <button type="button" class="btn btn--secondary" @click="addSection"><Plus :size="18" aria-hidden="true" /> Thêm mục</button>
+      </div>
 
       <p v-if="serverError" id="server-error" class="notice notice--error" role="alert" tabindex="-1">
         <CircleAlert :size="18" aria-hidden="true" />{{ serverError }}
@@ -259,8 +266,4 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
 <style scoped>
 .stack { display: grid; gap: 12px; }
 .sections-title { margin: 20px 0 0; }
-.sections-hint { padding-inline: 4px; margin-block-start: -8px; }
-.sec { gap: 16px; }
-.sec__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sec__remove { color: var(--text-2); margin-block: -12px; margin-inline-end: -12px; }
 </style>

@@ -29,7 +29,7 @@ const router = useRouter()
 // quyền xem mục do router kiểm tra (meta.role).
 const isManager = hasRole('manager')
 // Ai duyệt đề nghị tuyển dụng: Phòng Nhân sự (quyền requisitions.decide) ở bước đầu, Ban Giám đốc ở bước cuối.
-const reqDecider = can('requisitions.decide') || hasRole('director')
+const reqDecider = can('requisitions.decide')
 const showApplicants = isManager || can('applicants.manage')
 const SECTION_TITLES = { approvals: isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
 const tab = computed(() => route.meta.section)
@@ -110,7 +110,7 @@ const teamOptions = [{ value: 'attendance', label: 'Chấm công' }, { value: 'l
 const appraisalView = useQueryState('nhom', () => appraisalGroups.value.map((g) => g.key), () => appraisalGroups.value[0]?.key ?? 'todo')
 const appraisalOptions = computed(() => appraisalGroups.value.map((g) => ({ value: g.key, label: g.short, alert: g.key === 'todo' ? 'có phiếu cần bạn nhận xét' : undefined })))
 const appraisalGroup = computed(() => appraisalGroups.value.find((g) => g.key === appraisalView.value))
-// Việc của bạn (15/12/2026): đề nghị chờ người này duyệt, và đề nghị Ban Giám đốc đã duyệt mà người này phải đăng tin.
+// Việc của bạn (15/12/2026): đề nghị chờ người này duyệt, và đề nghị đã duyệt mà người này phải đăng tin.
 // Người chỉ gửi đề nghị (trưởng bộ phận) không có phần này. Tạm hoãn đã xử lý một lần nên nằm ở Đang xét duyệt.
 const reqHasTasks = reqDecider || can('jobs.manage')
 const myDecide = (r) => reqCanDecide(r) && r.status !== 'on_hold'
@@ -260,6 +260,8 @@ const reqChip = (r) => {
                   class="item sel-row__item"
                   :class="{ 'item--unseen': !isSeen('approval', r.id) }"
                 >
+                  <!-- Đơn không chọn được (sửa giờ) có ảnh đại diện ở chỗ ô chọn, như tab Đã xử lý (23/12/2026). -->
+                  <span v-if="!canBulk(r)" class="avatar" aria-hidden="true">{{ initials(r.employeeName) }}</span>
                   <span class="item__title"><AlertText :text="r.employeeName" :alert="isSeen('approval', r.id) ? '' : 'chưa xem'" /></span>
                   <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
                   <span class="item__line"><strong>{{ REQUEST_KINDS[r.kind].label }}</strong> · <span class="num">{{ requestParts(r).when }}</span></span>

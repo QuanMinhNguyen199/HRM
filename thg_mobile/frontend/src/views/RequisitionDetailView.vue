@@ -1,7 +1,7 @@
 <script setup>
-// Chi tiết đề nghị tuyển dụng. Phòng Nhân sự duyệt, tạm hoãn hoặc từ chối; Phòng Nhân sự duyệt xong thì
-// đề nghị sang Ban Giám đốc duyệt bước cuối (14/12/2026). Đã duyệt thì Phòng Nhân sự tạo tin tuyển dụng từ đây
-// và đánh dấu đã tuyển đủ khi xong. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
+// Chi tiết đề nghị tuyển dụng. Phòng Nhân sự duyệt, tạm hoãn hoặc từ chối; duyệt xong thì Phòng Nhân sự đăng tin
+// tuyển dụng từ đây (Ban Giám đốc không duyệt đề nghị, 23/12/2026), đăng rồi mới đánh dấu đã tuyển đủ. Thanh dưới mỗi
+// lúc chỉ một việc. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
@@ -22,22 +22,22 @@ const route = useRoute()
 const { data: r, error, loading, run } = useAsync(() => api.getRequisition(route.params.id))
 const isHr = can('requisitions.decide')
 const mine = computed(() => r.value?.mine ?? r.value?.requestedBy === session.me?.name)
-const unresolved = computed(() => ['open', 'on_hold', 'pending_director'].includes(r.value?.status))
+const unresolved = computed(() => ['open', 'on_hold'].includes(r.value?.status))
 // Server biết đề nghị đang ở bước nào và người xem có quyền ở bước đó không.
 const canDecide = computed(() => !!r.value && reqCanDecide(r.value) && unresolved.value)
-const atDirector = computed(() => r.value?.status === 'pending_director')
 const canPost = computed(() => can('jobs.manage') && r.value?.status === 'approved' && !r.value.jobId)
-const canFill = computed(() => isHr && r.value?.status === 'approved')
+// Đã tuyển đủ chỉ có sau khi đã đăng tin (theo Figma, người dùng chốt 23/12/2026): lúc chưa đăng tin, thanh dưới chỉ
+// có một nút chính "Đăng tin tuyển dụng" để không bấm nhầm.
+const canFill = computed(() => isHr && r.value?.status === 'approved' && !!r.value.jobId)
 const canCancel = computed(() => mine.value && !canDecide.value && unresolved.value)
 watch(canDecide, (v) => v && markSeen('requisition', route.params.id), { immediate: true }) // bỏ dấu "chưa xem" ở màn Quản lý
 // Hủy đề nghị không nằm ở thanh dưới (16/12/2026): là thao tác hiếm và phá hủy, đặt cuối nội dung.
-const hasBar = computed(() => canDecide.value || canFill.value)
+const hasBar = computed(() => canDecide.value || canPost.value || canFill.value)
 
 const chip = computed(() => {
   const x = r.value
   if (x?.status === 'approved') return x.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
   if (x?.status === 'open') return { tone: 'pending', label: 'Chờ Phòng Nhân sự duyệt' }
-  if (x?.status === 'pending_director') return { tone: 'pending', label: 'Chờ Ban Giám đốc duyệt' }
   return null
 })
 const details = computed(() => {
@@ -69,7 +69,6 @@ const timeline = computed(() => {
   if (!x) return []
   const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
   if (x.status === 'open') items.push({ pending: true, label: 'Chờ Phòng Nhân sự duyệt' })
-  if (x.status === 'pending_director') items.push({ pending: true, label: 'Chờ Ban Giám đốc duyệt' })
   if (x.status === 'on_hold') items.push({ pending: true, label: 'Chờ Phòng Nhân sự xử lý tiếp' })
   if (x.status === 'approved' && !x.jobId) items.push({ pending: true, label: 'Chờ đăng tin tuyển dụng' })
   return items
@@ -91,13 +90,8 @@ const DECIDE = {
   on_hold: { title: 'Tạm hoãn đề nghị', note: 'Lý do tạm hoãn', button: 'Xác nhận tạm hoãn', cls: 'btn--primary', done: 'Đã tạm hoãn đề nghị' },
   rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Xác nhận từ chối', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
 }
-const d = computed(() => {
-  const base = DECIDE[decision.value]
-  if (!atDirector.value) return decision.value === 'approved' ? { ...base, done: 'Đã duyệt, đề nghị chuyển tới Ban Giám đốc' } : base
-  // Bước Ban Giám đốc: ghi chú gửi cho cả trưởng bộ phận và Phòng Nhân sự.
-  const note = decision.value === 'approved' ? 'Ghi chú cho Phòng Nhân sự và trưởng bộ phận' : 'Lý do từ chối'
-  return { ...base, note, done: decision.value === 'approved' ? 'Đã duyệt, Phòng Nhân sự có thể đăng tin' : base.done }
-})
+// Phòng Nhân sự duyệt là bước cuối của đề nghị (23/12/2026): duyệt xong thì đăng tin, Ban Giám đốc không duyệt đề nghị.
+const d = computed(() => DECIDE[decision.value])
 async function confirmDecide() {
   if (decision.value === 'rejected' && !note.value.trim()) {
     noteError.value = 'Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì.'
@@ -204,16 +198,16 @@ async function confirmCancel() {
   <div v-if="canDecide" class="action-bar" v-bar-height="'--action-space'">
     <div class="btn-row">
       <button type="button" class="btn btn--secondary" @click="openDecide('rejected')">Từ chối</button>
-      <!-- Ban Giám đốc chỉ duyệt hoặc từ chối; tạm hoãn là việc của Phòng Nhân sự. -->
+      <!-- Đề nghị đang tạm hoãn chỉ còn duyệt hoặc từ chối. -->
       <button v-if="r.status === 'open'" type="button" class="btn btn--secondary" @click="openDecide('on_hold')">Tạm hoãn</button>
       <button type="button" class="btn btn--primary" @click="openDecide('approved')">Duyệt</button>
     </div>
   </div>
+  <div v-else-if="canPost" class="action-bar" v-bar-height="'--action-space'">
+    <RouterLink :to="{ name: 'job-new', query: { 'de-nghi': r.id } }" class="btn btn--primary btn--block">Đăng tin tuyển dụng</RouterLink>
+  </div>
   <div v-else-if="canFill" class="action-bar" v-bar-height="'--action-space'">
-    <div class="btn-row">
-      <button type="button" class="btn btn--secondary" @click="fillSheet.open()">Đã tuyển đủ</button>
-      <RouterLink v-if="canPost" :to="{ name: 'job-new', query: { 'de-nghi': r.id } }" class="btn btn--primary">Đăng tin</RouterLink>
-    </div>
+    <button type="button" class="btn btn--secondary btn--block" @click="fillSheet.open()">Đã tuyển đủ</button>
   </div>
 
   <BottomSheet ref="decideSheet" :title="d.title">

@@ -2310,17 +2310,17 @@ def get_home():
     res_todo = list_resignations()["todo"] if RESIGNATION_ENABLED and roles != ["employee"] else []
     return {
         "late": late,
-        "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA)},
+        "annual": annual and {**{k: annual[k] for k in ("name", "remaining", "allocated", "used", "pending")}, "quota": annual.get("quota", ANNUAL_QUOTA),
+                              # Đã tạm ứng (23/12/2026): phép đã dùng/chờ duyệt vượt số tích lũy, tức phép tháng sau ứng
+                              # trước, chưa bù. Tối đa ADVANCE_MAX, làm tròn 0,5: chỉ 0, 0,5 hoặc 1.
+                              "advanced": min(ADVANCE_MAX, round(max(0, annual["used"] + annual["pending"] - annual["allocated"]) * 2) / 2)},
         "compOff": others[0] if others else None,
         "today": next((a for a in att if a["date"] == today), None),
         "attendanceTracked": _employee() not in _untracked([_employee()]),
         "upcomingLeave": upcoming[0] if upcoming else None,
         "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles or "attendance.company" in _perms() else 0,
-        # Đề nghị chờ người này duyệt: bước Phòng Nhân sự (quyền requisitions.decide) hoặc bước Ban Giám đốc.
-        "requisitionsPending": (frappe.db.count("Job Requisition", {"status": "Pending", "thg_director_pending": 0})
-                                if "requisitions.decide" in _perms() else 0)
-                               + (frappe.db.count("Job Requisition", {"status": "Pending", "thg_director_pending": 1})
-                                  if "director" in roles else 0),
+        # Đề nghị chờ Phòng Nhân sự (quyền requisitions.decide) duyệt. Ban Giám đốc không duyệt đề nghị (23/12/2026).
+        "requisitionsPending": frappe.db.count("Job Requisition", {"status": "Pending"}) if "requisitions.decide" in _perms() else 0,
         "applicantsNew": len(frappe.get_all("Job Applicant", filters={"thg_stage": ["in", ["new", "reviewed"]]},
                                             or_filters=APP_OR_FILTERS, pluck="name")) if "applicants.manage" in _perms() else 0,
         "applicantsToReview": sum(1 for a in list_applicants() if a["canReview"]) if "manager" in roles else 0,
@@ -2857,7 +2857,8 @@ JOB_FIELDS = ["name", "title", "department", "location", "summary", "positions",
 
 
 def _job_reviewer(reviewer, requisition):
-    """Employee cho ý kiến hồ sơ của một tin, hoặc None khi Phòng Nhân sự tự sàng lọc."""
+    """Employee cho ý kiến hồ sơ của một tin, hoặc None khi Phòng Nhân sự tự sàng lọc. Người chọn trên tin được ưu
+    tiên; tin từ đề nghị chưa chọn (tin cũ) thì là người gửi đề nghị. App chọn sẵn người gửi đề nghị (23/12/2026)."""
     if reviewer:
         return reviewer
     return frappe.db.get_value("Job Requisition", requisition, "requested_by") if requisition else None
@@ -2901,7 +2902,18 @@ def get_job_form_options():
         # Địa điểm làm việc: lấy từ Branch nếu THG dùng; chưa xác nhận.
         "locations": frappe.get_all("Branch", pluck="name", order_by="name"),
         "reviewers": _reviewer_options(),
+        # Mục "Cách ứng tuyển" của tin đăng gần nhất: form tin mới điền sẵn, vì nội dung này gần như không đổi.
+        "applyText": _last_apply_text(),
     }
+
+
+def _last_apply_text():
+    for raw in frappe.get_all("THG Job Post", filters={"status": "Published"}, pluck="sections_json",
+                              order_by="creation desc", limit=10):
+        for s in frappe.parse_json(raw or "[]") or []:
+            if (s.get("heading") or "").strip().lower() == "cách ứng tuyển":
+                return s.get("text") or "\n".join(s.get("items") or [])
+    return ""
 
 
 def _reviewer_options():
@@ -2998,13 +3010,13 @@ def unpublish_job(name):
 REQ_STATUS = {"Pending": "open", "Open & Approved": "approved", "Rejected": "rejected", "Cancelled": "cancelled",
               "On Hold": "on_hold", "Filled": "filled"}
 REQ_DECISION = {"approved": "Open & Approved", "rejected": "Rejected", "on_hold": "On Hold"}
-# Bước Ban Giám đốc (14/12/2026): Phòng Nhân sự duyệt thì đề nghị vẫn ở Pending và bật thg_director_pending;
-# Ban Giám đốc duyệt mới sang Open & Approved (Phòng Nhân sự đăng tin từ đây), hoặc từ chối.
+# Luồng (người dùng chốt 23/12/2026): trưởng bộ phận gửi → Phòng Nhân sự duyệt (sang Open & Approved), tạm hoãn
+# hoặc từ chối → Phòng Nhân sự đăng tin. Ban Giám đốc không duyệt đề nghị; Ban Giám đốc duyệt ứng viên vòng cuối sau
+# phỏng vấn. Bước Ban Giám đốc cũ (thg_director_pending, 14/12/2026) đã bỏ; patch retire_requisition_director_step
+# chuyển các đề nghị đang chờ Ban Giám đốc sang Open & Approved. Trường thg_director_pending giữ lại để đọc lịch sử cũ.
 
 
 def _req_status(d):
-    if d.status == "Pending" and cint(d.get("thg_director_pending")):
-        return "pending_director"
     return REQ_STATUS.get(d.status, "open")
 
 
@@ -3034,8 +3046,10 @@ def _req_history(d):
                 out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": "approved_hr", "note": note})
             if field == "status" and new in REQ_STATUS and new != "Pending":
                 action = REQ_STATUS[new]
-                if by_director:
+                if by_director:  # đề nghị cũ, trước khi bỏ bước Ban Giám đốc (23/12/2026)
                     action = {"approved": "approved_director", "rejected": "rejected_director"}.get(action, action)
+                elif action == "approved":
+                    action = "approved_hr"  # Timeline ghi "Phòng Nhân sự duyệt"
                 note = next((frappe.utils.strip_html(c.content) for c in comments
                              if get_datetime(c.creation) >= get_datetime(v.creation)), None)
                 out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": action, "note": note})
@@ -3067,9 +3081,7 @@ def _requisition(d, me=None):
 
 
 def _req_can_decide(status, roles=None):
-    if status in ("open", "on_hold"):
-        return "requisitions.decide" in _perms()
-    return status == "pending_director" and "director" in (roles or _roles())
+    return status in ("open", "on_hold") and "requisitions.decide" in _perms()
 
 
 def _visible_requisitions(limit=100):
@@ -3089,7 +3101,7 @@ def _visible_requisitions(limit=100):
 def list_requisitions():
     me = _employee(required=False)
     rows = [_requisition(frappe.get_doc("Job Requisition", n), me) for n in _visible_requisitions()]
-    unresolved = ("open", "on_hold", "pending_director")  # Tạm hoãn vẫn là việc chưa xong
+    unresolved = ("open", "on_hold")  # Tạm hoãn vẫn là việc chưa xong
     return {"open": [r for r in rows if r["status"] in unresolved],
             "processed": [r for r in rows if r["status"] not in unresolved]}
 
@@ -3130,23 +3142,13 @@ def decide_requisition(name, decision, note=""):
         frappe.throw(_("Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì"))
     d = frappe.get_doc("Job Requisition", name)
     status = _req_status(d)
-    if status not in ("open", "on_hold", "pending_director"):
+    if status not in ("open", "on_hold"):
         frappe.throw(_("Đề nghị này đã được xử lý"))
     if not _req_can_decide(status):
         frappe.throw(_("Đề nghị này không chờ bạn duyệt"), frappe.PermissionError)
-    if status == "pending_director":
-        # Ban Giám đốc: duyệt (sang Open & Approved) hoặc từ chối, không tạm hoãn.
-        if decision == "on_hold":
-            frappe.throw(_("Ban Giám đốc chỉ duyệt hoặc từ chối, không tạm hoãn"))
-        d.status = REQ_DECISION[decision]
-        d.thg_director_pending = 0
-    elif decision == "approved":
-        d.status = "Pending"
-        d.thg_director_pending = 1
-    else:
-        if decision == "on_hold" and status != "open":
-            frappe.throw(_("Đề nghị này đã được xử lý"))
-        d.status = REQ_DECISION[decision]
+    if decision == "on_hold" and status != "open":
+        frappe.throw(_("Đề nghị này đã được xử lý"))
+    d.status = REQ_DECISION[decision]
     d.flags.thg_decision_note = note
     d.save()
     if (note or "").strip():
@@ -3162,7 +3164,6 @@ def cancel_requisition(name):
     if d.status not in ("Pending", "On Hold"):
         frappe.throw(_("Chỉ hủy được đề nghị đang chờ duyệt hoặc tạm hoãn"))
     d.status = "Cancelled"
-    d.thg_director_pending = 0
     d.save()
 
 

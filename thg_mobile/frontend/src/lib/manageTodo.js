@@ -18,9 +18,8 @@ export function manageTodo(d) {
     resignations: FEATURES.resignation && allowed(['manager', 'hr', 'director', 'accounts']) ? (d.resignationsPending ?? 0) + (d.exitToSchedule ?? 0) + (d.clearanceMine ?? 0) : 0,
   }
 }
-// Người xem có duyệt được đề nghị tuyển dụng ở bước hiện tại không. Server trả `canDecide`; server cũ (chưa có
-// bước Ban Giám đốc) không trả thì suy theo quyền như trước: Phòng Nhân sự duyệt đề nghị đang mở hoặc tạm hoãn.
-export const reqCanDecide = (r) => r?.canDecide ?? (
-  (['open', 'on_hold'].includes(r?.status) && can('requisitions.decide')) || (r?.status === 'pending_director' && hasRole('director')))
+// Người xem có duyệt được đề nghị tuyển dụng không. Server trả `canDecide`; không có thì suy theo quyền: Phòng Nhân sự
+// duyệt đề nghị đang mở hoặc tạm hoãn. Ban Giám đốc không duyệt đề nghị (23/12/2026).
+export const reqCanDecide = (r) => r?.canDecide ?? (['open', 'on_hold'].includes(r?.status) && can('requisitions.decide'))
 
 export const manageTodoTotal = (d) => Object.values(manageTodo(d)).reduce((a, b) => a + b, 0)

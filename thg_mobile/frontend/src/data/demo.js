@@ -88,17 +88,22 @@ export function buildDemo() {
     { name: 'Nghỉ không lương', role: 'lwp', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
   ]
   // Mỗi tài khoản thử một bộ số dư phép, như bản thật mỗi người một số dư. Bộ trên là của trưởng bộ phận (và tài khoản khác).
-  // Nhân viên minh họa đã dùng hết phép năm (tích lũy 11: đã nghỉ 10, đang chờ 1) để thử Nghỉ tạm ứng phép (22/12/2026).
-  // '*': bộ ban đầu cho tài khoản chưa có bộ riêng.
-  const balances = { '*': leaveTypes.map((t) => ({ ...t })), [personas.staff.id]: leaveTypes.map((t) => (t.role === 'annual' ? { ...t, used: 10, pending: 1 } : { ...t })) }
+  // Nhân viên minh họa đã dùng hết phép năm (tích lũy 11: đã nghỉ 10,5, chờ duyệt 0,5) để thử Nghỉ tạm ứng phép (22/12/2026).
+  // '*': bộ ban đầu cho tài khoản chưa có bộ riêng. Số chờ duyệt tính lại từ đơn đang chờ mỗi lần đăng nhập (mock.js).
+  const balances = { '*': leaveTypes.map((t) => ({ ...t })),
+    [personas.staff.id]: leaveTypes.map((t) => (t.role === 'annual' ? { ...t, used: 10.5, pending: 0.5 } : { ...t })) }
+  // Trưởng bộ phận minh họa có 2 ngày phép năm đang chờ duyệt: đã nghỉ 7,5 để vẫn còn 1,5 ngày như trước.
+  for (const t of leaveTypes) if (t.role === 'annual') t.used = 7.5
   // Thông tin phép năm của tài khoản đang đăng nhập. maxAdvancePerRequest để trống: bản thật đọc từ
   // Leave Advance Settings của Frappe HR; bản minh họa không tự đặt con số.
   const annualInfo = { official: true, quota: 12, maxAdvancePerRequest: null }
 
-  // Phiếu lương của ba tháng trước, đều đã gửi email. Số tiền là số minh họa, không theo thang lương của THG.
+  // Phiếu lương của ba kỳ trước, đều đã gửi email. Số tiền là số minh họa, không theo thang lương của THG.
   const payslips = [1, 2, 3].map((back) => {
-    const first = pd(todayStr()).with({ day: 1 }).subtract({ months: back })
-    const last = first.add({ months: 1 }).subtract({ days: 1 })
+    // Kỳ lương 25 tháng trước → 24 tháng này (đã chốt), như phiếu ngày công và chấm công (23/12/2026; trước là tháng
+    // dương lịch). Phiếu tháng M là kỳ kết thúc ngày 24/M.
+    const last = pd(todayStr()).with({ day: 24 }).subtract({ months: back })
+    const first = last.subtract({ months: 1 }).with({ day: 25 })
     const from = first.toString()
     const to = last.toString()
     const workingDays = workingDaysBetween(from, to)
@@ -189,6 +194,12 @@ export function buildDemo() {
     u.fields.pairId = a.id
     approvals.splice(1, 0, a, u)
   }
+  // Đơn của Phòng Nhân sự minh họa: người duyệt là quản lý trực tiếp của tài khoản này (reportsTo), không phải trưởng
+  // bộ phận minh họa. Đơn từ chia theo người đăng nhập (mock.js, login), nên mỗi tài khoản chỉ thấy đơn của mình.
+  approvals.push(
+    mk('leave', personas.hr, 'open', leaveFields('Nghỉ có phép', W(6), W(6), 'Việc gia đình'), { hours: 6 }, { approver: personas.hr.reportsTo }),
+    mk('wfh', personas.hr, 'approved', { reasonType: 'Work From Home', from: W(-4), to: W(-4), reason: 'Chờ sửa điện tại nhà' }, { days: 6 }, { approver: personas.hr.reportsTo }),
+  )
 
   // Chấm công 30 ngày gần nhất của tôi. Chỉ lưu giờ vào – ra; trạng thái đi muộn, về sớm do adapter tính theo
   // quy tắc giờ công (lib/attendance.js). Ngày thường: vào 08:10–08:29, ra sau khi đủ 9,5 tiếng.
@@ -279,7 +290,9 @@ export function buildDemo() {
   // Log máy chấm công từ đầu tháng tới hôm nay, theo một quy luật cố định cho từng người:
   // phần lớn ngày vào 8:05–8:35 và ra sau khi đủ 9,5 tiếng; vài người hay muộn hoặc về sớm để danh sách có nội dung.
   const HABIT = { 'GEO-DEMO-15': 'late', 'GEO-DEMO-23': 'late', 'GEO-DEMO-24': 'early', 'GEO-DEMO-25': 'forget' }
-  const monthStart = `${todayStr().slice(0, 7)}-01`
+  // Đủ 35 ngày để phủ cả kỳ lương hiện tại (25 tháng trước → 24 tháng này): đổi tài khoản thử thì bảng công cá nhân
+  // lấy từ đây (mock.js, login).
+  const monthStart = D(-35)
   const companyLogs = {}
   for (const p of roster) {
     const rows = []
@@ -394,11 +407,12 @@ export function buildDemo() {
   ]
 
   const notifications = [
-    { id: 'n1', kind: 'approval', title: 'Phạm Thu Hà gửi đơn nghỉ phép', body: `2 ngày, chờ bạn duyệt`, at: approvals[0].createdAt, read: false, to: { name: 'approval-detail', params: { id: approvals[0].id } } },
+    // Thông báo riêng của trưởng bộ phận minh họa (recipient): tài khoản khác không thấy (23/12/2026).
+    { id: 'n1', recipient: me.name, kind: 'approval', title: 'Phạm Thu Hà gửi đơn nghỉ phép', body: `2 ngày, chờ bạn duyệt`, at: approvals[0].createdAt, read: false, to: { name: 'approval-detail', params: { id: approvals[0].id } } },
     { id: 'n2', kind: 'newsletter', title: 'Bản tin AI/LLM tuần 49 đã phát hành', body: `${w49.sections.reduce((n, s) => n + s.articles.length, 0)} bài trong ${w49.sections.length} chuyên mục`, at: instantAgo({ hours: 26 }), read: false, to: { name: 'issue', params: { id: '2026-W49' } } },
-    { id: 'n3', kind: 'appraisal', title: 'Bạn được giao nhận xét thử việc', body: 'Phạm Thu Hà · hạn trong 4 ngày', at: instantAgo({ days: 2 }), read: false, to: { name: 'feedback', params: { id: 'DEMO-PF-01' } } },
-    { id: 'n4', kind: 'result', title: 'Đơn làm thêm giờ đã được duyệt', body: myRequests[1].approver, at: instantAgo({ days: 2, hours: 20 }), read: true, to: { name: 'request', params: { id: myRequests[1].id } } },
-    { id: 'n5', kind: 'result', title: 'Đơn sửa giờ vào – ra bị từ chối', body: 'Xem lý do từ người duyệt', at: instantAgo({ days: 8, hours: 18 }), read: true, to: { name: 'request', params: { id: myRequests[3].id } } },
+    { id: 'n3', recipient: me.name, kind: 'appraisal', title: 'Bạn được giao nhận xét thử việc', body: 'Phạm Thu Hà · hạn trong 4 ngày', at: instantAgo({ days: 2 }), read: false, to: { name: 'feedback', params: { id: 'DEMO-PF-01' } } },
+    { id: 'n4', recipient: me.name, kind: 'result', title: 'Đơn làm thêm giờ đã được duyệt', body: myRequests[1].approver, at: instantAgo({ days: 2, hours: 20 }), read: true, to: { name: 'request', params: { id: myRequests[1].id } } },
+    { id: 'n5', recipient: me.name, kind: 'result', title: 'Đơn sửa giờ vào – ra bị từ chối', body: 'Xem lý do từ người duyệt', at: instantAgo({ days: 8, hours: 18 }), read: true, to: { name: 'request', params: { id: myRequests[3].id } } },
   ]
 
   // Đề nghị tuyển dụng (Job Requisition trong Frappe HR): trưởng bộ phận gửi, Phòng Nhân sự duyệt.
@@ -419,10 +433,10 @@ export function buildDemo() {
       reason: 'Thay thế một kỹ sư nghỉ việc và bổ sung nhân lực cho gói khảo sát đường sắt đô thị.',
       description: 'Tốt nghiệp ngành địa kỹ thuật hoặc xây dựng, biết đọc và lập hồ sơ khảo sát địa chất.',
     },
-    // Phòng Nhân sự đã duyệt, chờ Ban Giám đốc duyệt bước cuối (14/12/2026).
+    // Phòng Nhân sự đã duyệt, chờ đăng tin (Ban Giám đốc không duyệt đề nghị, 23/12/2026).
     {
       id: 'DEMO-JR-0008', designation: 'Fullstack Engineer', department: 'AI & ML Engineering', positions: 1,
-      expectedBy: W(40), compensation: 22000000, requestedBy: me.name, createdAt: instantAgo({ days: 3 }), status: 'pending_director',
+      expectedBy: W(40), compensation: 22000000, requestedBy: me.name, createdAt: instantAgo({ days: 3 }), status: 'approved',
       reason: 'Làm giao diện và API cho cổng tra cứu kết quả khảo sát, dự án bắt đầu từ tháng sau.',
       description: 'Ba năm kinh nghiệm Vue hoặc React và Python, đã làm sản phẩm có người dùng thật.',
       history: reqHistory(instantAgo({ days: 3 }), me.name, [{ at: instantAgo({ days: 1, hours: 3 }), by: personas.hr.name, action: 'approved_hr', note: 'Có trong kế hoạch nhân sự quý 1.' }]),

@@ -147,9 +147,9 @@ async function remove() {
     </template>
     <template v-else>
       <div class="field">
-        <label class="field__label" for="goal-title">Mục tiêu <span class="field__req" aria-hidden="true">*</span></label>
-        <input id="goal-title" v-model="form.title" class="input" maxlength="140" required :aria-invalid="!!errors.title || undefined" aria-describedby="goal-title-err" />
-        <span v-if="errors.title" id="goal-title-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.title }}</span>
+        <label class="field__label" for="goal-name">Mục tiêu <span class="field__req" aria-hidden="true">*</span></label>
+        <input id="goal-name" v-model="form.title" class="input" maxlength="140" required :aria-invalid="!!errors.title || undefined" aria-describedby="goal-name-err" />
+        <span v-if="errors.title" id="goal-name-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.title }}</span>
       </div>
       <div class="field">
         <label class="field__label" for="goal-kra">KRA <span class="field__req" aria-hidden="true">*</span></label>

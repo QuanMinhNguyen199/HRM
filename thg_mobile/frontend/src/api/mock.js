@@ -8,7 +8,7 @@ import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes,
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
 import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
-import { advanceBlockers, seniorityOf } from '@/lib/leavePolicy.js'
+import { POLICY, advanceBlockers, seniorityOf } from '@/lib/leavePolicy.js'
 import { isInterviewSlot } from '@/lib/slots.js'
 import { FEATURES } from '@/lib/features.js'
 import { noticeOf, RES_REASONS, RES_PENDING, CLEARANCE_DEFAULT, EXIT_OPEN } from '@/lib/resignation.js'
@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v30' // v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v32' // v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -84,8 +84,23 @@ export async function login(usr, pwd) {
   // Số dư phép theo từng tài khoản thử: cất bộ của người đang dùng, lấy bộ của người mới (chưa có thì dùng bộ chung).
   state.balances ??= {}
   if (state.me?.id && state.me.id !== state.personas[key].id) {
+    const next = state.personas[key].id
     state.balances[state.me.id] = state.leaveTypes
-    state.leaveTypes = state.balances[state.personas[key].id] ?? structuredClone(state.balances['*'] ?? state.leaveTypes)
+    state.leaveTypes = state.balances[next] ?? structuredClone(state.balances['*'] ?? state.leaveTypes)
+    // Đơn từ (23/12/2026): một danh sách chung cho cả công ty, chia lại theo người đăng nhập. Đơn của tôi = đơn mình gửi;
+    // đơn người khác nằm ở danh sách duyệt. Trước đây mọi tài khoản thử dùng chung đơn của trưởng bộ phận minh họa.
+    const all = [...state.myRequests, ...state.approvals]
+    state.myRequests = all.filter((r) => r.employeeId === next)
+    state.approvals = all.filter((r) => r.employeeId !== next)
+    // Chấm công cá nhân: cất giờ của người đang dùng vào log chung, lấy giờ của người mới từ đó.
+    state.companyLogs ??= {}
+    state.companyLogs[state.me.id] = state.attendance
+    state.attendance = structuredClone(state.companyLogs[next] ?? [])
+  }
+  // Số ngày chờ duyệt của từng loại nghỉ khớp với đơn đang chờ của chính người này (23/12/2026).
+  for (const t of state.leaveTypes) {
+    if (t.allocated == null) continue
+    t.pending = state.myRequests.filter((r) => r.kind === 'leave' && r.status === 'open' && r.fields.leaveType === t.name).reduce((n, r) => n + leaveDays(r.fields), 0)
   }
   state.me = state.personas[key]
   save()
@@ -170,7 +185,9 @@ export async function getHome() {
   return clone({
     attendanceTracked: tracked(),
     late: tracked() ? late : null,
-    annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: annualSummary().quota },
+    annual: { name: annual.name, remaining: Math.max(0, balanceOf(annual)), allocated: annual.allocated, used: annual.used, pending: annual.pending, quota: annualSummary().quota,
+      // Đã tạm ứng: phép đã dùng/chờ duyệt vượt số tích lũy (như api.py), tối đa 1, làm tròn 0,5.
+      advanced: Math.min(POLICY.advanceMax, Math.round(Math.max(0, annual.used + annual.pending - annual.allocated) * 2) / 2) },
     compOff: { name: state.leaveTypes[1].name, remaining: balanceOf(state.leaveTypes[1]) },
     today,
     upcomingLeave: upcoming ?? null,
@@ -364,7 +381,9 @@ export async function cancelRequest(id) {
 // ---------- Quản lý ----------
 // Đơn sửa giờ vào – ra do Phòng Nhân sự (quyền attendance.company) duyệt, các đơn khác do trưởng bộ phận (14/12/2026).
 const decidesKind = (kind) => (kind === 'checkin' ? perm('attendance.company') : can('manager'))
-const approvalRows = () => state.approvals.filter((r) => decidesKind(r.kind))
+// Đơn sửa giờ: Phòng Nhân sự duyệt cả công ty. Đơn khác: chỉ đơn mà người này là người duyệt (đơn của người báo cáo trực
+// tiếp), để đơn của tài khoản thử khác (vd. Phòng Nhân sự, duyệt bởi quản lý riêng) không lọt vào (23/12/2026).
+const approvalRows = () => state.approvals.filter((r) => decidesKind(r.kind) && (r.kind === 'checkin' || r.approver === state.me.name))
 export async function listApprovals() {
   await delay()
   if (!can('manager') && !perm('attendance.company')) throw new Error('Bạn không có quyền làm việc này')
@@ -1306,7 +1325,10 @@ export async function getJob(id) {
 }
 export async function getJobFormOptions() {
   await delay(120, 220)
-  return clone({ departments: state.departments, designations: state.designations, locations: state.locations, reviewers: reviewerOptions() })
+  // Mục "Cách ứng tuyển" của tin gần nhất có mục này: form tin mới điền sẵn.
+  const apply = jobsSync().flatMap((j) => j.sections ?? []).find((s) => s.heading?.trim().toLowerCase() === 'cách ứng tuyển')
+  const applyText = apply ? apply.text ?? (apply.items ?? []).join('\n') : ''
+  return clone({ departments: state.departments, designations: state.designations, locations: state.locations, reviewers: reviewerOptions(), applyText })
 }
 function checkReviewer(id) {
   if (!id) return null
@@ -1561,10 +1583,10 @@ export async function scheduleExitInterview(id, at, place) {
 
 // ---------- Đề nghị tuyển dụng ----------
 // Trưởng bộ phận gửi, Phòng Nhân sự duyệt hoặc từ chối, rồi tạo tin tuyển dụng từ đề nghị đã duyệt.
-// Bước Ban Giám đốc (14/12/2026): Phòng Nhân sự duyệt thì đề nghị sang pending_director; Ban Giám đốc duyệt
-// mới thành approved (Phòng Nhân sự đăng tin từ đây), hoặc từ chối.
-const REQ_UNRESOLVED = ['open', 'on_hold', 'pending_director']
-const reqCanDecide = (r) => (['open', 'on_hold'].includes(r.status) && perm('requisitions.decide')) || (r.status === 'pending_director' && can('director'))
+// Phòng Nhân sự duyệt là bước cuối (23/12/2026): duyệt xong thì approved, Phòng Nhân sự đăng tin. Ban Giám đốc không
+// duyệt đề nghị (chỉ duyệt ứng viên vòng cuối sau phỏng vấn).
+const REQ_UNRESOLVED = ['open', 'on_hold']
+const reqCanDecide = (r) => ['open', 'on_hold'].includes(r.status) && perm('requisitions.decide')
 const reqOut = (r) => ({ ...r, canDecide: reqCanDecide(r) })
 function visibleRequisitions() {
   if (perm('requisitions.decide') || can('director')) return state.requisitions
@@ -1617,22 +1639,12 @@ export async function decideRequisition(id, decision, note = '') {
   if (!REQ_UNRESOLVED.includes(r.status)) throw new Error('Đề nghị này đã được xử lý')
   if (!reqCanDecide(r)) throw new Error('Đề nghị này không chờ bạn duyệt')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì')
-  let action = decision
-  if (r.status === 'pending_director') {
-    if (decision === 'on_hold') throw new Error('Ban Giám đốc chỉ duyệt hoặc từ chối, không tạm hoãn')
-    r.status = decision
-    action = decision === 'approved' ? 'approved_director' : 'rejected_director'
-  } else if (decision === 'approved') {
-    r.status = 'pending_director'
-    action = 'approved_hr'
-  } else {
-    if (decision === 'on_hold' && r.status !== 'open') throw new Error('Đề nghị này đã được xử lý')
-    r.status = decision
-  }
-  r.history.push({ at: nowIso(), by: state.me.name, action, note: note.trim() || undefined })
-  const title = r.status === 'pending_director' ? 'Phòng Nhân sự đã duyệt, chờ Ban Giám đốc' : decision === 'rejected' ? 'Đề nghị tuyển dụng bị từ chối' : decision === 'on_hold' ? 'Đề nghị tuyển dụng tạm hoãn' : 'Đề nghị tuyển dụng đã được duyệt'
-  demoNotify([state.personas.hr?.name, state.personas.director?.name, r.requestedBy], 'job', title, note.trim(),
-    { name: 'requisition', params: { id: r.id } }, `requisition:${r.id}:${action}:${nowIso()}`)
+  if (decision === 'on_hold' && r.status !== 'open') throw new Error('Đề nghị này đã được xử lý')
+  r.status = decision
+  r.history.push({ at: nowIso(), by: state.me.name, action: decision === 'approved' ? 'approved_hr' : decision, note: note.trim() || undefined })
+  const title = decision === 'rejected' ? 'Đề nghị tuyển dụng bị từ chối' : decision === 'on_hold' ? 'Đề nghị tuyển dụng tạm hoãn' : 'Phòng Nhân sự đã duyệt đề nghị tuyển dụng'
+  demoNotify([state.personas.hr?.name, r.requestedBy], 'job', title, note.trim(),
+    { name: 'requisition', params: { id: r.id } }, `requisition:${r.id}:${decision}:${nowIso()}`)
   save()
   return clone(reqOut(r))
 }

@@ -99,8 +99,10 @@ def publish_newsletter_notifications(name):
 
 
 def on_requisition_update(doc, method=None):
-    from thg_mobile.api import _req_status, _perm_users, _role_users, DIRECTOR_ROLES
+    from thg_mobile.api import _req_status, _perm_users
     from thg_mobile.notifications import emit
+    if doc.flags.get("thg_skip_notify"):  # patch chuyển trạng thái hàng loạt: không gửi lại thông báo
+        return
     before = doc.get_doc_before_save()
     state = _req_status(doc)
     if before and _req_status(before) == state:
@@ -109,12 +111,11 @@ def on_requisition_update(doc, method=None):
     if state == "open" and not before:
         emit(hr, doc.doctype, doc.name, "Đề nghị tuyển dụng mới chờ Phòng Nhân sự duyệt", event="new")
         return
-    if state not in ("pending_director", "approved", "rejected", "on_hold"):
+    if state not in ("approved", "rejected", "on_hold"):
         return
-    users = hr | set(_role_users(DIRECTOR_ROLES))
-    users.add(frappe.db.get_value("Employee", doc.requested_by, "user_id"))
-    title = {"pending_director": "Phòng Nhân sự đã duyệt đề nghị tuyển dụng, chờ Ban Giám đốc",
-             "approved": "Ban Giám đốc đã duyệt đề nghị tuyển dụng",
+    # Ban Giám đốc không duyệt đề nghị nên không nhận thông báo đề nghị (23/12/2026).
+    users = hr | {frappe.db.get_value("Employee", doc.requested_by, "user_id")}
+    title = {"approved": "Phòng Nhân sự đã duyệt đề nghị tuyển dụng",
              "rejected": "Đề nghị tuyển dụng bị từ chối", "on_hold": "Đề nghị tuyển dụng tạm hoãn"}[state]
     emit(users, doc.doctype, doc.name, title, getattr(doc.flags, "thg_decision_note", None) or "",
          event=f"state:{state}:{doc.modified}")

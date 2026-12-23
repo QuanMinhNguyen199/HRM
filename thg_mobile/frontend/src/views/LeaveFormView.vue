@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Trash2, LoaderCircle, CircleAlert, Info, RotateCcw, FileUp, FileText } from '@/lib/icons.js'
+import { Plus, Trash2, LoaderCircle, CircleAlert, Info, FileUp, FileText } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import { finishTo } from '@/lib/nav.js'
@@ -31,7 +31,7 @@ const halfLabel = (p) => leaveWhen({ halfDay: true, halfDaySession: p.session ||
 // handover: người nhận việc gấp.
 const form = reactive({ leaveType: '', mode: 'full', periods: [blankPeriod()], reason: '', handover: '' })
 const isDirty = () => !!(form.leaveType || form.reason || form.periods.some((p) => p.from || p.date))
-const guard = useFormGuard('draft-leave', form, { isDirty })
+const guard = useFormGuard('draft-leave', form, { isDirty, restoredMessage: 'Đã khôi phục đơn bạn đang soạn dở.' })
 // Bản nháp cũ có thể còn hình thức 'Theo giờ' đã bỏ.
 watch(() => form.mode, (m) => { if (m !== 'full' && m !== 'half') form.mode = 'full' }, { immediate: true })
 // Đang tắt nhiều kỳ (lib/features.js): bản nháp cũ có nhiều kỳ thì chỉ giữ kỳ đầu.
@@ -349,9 +349,6 @@ function clearErr(k) { delete errors[k] }
         </span>
       </div>
 
-      <p v-if="guard.restored.value" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đơn bạn đang soạn dở.
-      </p>
 
       <div class="form-card">
         <div class="field">
@@ -529,7 +526,6 @@ function clearErr(k) { delete errors[k] }
 </template>
 
 <style scoped>
-.field__hint { font-size: var(--fs-hint); line-height: var(--lh-hint); color: var(--text-2); padding-inline: 2px; }
 .stack { display: grid; gap: 12px; }
 .period__legend { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; font-weight: 600; min-block-size: 40px; }
 .period { padding-block-start: 8px; }

@@ -23,7 +23,6 @@ export const STATUS = {
   // Chỉ dùng cho đề nghị tuyển dụng (On Hold, Filled của Job Requisition).
   on_hold: { label: 'Tạm hoãn', tone: 'hold' },
   filled: { label: 'Đã tuyển đủ', tone: 'approved' },
-  pending_director: { label: 'Chờ Ban Giám đốc', tone: 'pending' },
 }
 
 // Tên loại nghỉ hiện trên app. Đơn ứng trọn phép (nhãn [Tạm Ứng Phép] bằng số ngày trừ phép) là "Nghỉ tạm ứng phép";

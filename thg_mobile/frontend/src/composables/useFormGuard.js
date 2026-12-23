@@ -2,13 +2,18 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
 const PREFIX = 'draft-'
+// Báo đã khôi phục nháp: main.js gắn hàm hiện thông báo nổi. Không import store ở đây để composable chạy được trong
+// test Node thuần (tests/form-navigation.test.mjs, không có alias @/).
+let notifyRestored = null
+export function setDraftNotifier(fn) { notifyRestored = fn }
 
 // Giữ bản nháp form trong sessionStorage (mất khi đóng tab/app, không lưu lâu trên máy) và hỏi trước khi rời màn
 // khi form còn dở.
 // key: chuỗi, hoặc hàm trả chuỗi khi cần (vd. gắn theo tài khoản và kỳ đánh giá; trả '' khi chưa đủ dữ liệu).
 // manual: form tải dữ liệu từ server sau khi mở màn. Không tự khôi phục lúc mount; gọi restore() sau khi đã đặt
 // giá trị từ server, để nháp không bị dữ liệu server ghi đè và không lưu nhầm giá trị server thành nháp.
-export function useFormGuard(key, state, { isDirty, manual = false } = {}) {
+// restoredMessage: báo đã khôi phục nháp bằng thông báo nổi tự tắt (23/12/2026), thay cho khối notice nằm lì đầu form.
+export function useFormGuard(key, state, { isDirty, manual = false, restoredMessage = '' } = {}) {
   const restored = ref(false)
   const confirmSheet = ref(null)
   const keyOf = () => PREFIX + (typeof key === 'function' ? key() || '' : key).replace(/^draft-/, '')
@@ -25,6 +30,7 @@ export function useFormGuard(key, state, { isDirty, manual = false } = {}) {
       if (raw) {
         Object.assign(state, JSON.parse(raw))
         restored.value = true
+        if (restoredMessage) notifyRestored?.(restoredMessage)
       }
     } catch {}
     return restored.value

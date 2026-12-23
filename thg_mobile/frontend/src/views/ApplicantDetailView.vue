@@ -348,7 +348,8 @@ async function confirmDecide() {
 .mail__body { padding: 0 16px 14px; display: grid; gap: 8px; }
 .mail__subject { font-weight: 600; }
 .mail__text { color: var(--text-2); }
-.contact { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: break-word; }
+/* Vùng chạm 48px (chữ cao ~22px): đệm trên dưới 13px rồi bù bằng lề âm để dòng không cao thêm (23/12/2026). */
+.contact { display: inline-block; padding-block: 13px; margin-block: -13px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: break-word; }
 .kv dd:has(.contact) { min-inline-size: 0; }
 .kv dt.kv-stack { grid-column: 1 / -1; padding-block-end: 0; }
 .kv dd.kv-stack { grid-column: 1 / -1; text-align: start; padding-inline-start: 0; padding-block: 2px 12px; border-block-start: 0; }

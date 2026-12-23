@@ -56,12 +56,6 @@ const upcoming = computed(() => {
   if (!u || u.status !== 'approved') return null
   return upcomingLeaveParts(u.fields)
 })
-const bar = computed(() => {
-  const a = data.value?.annual
-  if (!a?.allocated) return null
-  const pct = (n) => `${Math.max(0, (n / a.allocated) * 100)}%`
-  return { used: pct(a.used), pending: pct(a.pending), remaining: pct(a.remaining) }
-})
 
 // Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước giờ chốt bật/tắt được;
 // qua giờ chốt hiện "Đã chốt lúc …", công tắc khóa. Ngày nghỉ, làm từ xa, công tác, lễ: ghi lý do, không có công tắc.
@@ -131,14 +125,16 @@ async function toggleLunch(e) {
           {{ fmtNumber(data.annual.remaining) }}<span class="leave__unit"> ngày</span>
         </p>
         <p class="leave__calc num">Đã tích lũy {{ fmtNumber(data.annual.allocated) }} ngày</p>
-        <div v-if="bar" class="leave__bar" aria-hidden="true">
-          <span class="seg seg--used" :style="{ inlineSize: bar.used }" />
-          <span class="seg seg--pending" :style="{ inlineSize: bar.pending }" />
-        </div>
+        <!-- Bỏ thanh tiến độ (23/12/2026): đường kẻ mảnh tách số dư với hai số Đã nghỉ, Đã tạm ứng. -->
+        <span class="leave__rule" aria-hidden="true" />
         <dl class="leave__stats">
-          <div><dt><span class="key key--used" aria-hidden="true" />Đã nghỉ</dt><dd class="num">{{ fmtNumber(data.annual.used) }}</dd></div>
-          <div><dt><span class="key key--pending" aria-hidden="true" />Đang chờ duyệt</dt><dd class="num">{{ fmtNumber(data.annual.pending) }}</dd></div>
-          <div v-if="data.compOff?.remaining != null"><dt>{{ data.compOff.name }} còn</dt><dd class="num">{{ fmtNumber(data.compOff.remaining) }}</dd></div>
+          <!-- Đã dùng = đã nghỉ + đang chờ duyệt (người dùng chốt 23/12/2026), để Đã tích lũy − Đã dùng = số còn lại ngay trên
+               thẻ (số còn lại của Frappe HR đã trừ phần chờ duyệt). Tách riêng đã nghỉ, chờ duyệt xem ở Số dư phép. -->
+          <div><dt>Đã dùng</dt><dd class="num">{{ fmtNumber((data.annual.used ?? 0) + (data.annual.pending ?? 0)) }}</dd></div>
+          <!-- Đã tạm ứng thay cho Nghỉ bù còn (người dùng chốt 23/12/2026): phép tháng sau đã ứng trước, chỉ 0, 0,5 hoặc 1.
+               Nghỉ bù vẫn xem ở Số dư phép. -->
+          <div v-if="FEATURES.leaveAdvance"><dt>Đã tạm ứng</dt><dd class="num">{{ fmtNumber(data.annual.advanced ?? 0) }}</dd></div>
+          <div v-else-if="data.compOff?.remaining != null"><dt>{{ data.compOff.name }} còn</dt><dd class="num">{{ fmtNumber(data.compOff.remaining) }}</dd></div>
         </dl>
         <RouterLink :to="{ name: 'leave-new' }" class="btn btn--primary btn--block">
           <Plus :size="20" aria-hidden="true" /> Tạo đơn nghỉ phép
@@ -276,19 +272,12 @@ async function toggleLunch(e) {
 .leave__value { font-size: 3.5rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: var(--on-ink); margin-block-start: 4px; }
 .leave__unit { font-size: var(--fs-group); font-weight: 500; color: var(--on-ink-2); letter-spacing: 0; }
 .leave__calc { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--on-ink-2); }
-.leave__bar {
-  display: flex; block-size: 8px; border-radius: 4px; overflow: hidden; margin-block: 14px 12px;
-  background: var(--on-ink-track);
-}
-.seg--used { background: var(--on-ink-data-used); }
-.seg--pending { background: var(--on-ink-data-pending); }
-.leave__stats { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+/* Kẻ cách đều hai bên (~18px trên, ~16px dưới, đã tính gap 4px của thẻ); dl bỏ lề mặc định 16px. */
+.leave__rule { display: block; block-size: 1px; margin-block: 14px 12px; background: var(--on-ink-track); }
+.leave__stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
 .leave__stats > div { display: grid; gap: 2px; }
 .leave__stats dt { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--on-ink-2); }
 .leave__stats dd { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); color: var(--on-ink); }
-.key { inline-size: 8px; block-size: 8px; border-radius: 2px; flex: none; }
-.key--used { background: var(--on-ink-data-used); }
-.key--pending { background: var(--on-ink-data-pending); }
 .leave > .btn { margin-block-start: 16px; }
 .leave__next { display: grid; justify-items: center; color: var(--on-ink-2); font-size: var(--fs-meta); line-height: var(--lh-meta); margin-block-start: 8px; text-align: center; text-wrap: balance; }
 .leave__next-line { display: block; max-inline-size: 100%; }

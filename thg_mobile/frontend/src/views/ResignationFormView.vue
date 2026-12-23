@@ -5,7 +5,7 @@
 // app mang tính thông báo, nhân viên vẫn phải ký đơn giấy và nộp cho Phòng Nhân sự.
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CircleAlert, DoorOpen, Info, LoaderCircle, RotateCcw } from '@/lib/icons.js'
+import { CircleAlert, DoorOpen, Info, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
@@ -22,7 +22,7 @@ const { data: opts, error: optsError, run } = useAsync(() => api.getResignationO
 
 const form = reactive({ lastDay: '', reasonCategory: '', reasonNote: '', handoverTo: '', handoverNotes: '' })
 const isDirty = () => !!(form.lastDay || form.reasonCategory || form.reasonNote || form.handoverTo || form.handoverNotes)
-const guard = useFormGuard('draft-resignation', form, { isDirty })
+const guard = useFormGuard('draft-resignation', form, { isDirty, restoredMessage: 'Đã khôi phục đơn đang soạn dở.' })
 
 const contract = computed(() => opts.value?.contract ?? { label: '', required: null, unit: 'days' })
 const ruleText = computed(() => {
@@ -91,9 +91,6 @@ async function submit() {
     </template>
 
     <form v-else id="res-form" novalidate class="stack" @submit.prevent="review">
-      <p v-if="guard.restored.value" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đơn đang soạn dở.
-      </p>
 
       <div class="form-card">
         <dl class="kv">

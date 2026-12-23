@@ -48,10 +48,12 @@ function act(t, e) {
 <style scoped>
 .toasts {
   position: fixed; inset-inline: 0; z-index: 60; pointer-events: none;
-  inset-block-end: calc(16px + var(--safe-bottom));
+  /* Đứng trên thanh hành động ghim đáy màn (--action-space do v-bar-height đo, gồm safe-area), không che nút chính
+     (23/12/2026). Màn không có thanh này thì biến không có, về lề 16px trên vùng an toàn. */
+  inset-block-end: max(calc(16px + var(--safe-bottom)), calc(var(--action-space, 0px) + 8px));
   display: grid; justify-items: center; gap: 8px; padding-inline: 16px;
 }
-.toasts--tabs { inset-block-end: calc(var(--tabbar-space, calc(var(--tabbar-h) + var(--safe-bottom))) + 8px); }
+.toasts--tabs { inset-block-end: calc(max(var(--tabbar-space, calc(var(--tabbar-h) + var(--safe-bottom))), var(--action-space, 0px)) + 8px); }
 .toast {
   pointer-events: auto;
   inline-size: min(100%, 520px);

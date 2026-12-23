@@ -29,6 +29,9 @@ const { initTheme } = await import('./lib/theme.js')
 initTheme() // sáng/tối theo máy hoặc theo lựa chọn ở Cá nhân
 const app = createApp(App)
 const { vBarHeight } = await import('./lib/barHeight.js')
+const { setDraftNotifier } = await import('./composables/useFormGuard.js')
+const { toast } = await import('./stores/session.js')
+setDraftNotifier((message) => toast(message, 'info', { key: 'draft-restored' }))
 app.directive('bar-height', vBarHeight)
 // Mặc định cho icon Phosphor (lib/icons.js): 24px, độ đậm regular. Component tự đặt size khi cần.
 app.provide('size', 24)

@@ -2,7 +2,7 @@
 // Trưởng bộ phận gửi đề nghị tuyển dụng (Job Requisition trong Frappe HR) cho Phòng Nhân sự duyệt.
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CircleAlert, LoaderCircle, RotateCcw } from '@/lib/icons.js'
+import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import States from '@/components/States.vue'
@@ -17,7 +17,7 @@ const { data: opts, error: optsError, run } = useAsync(() => api.getJobFormOptio
 
 const form = reactive({ designation: '', positions: 1, expectedBy: '', reason: '', description: '', compensation: '' })
 const isDirty = () => !!(form.designation || form.reason || form.description || form.compensation || form.expectedBy)
-const guard = useFormGuard('draft-requisition', form, { isDirty })
+const guard = useFormGuard('draft-requisition', form, { isDirty, restoredMessage: 'Đã khôi phục đề nghị bạn đang soạn dở.' })
 
 // Lương nhập bằng bàn phím số, hiện dấu chấm phân cách hàng nghìn; lưu chữ số thuần để gửi lên
 // trường expected_compensation (kiểu số) của Job Requisition.
@@ -69,9 +69,6 @@ async function submit() {
     <States v-else-if="optsError && !opts" kind="error" :error="optsError" @retry="run" />
 
     <form v-else id="req-form" novalidate class="stack" @submit.prevent="submit">
-      <p v-if="guard.restored.value" class="notice notice--info">
-        <RotateCcw :size="18" aria-hidden="true" /> Đã khôi phục đề nghị bạn đang soạn dở.
-      </p>
 
       <div class="form-card">
         <dl class="kv">
