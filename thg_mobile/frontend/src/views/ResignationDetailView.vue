@@ -10,13 +10,12 @@ import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
-import NextStep from '@/components/NextStep.vue'
 import SlotPicker from '@/components/SlotPicker.vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDate, fmtDateTime, fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
+import { fmtDate, fmtDateTime, fmtPlainDateTime, isFutureLocal } from '@/lib/dates.js'
 import {
   RES_STATUS, RES_STEPS, RES_ACTION, CLEARANCE_OWNER, CLEARANCE_STATUS, noticeValue, contractText, unitText,
   EXIT_STATUS,
@@ -55,30 +54,6 @@ const timeline = computed(() => {
     }))
   }
   return items
-})
-
-// Dòng "Tiếp theo" ở đầu màn (15/12/2026): bước vừa xong và việc kế tiếp, tách riêng việc của người đang xem.
-const next = computed(() => {
-  const x = r.value
-  if (!x) return null
-  const h = x.history.at(-1)
-  const last = h ? [RES_ACTION[h.action], h.by, relativeTime(h.at)].filter(Boolean).join(' · ') : ''
-  const steps = []
-  const step = RES_STEPS.find((s) => s.status === x.status)
-  if (step) steps.push(x.canDecide ? { mine: true, text: 'duyệt hoặc từ chối đơn này' } : { text: `${(x.status === 'pending_manager' && x.approver) || step.who} duyệt đơn` })
-  if (x.status === 'approved') {
-    const e = x.exit
-    if (e?.status === 'todo') steps.push(e.canSchedule ? { mine: true, text: 'hẹn phỏng vấn nghỉ việc' } : { text: 'Phòng Nhân sự hẹn phỏng vấn nghỉ việc' })
-    if (e?.status === 'scheduled') steps.push(e.canSchedule ? { mine: true, text: `phỏng vấn nghỉ việc lúc ${fmtPlainDateTime(e.at)}` } : { text: `Phỏng vấn nghỉ việc lúc ${fmtPlainDateTime(e.at)}` })
-    const pending = x.clearance.filter((c) => c.status === 'pending')
-    const minePending = x.mine ? [] : pending.filter((c) => c.canEdit)
-    if (minePending.length) steps.push({ mine: true, text: `kiểm ${minePending.length} mục bàn giao` })
-    for (const owner of Object.keys(CLEARANCE_OWNER)) {
-      const n = pending.filter((c) => c.owner === owner && !minePending.includes(c)).length
-      if (n) steps.push({ text: `${CLEARANCE_OWNER[owner]} kiểm ${n} mục bàn giao` })
-    }
-  }
-  return steps.length ? { last, steps } : null
 })
 
 // ----- Duyệt / từ chối -----
@@ -223,7 +198,6 @@ async function saveSchedule() {
         <p class="meta">{{ [r.employee.designation, r.employee.department].filter(Boolean).join(' · ') }}</p>
       </section>
 
-      <NextStep v-if="next" :last="next.last" :steps="next.steps" />
 
       <p v-if="r.notice.short" class="notice notice--warn">
         <CircleAlert :size="18" aria-hidden="true" />
