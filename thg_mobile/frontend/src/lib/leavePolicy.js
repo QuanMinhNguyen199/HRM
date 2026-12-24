@@ -46,6 +46,9 @@ export const needsCertificate = (role) => role === 'sick'
 // Lý do không bắt buộc (người dùng chốt 24/12/2026): nghỉ có giấy chứng nhận bệnh viện (giấy đã là bằng chứng) và
 // nghỉ thai sản (tên loại nghỉ đã nói lý do). Tránh buộc ghi bệnh tình, thông tin riêng tư mà người duyệt đều đọc được.
 export const reasonOptional = (role) => role === 'sick' || role === 'maternity'
+// Chỉ nghỉ cả ngày (người dùng chốt 24/12/2026): giấy chứng nhận bệnh viện, thai sản, việc riêng có lương (hiếu, hỉ).
+// Form ẩn Hình thức nghỉ; server (FULL_DAY_ROLES) chặn nửa ngày.
+export const fullDayOnly = (role) => role === 'sick' || role === 'maternity' || role === 'personal'
 
 // Ngày bắt đầu nghỉ không sau hôm nay nghĩa là chưa kịp duyệt trước khi nghỉ.
 export function noticeOf(start, role, today = todayStr()) {

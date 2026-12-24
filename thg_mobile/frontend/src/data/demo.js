@@ -84,7 +84,7 @@ export function buildDemo() {
     { name: 'Nghỉ bù', role: 'comp', allocated: 2, used: 0.5, pending: 0, unit: 'ngày', counts: true },
     { name: 'Nghỉ có giấy chứng nhận bệnh viện', role: 'sick', allocated: null, used: 1, pending: 0, unit: 'ngày', counts: false, note: 'Không trừ vào phép năm' },
     { name: 'Nghỉ thai sản', role: 'maternity', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
-    { name: 'Nghỉ việc riêng có lương (hiếu, hỉ)', role: 'other', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
+    { name: 'Nghỉ việc riêng có lương (hiếu, hỉ)', role: 'personal', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
     { name: 'Nghỉ không lương', role: 'lwp', allocated: null, used: 0, pending: 0, unit: 'ngày', counts: false },
   ]
   // Mỗi tài khoản thử một bộ số dư phép, như bản thật mỗi người một số dư. Bộ trên là của trưởng bộ phận (và tài khoản khác).

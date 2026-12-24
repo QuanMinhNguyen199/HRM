@@ -67,11 +67,8 @@ const details = computed(() => {
             ? `${HALF_SESSIONS[f.halfDaySession].label.replace('Buổi ', '').replace(/^./, (c) => c.toUpperCase())}\u00A0${fmtDate(f.from)}\u00A0· ${halfFrame(f.halfDaySession)}`
             : `${fmtDate(f.from)}\u00A0· chưa xác định buổi`], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
           : [['Loại nghỉ', leaveTypeLabel(f)], ['Thời gian', fmtRange(f.from, f.to)], ['Số ngày', `${fmtNumber(f.totalDays)} ngày`]]
-      const leaveMode = f.mode === 'hours' ? 'Theo giờ'
-        : (f.halfDay || f.mode === 'half')
-          ? (f.from && f.to && f.from !== f.to ? 'Cả ngày và nửa ngày' : 'Nửa ngày')
-          : 'Cả ngày'
-      base.splice(1, 0, ['Hình thức nghỉ', leaveMode])
+      // Không có dòng "Hình thức nghỉ" (người dùng chốt 24/12/2026): "Thời gian" đã ghi buổi và khung giờ,
+      // "Số ngày" ghi 0,5 hay cả ngày; loại chỉ nghỉ cả ngày (bệnh viện, thai sản, việc riêng) thì dòng đó luôn là "Cả ngày".
       // Thông tin theo chính sách nghỉ phép của THG (lib/leavePolicy.js).
       const policy = []
       if (f.deductDays != null && f.deductDays !== f.totalDays) policy.push(['Trừ phép năm', `${fmtNumber(f.deductDays)} ngày (x1,5 do báo muộn)`])

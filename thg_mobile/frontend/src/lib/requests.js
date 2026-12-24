@@ -80,14 +80,16 @@ export function requestParts(r) {
   }
 }
 
-// Dòng đơn trong danh sách của chính mình: đơn nghỉ lấy loại nghỉ làm tiêu đề ("Nghỉ có phép"), dòng chi tiết
-// chỉ còn ghi chú cần để ý, không nhắc lại loại nghỉ. Loại đơn khác giữ tên loại đơn.
+// Dòng đơn trong danh sách của chính mình: tiêu đề là tên loại đơn ("Nghỉ phép", "Công tác / Làm từ xa"…) cho đồng bộ
+// giữa các loại. Loại nghỉ cụ thể chỉ hiện trong chi tiết đơn (người dùng chốt 24/12/2026); dòng chi tiết của đơn
+// nghỉ chỉ còn ghi chú cần để ý (đột xuất, tạm ứng, tách 2 đơn).
 export function requestRow(r) {
   const { when, detail } = requestParts(r)
-  if (r.kind !== 'leave' || !r.fields.leaveType) return { title: REQUEST_KINDS[r.kind].label, when, detail }
+  const title = REQUEST_KINDS[r.kind].label
+  if (r.kind !== 'leave' || !r.fields.leaveType) return { title, when, detail }
   const type = leaveTypeLabel(r.fields)
   const rest = detail.split(' · ').filter((s) => s && s !== type).join(' · ')
-  return { title: type, when, detail: rest }
+  return { title, when, detail: rest }
 }
 
 // Dòng thời gian trên danh sách đơn: nửa ngày một buổi ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", bỏ khung giờ

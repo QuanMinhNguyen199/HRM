@@ -255,10 +255,15 @@ def _setting(key):
         return None
 
 
-def _leave_roles():
-    """Tên loại nghỉ → vai trò trong chính sách: annual, sick, maternity, comp, lwp, other.
+# Loại nghỉ chỉ nghỉ cả ngày (người dùng chốt 24/12/2026): giấy chứng nhận bệnh viện, thai sản, việc riêng có lương.
+FULL_DAY_ROLES = ("sick", "maternity", "personal")
 
-    sick = Nghỉ có giấy chứng nhận bệnh viện (bắt buộc đính kèm giấy), maternity = Nghỉ thai sản.
+
+def _leave_roles():
+    """Tên loại nghỉ → vai trò trong chính sách: annual, sick, maternity, personal, comp, lwp, other.
+
+    sick = Nghỉ có giấy chứng nhận bệnh viện (bắt buộc đính kèm giấy), maternity = Nghỉ thai sản,
+    personal = Nghỉ việc riêng có lương (hiếu, hỉ). Ba loại này chỉ nghỉ cả ngày (FULL_DAY_ROLES).
     Hai loại này được gửi sau khi nghỉ, không tính là nghỉ đột xuất. Nhận diện theo tên loại nghỉ
     (giả định, cần quản trị Frappe xác nhận tên Leave Type thật của THG).
     """
@@ -279,6 +284,9 @@ def _leave_roles():
             roles[lt.name] = "sick"
         elif any(k in lt.name.lower() for k in ("thai sản", "maternity")):
             roles[lt.name] = "maternity"
+        # Không dò chữ "hỉ": nằm trong chữ "nghỉ" của mọi tên loại nghỉ.
+        elif any(k in lt.name.lower() for k in ("việc riêng", "hiếu", "personal")):
+            roles[lt.name] = "personal"
         else:
             roles[lt.name] = "other"
     frappe.local.thg_leave_roles = roles
@@ -438,6 +446,8 @@ def _leave_policy(me, f):
         frappe.throw(_("Đính kèm giấy chứng nhận của bệnh viện (ảnh hoặc PDF)"))
     if role == "maternity" and not _is_female(me):
         frappe.throw(_("Nghỉ thai sản chỉ dành cho nhân viên nữ. Hồ sơ chưa ghi giới tính thì liên hệ Phòng Nhân sự."))
+    if role in FULL_DAY_ROLES and cint(f.get("halfDay")):
+        frappe.throw(_("{0} chỉ nghỉ cả ngày, không nghỉ nửa ngày").format(leave_type))
     sudden = start <= getdate(nowdate()) and role not in AFTER_ROLES
     if sudden:
         tags.append(TAG_SUDDEN)

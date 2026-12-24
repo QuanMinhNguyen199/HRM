@@ -13,7 +13,7 @@ import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
 import { todayStr, addDays, compareDates, isWeekend, fmtDate, fmtRange, fmtMonth } from '@/lib/dates.js'
-import { planLeave, suddenDeadline, needsCertificate, reasonOptional, isLate, POLICY, advanceCap, advanceMonth, ADVANCE_TYPE } from '@/lib/leavePolicy.js'
+import { planLeave, suddenDeadline, needsCertificate, reasonOptional, fullDayOnly, isLate, POLICY, advanceCap, advanceMonth, ADVANCE_TYPE } from '@/lib/leavePolicy.js'
 import { fmtNumber } from '@/lib/format.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 import { leaveWhen } from '@/lib/requests.js'
@@ -110,6 +110,9 @@ const CERT_MAX = 10 * 1024 * 1024
 const cert = ref(null)
 const needsCert = computed(() => needsCertificate(selectedType.value?.role))
 const reasonRequired = computed(() => !reasonOptional(selectedType.value?.role))
+// Loại chỉ nghỉ cả ngày: ẩn Hình thức nghỉ và đưa về Cả ngày nếu đang chọn Nửa ngày.
+const fullOnly = computed(() => fullDayOnly(selectedType.value?.role))
+watch(fullOnly, (v) => { if (v && form.mode !== 'full') form.mode = 'full' }, { immediate: true })
 const certSize = computed(() => (cert.value ? `${fmtNumber(Math.max(0.1, Math.round(cert.value.size / 1024 / 102.4) / 10))} MB` : ''))
 function onCertChange(e) {
   const f = e.target.files?.[0]
@@ -370,7 +373,7 @@ function clearErr(k) { delete errors[k] }
           <span v-if="err('leaveType')" id="leaveType-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('leaveType') }}</span>
         </div>
 
-        <div v-if="!advanceBlocked" class="field">
+        <div v-if="!advanceBlocked && !fullOnly" class="field">
           <span class="field__label" id="mode-label">Hình thức nghỉ</span>
           <Segmented v-model="form.mode" legend="Hình thức nghỉ" :options="[{ value: 'full', label: 'Cả ngày' }, { value: 'half', label: 'Nửa ngày' }]" />
         </div>
@@ -528,8 +531,10 @@ function clearErr(k) { delete errors[k] }
 
 <style scoped>
 .stack { display: grid; gap: 12px; }
-.period__legend { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; font-weight: 600; min-block-size: 40px; }
-.period { padding-block-start: 8px; }
+/* Tiêu đề thẻ cách ô đầu 12px (gap 20px của thẻ trừ 8px): tiêu đề đi liền nhóm ô của nó, các ô vẫn cách nhau 20px.
+   Có nút Xóa (nhiều kỳ) thì legend cao 40px cho nút; bù margin để chữ tiêu đề vẫn ở cùng vị trí. */
+.period__legend { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; font-weight: 600; margin-block-end: -8px; }
+.period__legend:has(button) { min-block-size: 40px; margin-block: -8px -12px; }
 .check { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; min-block-size: var(--target-size); cursor: pointer; }
 .check input { inline-size: 20px; block-size: 20px; }
 .summary { padding: 0; }

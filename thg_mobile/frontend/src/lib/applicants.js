@@ -1,7 +1,9 @@
 // Nhãn dùng chung cho hồ sơ ứng tuyển (Job Applicant + trường thg_stage, thg_opinion, thg_source).
 // Chỉ Phòng Nhân sự quyết định mời phỏng vấn hay loại; trưởng bộ phận chỉ xem hồ sơ và gửi ý kiến.
 export const STAGE = {
-  new: { label: 'Mới', tone: 'info' },
+  // Hồ sơ chưa sàng lọc (24/12/2026: Mới → Chờ sàng lọc, khớp Quá trình xử lý "Chờ Phòng Nhân sự sàng lọc"; màu chờ như
+  // các trạng thái Chờ… khác). Chỉ Phòng Nhân sự thấy hồ sơ ở bước này.
+  new: { label: 'Chờ sàng lọc', tone: 'pending' },
   hold: { label: 'Tạm giữ', tone: 'hold' },
   shortlisted: { label: 'Chờ trưởng bộ phận', tone: 'pending' },
   reviewed: { label: 'Chờ Phòng Nhân sự quyết định', tone: 'pending' },
