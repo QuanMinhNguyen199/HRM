@@ -102,7 +102,7 @@ export const getWorkday = (id) => call('get_workday', { name: id })
 export const respondWorkday = (id, decision, note) => call('respond_workday', { name: id, decision, note })
 export const listWorkdayPeriods = () => call('list_workday_periods')
 export const getWorkdayPeriod = (month) => call('get_workday_period', { month })
-export const publishWorkdays = (month, employee) => call('publish_workdays', { month, employee })
+export const publishWorkdays = (month, employee, reply = '') => call('publish_workdays', { month, employee, reply })
 
 // Đơn xin nghỉ việc (THG Resignation Request). Đơn có chữ ký tải lên bằng uploadAttachment rồi gửi letterUrl.
 export const getResignationOptions = () => call('get_resignation_options')

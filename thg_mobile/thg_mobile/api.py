@@ -2047,7 +2047,7 @@ WD_STATUS = {"Chờ xác nhận": "pending", "Đã xác nhận": "confirmed", "B
 WD_STATUS_VALUE = {v: k for k, v in WD_STATUS.items()}
 WD_FIELDS = ["name", "employee", "employee_name", "department", "period_start", "period_end", "status", "published_by",
              "published_on", "responded_on", "standard_days", "worked_days", "leave_days", "paid_leave_days",
-             "unpaid_leave_days", "absent_days", "advance_days", "lunch_count", "lunch_amount", "note"]
+             "unpaid_leave_days", "absent_days", "advance_days", "lunch_count", "lunch_amount", "note", "reply"]
 
 
 def _wd_period(month):
@@ -2146,10 +2146,19 @@ def _wd_out(d, full=False):
         "standard": flt(d.standard_days), "worked": flt(d.worked_days), "leave": flt(d.leave_days),
         "paidLeave": flt(d.paid_leave_days), "unpaidLeave": flt(d.unpaid_leave_days), "absent": flt(d.absent_days),
         "advance": flt(d.advance_days), "lunchCount": cint(d.get("lunch_count")), "lunchAmount": flt(d.get("lunch_amount")),
-        "note": d.note or "",
+        "note": d.note or "", "reply": d.get("reply") or "",
     }
     if full:
         out["details"] = frappe.parse_json(d.leave_details) if d.get("leave_details") else []
+        # Ba loại nghỉ đặc biệt có dòng riêng trong bảng Tổng hợp (theo bảng chuẩn của Phòng Nhân sự, 24/12/2026). Tính từ
+        # chi tiết ngày nghỉ khi đọc phiếu nên phiếu đã phát hành không cần tổng hợp lại; paidLeave vẫn gồm cả ba loại.
+        roles = _leave_roles()
+        special = {"sick": 0.0, "maternity": 0.0, "personal": 0.0}
+        for x in out["details"]:
+            role = roles.get(x.get("type")) if x.get("kind") == "paid" else None
+            if role in special:
+                special[role] += flt(x.get("days"))
+        out["special"] = special
         out["mine"] = d.employee == _employee(required=False)
         out["canRespond"] = out["mine"] and out["status"] == "pending"
         out["canRecompute"] = _wd_can_publish() and not out["mine"]
@@ -2237,14 +2246,15 @@ def get_workday_period(month):
 
 
 @frappe.whitelist()
-def publish_workdays(month, employee):
+def publish_workdays(month, employee, reply=""):
     """Tổng hợp lại phiếu của một người (sau khi Kế toán sửa dữ liệu cho người báo sai): số liệu tính lại, phiếu về
-    Chờ xác nhận. Phát hành cả kỳ do job tự chạy (auto_publish_workdays), không có nút trên app."""
+    Chờ xác nhận. reply (không bắt buộc, 24/12/2026): phản hồi cho người báo sai, hiện trong thông báo và trên phiếu.
+    Phát hành cả kỳ do job tự chạy (auto_publish_workdays), không có nút trên app."""
     if not _wd_can_publish():
         frappe.throw(_("Bạn không có quyền làm việc này"), frappe.PermissionError)
     if not employee:
         frappe.throw(_("Chọn phiếu cần tổng hợp lại"))
-    return _wd_publish(month, employee, frappe.session.user)
+    return _wd_publish(month, employee, frappe.session.user, (reply or "").strip()[:500])
 
 
 def auto_publish_workdays():
@@ -2258,7 +2268,7 @@ def auto_publish_workdays():
     _wd_publish(str(today)[:7])
 
 
-def _wd_publish(month, employee=None, by=None):
+def _wd_publish(month, employee=None, by=None, reply=""):
     start, end = _wd_period(month)
     if getdate(end) >= getdate(nowdate()):
         frappe.throw(_("Kỳ này chưa kết thúc. Phát hành được từ ngày 25."))
@@ -2282,6 +2292,7 @@ def _wd_publish(month, employee=None, by=None):
             "paid_leave_days": s["paid"], "unpaid_leave_days": s["unpaid"], "absent_days": s["absent"],
             "advance_days": s["advance"], "leave_details": json.dumps(s["details"], ensure_ascii=False),
             "lunch_count": lunches.get(emp, 0), "lunch_amount": lunches.get(emp, 0) * LUNCH_EMPLOYEE,
+            "reply": reply if employee else "",
         }
         name = frappe.db.get_value(WD_DOCTYPE, {"employee": emp, "period_end": end})
         if name:
@@ -2294,7 +2305,12 @@ def _wd_publish(month, employee=None, by=None):
         except Exception:
             frappe.log_error(title=f"THG: ghi tiền ăn trưa {emp} {end}")
         user = frappe.db.get_value("Employee", emp, "user_id")
-        _wd_notify([user], f"Phiếu ngày công kỳ {label} đã có", name, "Việc tiếp theo: kiểm tra và xác nhận ngày công")
+        if by and employee:
+            # Tổng hợp lại sau báo sai: nói rõ phiếu đã được tính lại, kèm phản hồi của Phòng Nhân sự nếu có.
+            _wd_notify([user], f"Phiếu ngày công kỳ {label} đã được tổng hợp lại", name,
+                       reply or "Việc tiếp theo: kiểm tra và xác nhận lại ngày công")
+        else:
+            _wd_notify([user], f"Phiếu ngày công kỳ {label} đã có", name, "Việc tiếp theo: kiểm tra và xác nhận ngày công")
     return {"count": created}
 
 

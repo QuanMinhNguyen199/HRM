@@ -36,7 +36,8 @@
   "lunch_amount",
   "leave_details",
   "section_response",
-  "note"
+  "note",
+  "reply"
  ],
  "fields": [
   {
@@ -199,6 +200,13 @@
    "fieldtype": "Small Text",
    "label": "Ghi chú khi báo sai",
    "read_only": 1
+  },
+  {
+   "fieldname": "reply",
+   "fieldtype": "Small Text",
+   "label": "Phản hồi của Phòng Nhân sự",
+   "read_only": 1,
+   "description": "Ghi khi Tổng hợp lại phiếu bị báo sai (không bắt buộc, thêm 24/12/2026). Hiện trong thông báo và trên phiếu nhân viên nhận lại; Tổng hợp lại lần sau ghi đè."
   }
  ],
  "permissions": [

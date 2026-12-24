@@ -717,7 +717,14 @@ function wdOut(w, full = false) {
   const out = { ...rest }
   if (full) {
     const mine = w.employee.id === state.me.id
-    Object.assign(out, { details, mine, canRespond: mine && w.status === 'pending', canRecompute: wdCanPublish() && !mine })
+    // Ba loại nghỉ đặc biệt có dòng riêng trong bảng Tổng hợp (như _wd_out ở api.py, 24/12/2026).
+    const roleOf = new Map(state.leaveTypes.map((t) => [t.name, t.role]))
+    const special = { sick: 0, maternity: 0, personal: 0 }
+    for (const d of details ?? []) {
+      const role = d.kind === 'paid' ? roleOf.get(d.type) : null
+      if (role in special) special[role] += d.days
+    }
+    Object.assign(out, { details, special, mine, canRespond: mine && w.status === 'pending', canRecompute: wdCanPublish() && !mine })
   }
   return out
 }
@@ -726,6 +733,27 @@ function wdAutoPublish() {
   const t = todayStr()
   const month = Number(t.slice(8, 10)) > 24 ? t.slice(0, 7) : pd(t).subtract({ months: 1 }).toString().slice(0, 7)
   wdPublish(month, null, `${month}-25T00:30:00+07:00`)
+  wdSeedDispute(month)
+}
+// Bản minh họa có sẵn một phiếu báo sai để xem Phòng Nhân sự giải quyết (24/12/2026): phiếu ghi nhầm một ngày nghỉ có đơn
+// đã duyệt thành nghỉ không phép. Dữ liệu gốc (đơn nghỉ) vẫn đúng, nên bấm Tổng hợp lại sẽ ra số đúng và phiếu về Chờ xác nhận.
+// Chọn người không phải tài khoản mẫu, để phiếu của bốn tài khoản đăng nhập vẫn chờ chính họ xác nhận. Chỉ gieo một lần mỗi kỳ.
+function wdSeedDispute(month) {
+  const seeded = (state.wdDisputeSeeded ??= [])
+  if (seeded.includes(month)) return
+  const to = wdPeriod(month)[1]
+  const personas = new Set(Object.values(state.personas ?? {}).map((p) => p?.id))
+  const rows = wdList().filter((w) => w.to === to && w.status === 'pending' && !personas.has(w.employee.id))
+  const w = rows.find((x) => x.details.some((d) => d.kind === 'paid' && d.days === 1))
+  seeded.push(month)
+  if (!w) return save()
+  const d = w.details.find((x) => x.kind === 'paid' && x.days === 1)
+  Object.assign(d, { kind: 'absent', type: '' })
+  Object.assign(w, {
+    paidLeave: w.paidLeave - 1, absent: w.absent + 1, status: 'disputed', respondedOn: `${month}-26T08:15:00+07:00`,
+    note: `Ngày ${d.date.slice(8, 10)}/${d.date.slice(5, 7)} đã có đơn nghỉ có phép được duyệt, phiếu đang ghi nghỉ không phép.`,
+  })
+  save()
 }
 export async function listWorkdays() {
   await delay()
@@ -778,15 +806,15 @@ export async function getWorkdayPeriod(month) {
   return clone({ month, from, to, rows })
 }
 // Tổng hợp lại phiếu của một người (Kế toán, sau khi sửa dữ liệu cho người báo sai). Phát hành cả kỳ là job tự chạy.
-export async function publishWorkdays(month, employee) {
+export async function publishWorkdays(month, employee, reply = '') {
   await delay(500, 900)
   if (!wdCanPublish()) throw new Error('Bạn không có quyền làm việc này')
   if (!employee) throw new Error('Chọn phiếu cần tổng hợp lại')
-  const n = wdPublish(month, employee, nowIso())
+  const n = wdPublish(month, employee, nowIso(), String(reply ?? '').trim().slice(0, 500))
   save()
   return clone({ count: n })
 }
-function wdPublish(month, employee, publishedOn) {
+function wdPublish(month, employee, publishedOn, reply = '') {
   const [from, to] = wdPeriod(month)
   if (to >= todayStr()) throw new Error('Kỳ này chưa kết thúc. Phát hành được từ ngày 25.')
   const have = new Set(wdList().filter((w) => w.to === to).map((w) => w.employee.id))
@@ -799,12 +827,18 @@ function wdPublish(month, employee, publishedOn) {
       standard: s.standard, worked: s.worked, leave: s.paid + s.unpaid + s.absent, paidLeave: s.paid, unpaidLeave: s.unpaid,
       absent: s.absent, advance: s.advance, details: s.details,
       lunchCount: lunches, lunchAmount: lunches * LUNCH.employee,
+      // Phản hồi của Phòng Nhân sự khi Tổng hợp lại (24/12/2026); job tự phát hành không có phản hồi.
+      reply: employee ? reply : '',
     }
     const old = wdList().find((w) => w.employee.id === p.id && w.to === to)
     if (old) Object.assign(old, values)
     else wdList().push({ id: `DEMO-NC-${String(wdList().length + 1).padStart(4, '0')}`, employee: { id: p.id, name: p.name, department: p.department }, ...values })
     const published = wdList().find((w) => w.employee.id === p.id && w.to === to)
-    demoNotify([p.name], 'workday', 'Có phiếu ngày công chờ xác nhận', '', { name: 'workday', params: { id: published.id } }, `workday:${published.id}:${publishedOn}`)
+    const label = `${to.slice(5, 7)}/${to.slice(0, 4)}`
+    const [title, body] = employee
+      ? [`Phiếu ngày công kỳ ${label} đã được tổng hợp lại`, reply || 'Kiểm tra và xác nhận lại ngày công']
+      : ['Có phiếu ngày công chờ xác nhận', '']
+    demoNotify([p.name], 'workday', title, body, { name: 'workday', params: { id: published.id } }, `workday:${published.id}:${publishedOn}`)
   }
   if (people.length) save()
   return people.length
