@@ -488,7 +488,8 @@ export function buildDemo() {
     return {
       id: `DEMO-APP-${String(n).padStart(2, '0')}`, name, jobId, ...APPLICANT_JOBS[jobId], stage, opinion, source, referrer,
       email, phone: `0900 000 ${200 + n}`, coverLetter, appliedAt,
-      cv: { name: `cv-${email.split('@')[0]}.pdf`, url: null },
+      // CV mẫu dùng chung (public/demo/cv-minh-hoa.pdf, dữ liệu giả) để thử màn xem CV trong app.
+      cv: { name: `cv-${email.split('@')[0]}.pdf`, url: `${import.meta.env.BASE_URL}demo/cv-minh-hoa.pdf` },
       history: [{ at: appliedAt, by: addedBy, action: addedBy ? 'added' : 'received' }, ...steps],
     }
   }

@@ -31,7 +31,7 @@ export const allowed = (list) => [].concat(list).some((x) => (x.includes('.') ? 
 // hiện lâu hơn (`duration`) và không tự ẩn khi đang được chạm, rê chuột hoặc giữ focus (ToastHost gọi pause/resume).
 export const toasts = ref([])
 const TOAST_MAX = 2
-const TOAST_MS = 4000
+const TOAST_MS = 3000 // 24/12/2026: 4 giây còn lâu (người dùng); thông báo có nút giữ TOAST_ACTION_MS
 const TOAST_ACTION_MS = 10000
 const toastTimers = new Map()
 const clearTimer = (id) => { clearTimeout(toastTimers.get(id)); toastTimers.delete(id) }

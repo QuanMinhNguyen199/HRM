@@ -214,8 +214,11 @@ async function confirmDecide() {
               <dt>{{ k }}</dt>
               <dd class="num">{{ v }}</dd>
             </template>
-            <dt>Lý do</dt>
-            <dd class="pre">{{ r.fields.reason }}</dd>
+            <!-- Có loại nghỉ không bắt buộc lý do (giấy chứng nhận bệnh viện, thai sản): để trống thì không hiện dòng này. -->
+            <template v-if="r.fields.reason">
+              <dt>Lý do</dt>
+              <dd class="pre">{{ r.fields.reason }}</dd>
+            </template>
             <!-- Không có dòng Người duyệt: Quá trình xử lý đã ghi "Chờ … duyệt" hoặc "Đã duyệt · …", như các màn chi tiết khác (16/12/2026). -->
             <template v-if="r.fields.pairId">
               <dt>Đi cùng đơn</dt>

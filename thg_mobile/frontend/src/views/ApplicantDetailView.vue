@@ -6,7 +6,7 @@
 // Phòng Nhân sự xem trước email trong sheet trước khi xác nhận. Lý do loại không đưa vào email.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleAlert, ExternalLink, FileText, LoaderCircle } from '@/lib/icons.js'
+import { ChevronRight, CircleAlert, FileText, LoaderCircle } from '@/lib/icons.js'
 import ProcessTimeline from '@/components/ProcessTimeline.vue'
 import AppBar from '@/components/AppBar.vue'
 import SlotPicker from '@/components/SlotPicker.vue'
@@ -214,19 +214,19 @@ async function confirmDecide() {
       <section v-if="hasInfo" class="section" aria-labelledby="ap-info">
         <h2 id="ap-info" class="section__title">Thông tin</h2>
         <div class="group">
-          <dl class="kv">
+          <dl class="kv kv--fit">
             <template v-for="[k, v, layout] in details" :key="k">
               <dt :class="{ 'kv-stack': layout === 'stack' }">{{ k }}</dt>
               <dd class="num" :class="{ 'kv-stack place': layout === 'stack' }">{{ v }}</dd>
             </template>
             <template v-if="a.email">
-              <!-- Email dài: nhãn ở trên, địa chỉ ở dưới chiếm cả hàng, không bẻ giữa địa chỉ ở 375px. -->
-              <dt class="kv-stack">Email</dt>
-              <dd class="kv-stack"><a class="contact" :href="`mailto:${a.email}`">{{ a.email.split('@')[0] }}@<wbr />{{ a.email.split('@').slice(1).join('@') }}</a></dd>
+              <!-- Email cùng kiểu dòng nhãn – giá trị như các dòng khác (24/12/2026); dài thì xuống dòng ngay sau @. -->
+              <dt>Email</dt>
+              <dd class="contact">{{ a.email.split('@')[0] }}@<wbr />{{ a.email.split('@').slice(1).join('@') }}</dd>
             </template>
             <template v-if="a.phone">
               <dt>Điện thoại</dt>
-              <dd><a class="contact num" :href="`tel:${a.phone.replace(/\s/g, '')}`">{{ a.phone }}</a></dd>
+              <dd class="num">{{ a.phone }}</dd>
             </template>
           </dl>
         </div>
@@ -234,12 +234,12 @@ async function confirmDecide() {
 
       <section class="section" aria-labelledby="ap-cv">
         <h2 id="ap-cv" class="section__title">CV</h2>
-        <a v-if="a.cv?.url" class="card file" :href="a.cv.url" target="_blank" rel="noopener">
+        <!-- Mở CV ngay trong app (24/12/2026), không ra trình duyệt ngoài. -->
+        <RouterLink v-if="a.cv?.url" class="card file" :to="{ name: 'applicant-cv', params: { id: a.id } }" :aria-label="`Xem CV ${a.cv.name}`">
           <FileText :size="22" aria-hidden="true" class="file__icon" />
           <span class="file__name">{{ a.cv.name }}</span>
-          <ExternalLink :size="18" aria-hidden="true" class="file__icon" />
-          <span class="visually-hidden">(mở trong tab mới)</span>
-        </a>
+          <ChevronRight :size="20" aria-hidden="true" class="file__icon" />
+        </RouterLink>
         <p v-else-if="a.cv" class="card file">
           <FileText :size="22" aria-hidden="true" class="file__icon" />
           <span class="file__text">
@@ -348,9 +348,10 @@ async function confirmDecide() {
 .mail__body { padding: 0 16px 14px; display: grid; gap: 8px; }
 .mail__subject { font-weight: 600; }
 .mail__text { color: var(--text-2); }
-/* Vùng chạm 48px (chữ cao ~22px): đệm trên dưới 13px rồi bù bằng lề âm để dòng không cao thêm (23/12/2026). */
-.contact { display: inline-block; padding-block: 13px; margin-block: -13px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: break-word; }
-.kv dd:has(.contact) { min-inline-size: 0; }
+/* Email, điện thoại chỉ là thông tin, không phải link (người dùng 24/12/2026). Email dài xuống dòng sau @. */
+.kv dd.contact { min-inline-size: 0; overflow-wrap: break-word; }
+/* Nhãn ngắn (Nguồn, Email, Điện thoại): cột nhãn rộng vừa chữ để email đủ một dòng ở 360–412px (24/12/2026). */
+.kv--fit { grid-template-columns: max-content minmax(0, 1fr); }
 .kv dt.kv-stack { grid-column: 1 / -1; padding-block-end: 0; }
 .kv dd.kv-stack { grid-column: 1 / -1; text-align: start; padding-inline-start: 0; padding-block: 2px 12px; border-block-start: 0; }
 

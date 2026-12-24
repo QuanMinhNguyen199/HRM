@@ -43,6 +43,9 @@ const floorHalf = (n) => Math.floor(n * 2 + 1e-9) / 2
 export const AFTER_ROLES = ['sick', 'maternity']
 // Loại nghỉ phải đính kèm giấy tờ.
 export const needsCertificate = (role) => role === 'sick'
+// Lý do không bắt buộc (người dùng chốt 24/12/2026): nghỉ có giấy chứng nhận bệnh viện (giấy đã là bằng chứng) và
+// nghỉ thai sản (tên loại nghỉ đã nói lý do). Tránh buộc ghi bệnh tình, thông tin riêng tư mà người duyệt đều đọc được.
+export const reasonOptional = (role) => role === 'sick' || role === 'maternity'
 
 // Ngày bắt đầu nghỉ không sau hôm nay nghĩa là chưa kịp duyệt trước khi nghỉ.
 export function noticeOf(start, role, today = todayStr()) {

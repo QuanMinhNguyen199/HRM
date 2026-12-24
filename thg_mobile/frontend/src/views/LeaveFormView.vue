@@ -13,7 +13,7 @@ import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useFormGuard } from '@/composables/useFormGuard.js'
 import { todayStr, addDays, compareDates, isWeekend, fmtDate, fmtRange, fmtMonth } from '@/lib/dates.js'
-import { planLeave, suddenDeadline, needsCertificate, isLate, POLICY, advanceCap, advanceMonth, ADVANCE_TYPE } from '@/lib/leavePolicy.js'
+import { planLeave, suddenDeadline, needsCertificate, reasonOptional, isLate, POLICY, advanceCap, advanceMonth, ADVANCE_TYPE } from '@/lib/leavePolicy.js'
 import { fmtNumber } from '@/lib/format.js'
 import { HALF_SESSIONS, halfFrame } from '@/lib/attendance.js'
 import { leaveWhen } from '@/lib/requests.js'
@@ -109,6 +109,7 @@ const unpaidType = computed(() => leaveTypes.value.find((t) => t.role === 'lwp')
 const CERT_MAX = 10 * 1024 * 1024
 const cert = ref(null)
 const needsCert = computed(() => needsCertificate(selectedType.value?.role))
+const reasonRequired = computed(() => !reasonOptional(selectedType.value?.role))
 const certSize = computed(() => (cert.value ? `${fmtNumber(Math.max(0.1, Math.round(cert.value.size / 1024 / 102.4) / 10))} MB` : ''))
 function onCertChange(e) {
   const f = e.target.files?.[0]
@@ -256,7 +257,7 @@ function validate() {
   if (shortBlocked.value) errors.choice = `Còn ${fmtNumber(selectedType.value.remaining)} ngày phép năm, không đủ cho kỳ này. Đổi hình thức hoặc ngày, hoặc gửi đơn ${afterAnnual.value}.`
   if (!shortBlocked.value && plan.value.rows.some((r) => r.unpaidDays > 0) && !unpaidType.value) errors.choice = 'Không tìm thấy loại Nghỉ không lương trên Frappe HR. Liên hệ Phòng Nhân sự.'
   if (needsCert.value && !cert.value) errors.cert = 'Đính kèm giấy chứng nhận của bệnh viện.'
-  if (!form.reason.trim()) errors.reason = 'Nhập lý do.'
+  if (reasonRequired.value && !form.reason.trim()) errors.reason = 'Nhập lý do.'
   return Object.keys(errors)
 }
 
@@ -482,8 +483,8 @@ function clearErr(k) { delete errors[k] }
 
       <div class="form-card">
         <div class="field">
-          <label class="field__label" for="reason">Lý do <span class="field__req" aria-hidden="true">*</span></label>
-          <textarea id="reason" v-model="form.reason" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-err" @input="clearErr('reason')" />
+          <label class="field__label" for="reason">Lý do <span v-if="reasonRequired" class="field__req" aria-hidden="true">*</span></label>
+          <textarea id="reason" v-model="form.reason" class="textarea" rows="3" maxlength="500" :required="reasonRequired" :aria-invalid="!!err('reason') || undefined" aria-describedby="reason-err" @input="clearErr('reason')" />
           <span v-if="err('reason')" id="reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reason') }}</span>
         </div>
         <div class="field">
