@@ -271,13 +271,13 @@ async function confirmDecide() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="cancelSheet.close()">Giữ đơn</button>
         <button type="button" class="btn btn--danger" :disabled="cancelling" @click="confirmCancel">
-          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> {{ together ? 'Hủy 2 đơn' : 'Hủy đơn' }}
+          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>
   </BottomSheet>
 
-  <BottomSheet ref="decideSheet" :title="decision === 'approved' ? 'Duyệt đơn' : 'Từ chối đơn'">
+  <BottomSheet ref="decideSheet" :title="decision === 'approved' ? (together ? 'Duyệt 2 đơn' : 'Duyệt đơn') : (together ? 'Từ chối 2 đơn' : 'Từ chối đơn')">
     <p v-if="r" class="lead sheet-lead">{{ r.employeeName }} · {{ kind?.label }}</p>
     <p v-if="r && together" class="notice notice--info sheet-pair">
       <Info :size="18" aria-hidden="true" />
@@ -294,7 +294,7 @@ async function confirmDecide() {
     <template #footer>
       <button type="button" class="btn btn--block" :class="decision === 'approved' ? 'btn--primary' : 'btn--danger'" :disabled="deciding" @click="confirmDecide">
         <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />
-        {{ decision === 'approved' ? (together ? 'Duyệt 2 đơn' : 'Xác nhận duyệt') : (together ? 'Từ chối 2 đơn' : 'Xác nhận từ chối') }}
+        Xác nhận
       </button>
     </template>
   </BottomSheet>

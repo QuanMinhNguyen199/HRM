@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v33' // v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v36' // v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -193,7 +193,7 @@ export async function getHome() {
     upcomingLeave: upcoming ?? null,
     approvalsPending: approvalRows().filter((r) => r.status === 'open').length,
     // Tạm hoãn không tính là việc cần làm. Ban Giám đốc đếm đề nghị đã qua Phòng Nhân sự.
-    requisitionsPending: state.requisitions.filter((r) => reqCanDecide(r) && r.status !== 'on_hold').length,
+    requisitionsPending: state.requisitions.filter((r) => reqCanDecide(r)).length,
     applicantsNew: perm('applicants.manage') ? (state.applicants ?? []).filter((a) => ['new', 'reviewed'].includes(a.stage)).length : 0,
     applicantsToReview: visibleApplicants().filter((a) => applicantOut(a).canReview).length,
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
@@ -1582,14 +1582,13 @@ export async function scheduleExitInterview(id, at, place) {
 }
 
 // ---------- Đề nghị tuyển dụng ----------
-// Trưởng bộ phận gửi, Phòng Nhân sự duyệt hoặc từ chối, rồi tạo tin tuyển dụng từ đề nghị đã duyệt.
-// Phòng Nhân sự duyệt là bước cuối (23/12/2026): duyệt xong thì approved, Phòng Nhân sự đăng tin. Ban Giám đốc không
-// duyệt đề nghị (chỉ duyệt ứng viên vòng cuối sau phỏng vấn).
+// Trưởng bộ phận gửi, Ban Giám đốc (quyền requisitions.decide) duyệt, tạm hoãn hoặc từ chối, Phòng Nhân sự (jobs.manage)
+// tạo tin tuyển dụng từ đề nghị đã duyệt (người dùng chốt 24/12/2026).
 const REQ_UNRESOLVED = ['open', 'on_hold']
 const reqCanDecide = (r) => ['open', 'on_hold'].includes(r.status) && perm('requisitions.decide')
 const reqOut = (r) => ({ ...r, canDecide: reqCanDecide(r) })
 function visibleRequisitions() {
-  if (perm('requisitions.decide') || can('director')) return state.requisitions
+  if (perm('requisitions.decide') || perm('jobs.manage') || can('director')) return state.requisitions
   if (can('manager')) return state.requisitions.filter((r) => r.requestedBy === state.me.name || r.department === state.me.department)
   return []
 }
@@ -1626,7 +1625,7 @@ export async function createRequisition(fields) {
     history: [{ at: createdAt, by: state.me.name, action: 'submitted' }],
   }
   state.requisitions.unshift(r)
-  demoNotify([state.personas.hr?.name], 'job', 'Đề nghị tuyển dụng mới chờ Phòng Nhân sự duyệt', '',
+  demoNotify([state.personas.director?.name], 'job', 'Đề nghị tuyển dụng mới chờ Ban Giám đốc duyệt', '',
     { name: 'requisition', params: { id: r.id } }, `requisition-new:${r.id}`)
   save()
   return clone(reqOut(r))
@@ -1635,14 +1634,14 @@ export async function decideRequisition(id, decision, note = '') {
   await delay(400, 700)
   const r = state.requisitions.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đề nghị')
-  if (!['approved', 'rejected', 'on_hold'].includes(decision)) throw new Error('Quyết định không hợp lệ')
+  // Ban Giám đốc chỉ duyệt hoặc từ chối (24/12/2026); đề nghị cũ đang tạm hoãn vẫn chờ quyết định.
+  if (!['approved', 'rejected'].includes(decision)) throw new Error('Quyết định không hợp lệ')
   if (!REQ_UNRESOLVED.includes(r.status)) throw new Error('Đề nghị này đã được xử lý')
   if (!reqCanDecide(r)) throw new Error('Đề nghị này không chờ bạn duyệt')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì')
-  if (decision === 'on_hold' && r.status !== 'open') throw new Error('Đề nghị này đã được xử lý')
   r.status = decision
-  r.history.push({ at: nowIso(), by: state.me.name, action: decision === 'approved' ? 'approved_hr' : decision, note: note.trim() || undefined })
-  const title = decision === 'rejected' ? 'Đề nghị tuyển dụng bị từ chối' : decision === 'on_hold' ? 'Đề nghị tuyển dụng tạm hoãn' : 'Phòng Nhân sự đã duyệt đề nghị tuyển dụng'
+  r.history.push({ at: nowIso(), by: state.me.name, action: decision === 'approved' ? 'approved_director' : 'rejected_director', note: note.trim() || undefined })
+  const title = decision === 'rejected' ? 'Đề nghị tuyển dụng bị từ chối' : 'Ban Giám đốc đã duyệt đề nghị tuyển dụng'
   demoNotify([state.personas.hr?.name, r.requestedBy], 'job', title, note.trim(),
     { name: 'requisition', params: { id: r.id } }, `requisition:${r.id}:${decision}:${nowIso()}`)
   save()
@@ -1659,7 +1658,7 @@ export async function cancelRequisition(id) {
 }
 // Đã tuyển đủ người (Filled trong Frappe HR). Mặc định gỡ luôn tin tuyển dụng đang đăng.
 export async function markRequisitionFilled(id, { unpublish = true } = {}) {
-  requirePerm('requisitions.decide', 'Bạn chưa được cấp quyền cập nhật đề nghị tuyển dụng')
+  requirePerm('jobs.manage', 'Bạn chưa được cấp quyền cập nhật đề nghị tuyển dụng')
   await delay(300, 600)
   const r = state.requisitions.find((x) => x.id === id)
   if (!r || r.status !== 'approved') throw new Error('Chỉ đề nghị đã duyệt mới đánh dấu tuyển đủ được')

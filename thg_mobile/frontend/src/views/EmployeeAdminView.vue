@@ -271,7 +271,7 @@ function discard() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" :disabled="saving" @click="confirmSheet.close()">Xem lại</button>
         <button type="button" class="btn btn--primary" :disabled="saving" @click="save">
-          <LoaderCircle v-if="saving" :size="18" class="spin" aria-hidden="true" />Lưu
+          <LoaderCircle v-if="saving" :size="18" class="spin" aria-hidden="true" />Xác nhận
         </button>
       </div>
     </template>
@@ -281,7 +281,7 @@ function discard() {
     <p class="lead">Vai trò, quyền, bộ phận và trưởng bộ phận giữ như cũ.</p>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--danger" @click="discard">Bỏ thay đổi</button>
+        <button type="button" class="btn btn--danger" @click="discard">Xác nhận</button>
         <button type="button" class="btn btn--secondary" autofocus @click="leaveSheet.close()">Ở lại</button>
       </div>
     </template>

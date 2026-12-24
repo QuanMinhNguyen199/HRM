@@ -28,7 +28,7 @@ const router = useRouter()
 // Một mục của Quản lý trên một màn riêng (phương án C, 14/12/2026). Menu ở ManageView.vue; mục lấy từ route.meta.section,
 // quyền xem mục do router kiểm tra (meta.role).
 const isManager = hasRole('manager')
-// Ai duyệt đề nghị tuyển dụng: Phòng Nhân sự (quyền requisitions.decide) ở bước đầu, Ban Giám đốc ở bước cuối.
+// Ai duyệt đề nghị tuyển dụng: người có quyền requisitions.decide (Ban Giám đốc, 24/12/2026).
 const reqDecider = can('requisitions.decide')
 const showApplicants = isManager || can('applicants.manage')
 const SECTION_TITLES = { approvals: isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
@@ -111,9 +111,10 @@ const appraisalView = useQueryState('nhom', () => appraisalGroups.value.map((g) 
 const appraisalOptions = computed(() => appraisalGroups.value.map((g) => ({ value: g.key, label: g.short, alert: g.key === 'todo' ? 'có phiếu cần bạn nhận xét' : undefined })))
 const appraisalGroup = computed(() => appraisalGroups.value.find((g) => g.key === appraisalView.value))
 // Việc của bạn (15/12/2026): đề nghị chờ người này duyệt, và đề nghị đã duyệt mà người này phải đăng tin.
-// Người chỉ gửi đề nghị (trưởng bộ phận) không có phần này. Tạm hoãn đã xử lý một lần nên nằm ở Đang xét duyệt.
+// Người chỉ gửi đề nghị (trưởng bộ phận) không có phần này. Đề nghị cũ đang tạm hoãn cũng chờ Ban Giám đốc quyết định
+// (không còn tạm hoãn từ 24/12/2026), nên nằm trong Chờ bạn duyệt.
 const reqHasTasks = reqDecider || can('jobs.manage')
-const myDecide = (r) => reqCanDecide(r) && r.status !== 'on_hold'
+const myDecide = (r) => reqCanDecide(r)
 const myPost = (r) => can('jobs.manage') && r.status === 'approved' && !r.jobId
 const reqTasks = computed(() => {
   const d = hiring.data.value
@@ -426,13 +427,13 @@ const reqChip = (r) => {
             v-if="!openOthers.length"
             :icon="UserPlus"
             :title="reqDecider ? 'Không có đề nghị nào ở bước khác' : 'Chưa có đề nghị nào đang chờ'"
-            :text="reqDecider ? '' : 'Bấm + để gửi đề nghị cho Phòng Nhân sự.'"
+            :text="reqDecider ? '' : 'Bấm + để gửi đề nghị cho Ban Giám đốc.'"
           />
           <div v-else class="group">
             <RouterLink v-for="r in openOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
               <span class="item__title">{{ r.designation }}</span>
               <!-- Chip nói đề nghị đang ở đâu. -->
-              <StatusChip v-if="r.status === 'open'" tone="pending" label="Chờ Phòng Nhân sự" />
+              <StatusChip v-if="r.status === 'open'" tone="pending" label="Chờ Ban Giám đốc" />
               <StatusChip v-else :status="r.status" />
               <span class="item__line num">{{ reqLine(r) }}</span>
                 <span v-if="r.reason" class="item__line reason">Lý do: {{ r.reason }}</span>
@@ -507,7 +508,8 @@ const reqChip = (r) => {
     </div>
   </div>
 
-  <BottomSheet ref="bulkSheet" title="Đơn đã chọn">
+  <!-- Tiêu đề nói thao tác và số đơn, nút chỉ ghi Xác nhận (24/12/2026). -->
+  <BottomSheet ref="bulkSheet" :title="`${bulkDecision === 'rejected' ? 'Từ chối' : 'Duyệt'} ${selectedRows.length} đơn`">
     <p class="lead bulk-lead">{{ selectedRows.length }} đơn của {{ bulkNames }}.</p>
     <div class="field">
       <label class="field__label" for="bulk-note">
@@ -521,7 +523,7 @@ const reqChip = (r) => {
     <template #footer>
       <button type="button" class="btn btn--block" :class="bulkDecision === 'rejected' ? 'btn--danger' : 'btn--primary'" :disabled="bulkBusy" @click="confirmBulk">
         <LoaderCircle v-if="bulkBusy" :size="18" class="spin" aria-hidden="true" />
-        {{ bulkDecision === 'rejected' ? 'Xác nhận từ chối' : 'Xác nhận duyệt' }}
+        Xác nhận
       </button>
     </template>
   </BottomSheet>

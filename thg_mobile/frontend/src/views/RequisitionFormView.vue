@@ -1,5 +1,5 @@
 <script setup>
-// Trưởng bộ phận gửi đề nghị tuyển dụng (Job Requisition trong Frappe HR) cho Phòng Nhân sự duyệt.
+// Trưởng bộ phận gửi đề nghị tuyển dụng (Job Requisition trong Frappe HR) cho Ban Giám đốc duyệt (24/12/2026).
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
@@ -50,7 +50,7 @@ async function submit() {
   try {
     const r = await api.createRequisition({ ...form })
     guard.done()
-    toast('Đã gửi đề nghị cho Phòng Nhân sự', 'success')
+    toast('Đã gửi đề nghị cho Ban Giám đốc', 'success')
     router.replace({ name: 'requisition', params: { id: r.id } })
   } catch (e) {
     serverError.value = e.message
@@ -137,7 +137,7 @@ async function submit() {
     <p class="lead">Nội dung bạn đã nhập sẽ bị xóa.</p>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ đề nghị</button>
+        <button type="button" class="btn btn--danger" @click="guard.discard">Xác nhận</button>
         <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>

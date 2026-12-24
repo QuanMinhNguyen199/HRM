@@ -107,15 +107,16 @@ def on_requisition_update(doc, method=None):
     state = _req_status(doc)
     if before and _req_status(before) == state:
         return
-    hr = set(_perm_users("requisitions.decide"))
+    # Ban Giám đốc duyệt (quyền requisitions.decide), Phòng Nhân sự đăng tin (jobs.manage), 24/12/2026.
+    deciders = set(_perm_users("requisitions.decide"))
     if state == "open" and not before:
-        emit(hr, doc.doctype, doc.name, "Đề nghị tuyển dụng mới chờ Phòng Nhân sự duyệt", event="new")
+        emit(deciders, doc.doctype, doc.name, "Đề nghị tuyển dụng mới chờ Ban Giám đốc duyệt", event="new")
         return
     if state not in ("approved", "rejected", "on_hold"):
         return
-    # Ban Giám đốc không duyệt đề nghị nên không nhận thông báo đề nghị (23/12/2026).
-    users = hr | {frappe.db.get_value("Employee", doc.requested_by, "user_id")}
-    title = {"approved": "Phòng Nhân sự đã duyệt đề nghị tuyển dụng",
+    # Kết quả báo người gửi đề nghị và Phòng Nhân sự (đã duyệt thì Phòng Nhân sự đăng tin).
+    users = set(_perm_users("jobs.manage")) | {frappe.db.get_value("Employee", doc.requested_by, "user_id")}
+    title = {"approved": "Ban Giám đốc đã duyệt đề nghị tuyển dụng",
              "rejected": "Đề nghị tuyển dụng bị từ chối", "on_hold": "Đề nghị tuyển dụng tạm hoãn"}[state]
     emit(users, doc.doctype, doc.name, title, getattr(doc.flags, "thg_decision_note", None) or "",
          event=f"state:{state}:{doc.modified}")

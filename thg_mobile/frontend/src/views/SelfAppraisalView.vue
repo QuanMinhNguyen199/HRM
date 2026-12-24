@@ -124,7 +124,7 @@ async function save() {
     <p class="lead">Phần vừa chấm và viết chưa lưu sẽ mất.</p>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ phần đang soạn</button>
+        <button type="button" class="btn btn--danger" @click="guard.discard">Xác nhận</button>
         <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>

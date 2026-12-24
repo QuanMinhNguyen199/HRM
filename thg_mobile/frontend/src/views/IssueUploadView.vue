@@ -248,7 +248,7 @@ const pagesShown = computed(() => (draft.value?.pages ?? []).slice(0, 3))
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="confirmSheet.close()">Xem lại</button>
         <button type="button" class="btn btn--primary" :disabled="publishing" @click="publish">
-          <LoaderCircle v-if="publishing" :size="18" class="spin" aria-hidden="true" /> Đăng
+          <LoaderCircle v-if="publishing" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>

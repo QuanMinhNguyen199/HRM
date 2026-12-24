@@ -183,7 +183,7 @@ async function submit() {
         <button type="button" class="btn btn--secondary" autofocus @click="confirmSheet.close()">Xem lại</button>
         <button type="button" class="btn btn--primary" :disabled="busy" @click="submit">
           <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-          {{ busy ? 'Đang gửi…' : 'Gửi đơn' }}
+          {{ busy ? 'Đang gửi…' : 'Xác nhận' }}
         </button>
       </div>
     </template>
@@ -193,7 +193,7 @@ async function submit() {
     <p class="lead">Nội dung bạn đã nhập sẽ bị xóa.</p>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ đơn</button>
+        <button type="button" class="btn btn--danger" @click="guard.discard">Xác nhận</button>
         <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>

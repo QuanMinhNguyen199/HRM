@@ -13,6 +13,7 @@ import SlotPicker from '@/components/SlotPicker.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import CvViewer from '@/components/CvViewer.vue'
 import { api } from '@/api/index.js'
 import { can, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -74,6 +75,10 @@ const timeline = computed(() => {
 
 // ----- Quyết định -----
 const sheet = ref(null)
+// Xem CV trong popup (24/12/2026). cvOpen dựng CvViewer chỉ khi popup mở, đóng thì dọn ảnh trang.
+const cvSheet = ref(null)
+const cvOpen = ref(false)
+function openCv() { cvOpen.value = true; cvSheet.value?.open() }
 const decision = ref('shortlisted')
 const pick = ref('') // ý kiến trưởng bộ phận chọn trong sheet: 'fit' | 'unfit'
 const pickError = ref('')
@@ -87,12 +92,12 @@ const DECIDE = computed(() => {
   const reviewer = a.value?.reviewer
   return {
     shortlisted: { title: 'Đạt vòng hồ sơ', note: 'Ghi chú cho trưởng bộ phận', hint: `${reviewer} nhận thông báo và xem được ghi chú này.`, button: `Chuyển cho ${reviewer}`, cls: 'btn--primary', done: `Đã chuyển hồ sơ cho ${reviewer}` },
-    interview: { title: 'Mời phỏng vấn', note: 'Ghi chú nội bộ', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Mời phỏng vấn và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true, mailNote: 'không kèm ghi chú' },
-    hold: { title: 'Tạm giữ hồ sơ', note: 'Lý do tạm giữ', hint: 'Hồ sơ vẫn ở nhóm Cần xử lý. Ứng viên không nhận email.', button: 'Tạm giữ', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
-    rejected: { title: 'Loại hồ sơ', note: 'Lý do loại (nội bộ)', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Loại hồ sơ và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', required: true, mail: true, mailNote: 'không kèm lý do' },
+    interview: { title: 'Mời phỏng vấn', note: 'Ghi chú nội bộ', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Xác nhận và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true, mailNote: 'không kèm ghi chú' },
+    hold: { title: 'Tạm giữ hồ sơ', note: 'Lý do tạm giữ', hint: 'Hồ sơ vẫn ở nhóm Cần xử lý. Ứng viên không nhận email.', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
+    rejected: { title: 'Loại hồ sơ', note: 'Lý do loại (nội bộ)', hint: 'Chỉ hiện ở Quá trình xử lý của hồ sơ, không gửi cho ứng viên.', button: 'Xác nhận và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', required: true, mail: true, mailNote: 'không kèm lý do' },
     opinion: {
       title: 'Gửi ý kiến cho Phòng Nhân sự', note: pick.value === 'unfit' ? 'Lý do chưa phù hợp' : 'Nhận xét',
-      hint: 'Phòng Nhân sự đọc ý kiến này rồi quyết định mời phỏng vấn hay không.', button: 'Gửi ý kiến', cls: 'btn--primary',
+      hint: 'Phòng Nhân sự đọc ý kiến này rồi quyết định mời phỏng vấn hay không.', button: 'Xác nhận', cls: 'btn--primary',
       done: 'Đã gửi ý kiến cho Phòng Nhân sự', required: pick.value === 'unfit',
     },
   }
@@ -234,12 +239,12 @@ async function confirmDecide() {
 
       <section class="section" aria-labelledby="ap-cv">
         <h2 id="ap-cv" class="section__title">CV</h2>
-        <!-- Mở CV ngay trong app (24/12/2026), không ra trình duyệt ngoài. -->
-        <RouterLink v-if="a.cv?.url" class="card file" :to="{ name: 'applicant-cv', params: { id: a.id } }" :aria-label="`Xem CV ${a.cv.name}`">
+        <!-- Mở CV trong popup ngay trên màn hồ sơ (24/12/2026), không ra trình duyệt ngoài. -->
+        <button v-if="a.cv?.url" type="button" class="card file file--btn" :aria-label="`Xem CV ${a.cv.name}`" aria-haspopup="dialog" @click="openCv">
           <FileText :size="22" aria-hidden="true" class="file__icon" />
           <span class="file__name">{{ a.cv.name }}</span>
           <ChevronRight :size="20" aria-hidden="true" class="file__icon" />
-        </RouterLink>
+        </button>
         <p v-else-if="a.cv" class="card file">
           <FileText :size="22" aria-hidden="true" class="file__icon" />
           <span class="file__text">
@@ -272,6 +277,13 @@ async function confirmDecide() {
     <button type="button" class="btn btn--primary btn--block" @click="openDecide('opinion')">Gửi ý kiến cho Phòng Nhân sự</button>
   </div>
 
+  <BottomSheet ref="cvSheet" title="CV" class="cv-sheet" @close="cvOpen = false">
+    <CvViewer v-if="cvOpen && a?.cv?.url" :cv="a.cv" :owner="a.name" />
+    <template #footer>
+      <a v-if="a?.cv?.url" :href="a.cv.url" :download="a.cv.name" class="btn btn--secondary btn--block">Tải file</a>
+    </template>
+  </BottomSheet>
+
   <BottomSheet ref="sheet" :title="d.title">
     <p v-if="a" class="lead sheet-lead">{{ a.name }} · {{ a.jobTitle }}</p>
     <fieldset v-if="decision === 'opinion'" class="field pick" aria-describedby="pick-err">
@@ -284,7 +296,7 @@ async function confirmDecide() {
     </fieldset>
     <template v-if="decision === 'interview'">
       <fieldset class="field slot-field">
-        <legend class="field__label">Thời gian phỏng vấn <span class="field__req" aria-hidden="true">*</span></legend>
+        <legend class="field__label">Thời gian <span class="field__req" aria-hidden="true">*</span></legend>
         <SlotPicker id="decide-at" :key="slotKey" v-model="slot.at" :invalid="!!slotError.at" describedby="decide-at-err" @update:model-value="slotError.at = ''" />
 
         <span v-if="slotError.at" id="decide-at-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.at }}</span>
@@ -356,6 +368,9 @@ async function confirmDecide() {
 .kv dd.kv-stack { grid-column: 1 / -1; text-align: start; padding-inline-start: 0; padding-block: 2px 12px; border-block-start: 0; }
 
 .file { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-block-size: var(--target-size); color: var(--ink); text-decoration: none; }
+.file--btn { inline-size: 100%; border: 0; font: inherit; text-align: start; cursor: pointer; }
+.file--btn .file__name { flex: 1; }
+.file--btn:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .file__icon { flex: none; color: var(--text-2); }
 .file__text { flex: 1; display: grid; min-inline-size: 0; }
 .file__name { flex: 1; min-inline-size: 0; font-weight: 600; overflow-wrap: anywhere; }

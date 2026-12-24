@@ -223,7 +223,7 @@ async function submit() {
     <p class="lead">Nội dung bạn đã nhập sẽ bị xóa.</p>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ đơn</button>
+        <button type="button" class="btn btn--danger" @click="guard.discard">Xác nhận</button>
         <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>

@@ -14,7 +14,7 @@ const KNOWN_HEADINGS =
 const BULLET = /^[•●▪◦\-–—·*✓➢►]\s*/
 const KV = /^(vị trí|bộ phận|phòng ban|địa điểm|nơi làm việc)\s*[:：]\s*(.+)$/i
 
-// Dùng chung cho màn xem CV (CvViewerView.vue).
+// Dùng chung cho popup xem CV (components/CvViewer.vue).
 export async function loadPdfjs() {
   const pdfjs = await import('pdfjs-dist')
   const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')

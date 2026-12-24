@@ -209,7 +209,7 @@ async function recompute() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="recomputeSheet.close()">Để sau</button>
         <button type="button" class="btn btn--primary" :disabled="busy" @click="recompute">
-          <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Tổng hợp lại
+          <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>

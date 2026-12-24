@@ -433,34 +433,34 @@ export function buildDemo() {
       reason: 'Thay thế một kỹ sư nghỉ việc và bổ sung nhân lực cho gói khảo sát đường sắt đô thị.',
       description: 'Tốt nghiệp ngành địa kỹ thuật hoặc xây dựng, biết đọc và lập hồ sơ khảo sát địa chất.',
     },
-    // Phòng Nhân sự đã duyệt, chờ đăng tin (Ban Giám đốc không duyệt đề nghị, 23/12/2026).
+    // Ban Giám đốc đã duyệt, chờ Phòng Nhân sự đăng tin (24/12/2026).
     {
       id: 'DEMO-JR-0008', designation: 'Fullstack Engineer', department: 'AI & ML Engineering', positions: 1,
       expectedBy: W(40), compensation: 22000000, requestedBy: me.name, createdAt: instantAgo({ days: 3 }), status: 'approved',
       reason: 'Làm giao diện và API cho cổng tra cứu kết quả khảo sát, dự án bắt đầu từ tháng sau.',
       description: 'Ba năm kinh nghiệm Vue hoặc React và Python, đã làm sản phẩm có người dùng thật.',
-      history: reqHistory(instantAgo({ days: 3 }), me.name, [{ at: instantAgo({ days: 1, hours: 3 }), by: personas.hr.name, action: 'approved_hr', note: 'Có trong kế hoạch nhân sự quý 1.' }]),
+      history: reqHistory(instantAgo({ days: 3 }), me.name, [{ at: instantAgo({ days: 1, hours: 3 }), by: personas.director.name, action: 'approved_director', note: 'Có trong kế hoạch nhân sự quý 1.' }]),
     },
     {
       id: 'DEMO-JR-0004', designation: 'MLOps Engineer', department: 'AI & ML Engineering', positions: 1,
       expectedBy: W(10), compensation: null, requestedBy: me.name, createdAt: instantAgo({ days: 12 }), status: 'approved', jobId: 'mlops-engineer',
       reason: 'Vận hành nền tảng model serving cho các dự án AI đã nghiệm thu.',
       description: 'Kubernetes, CI/CD cho mô hình, giám sát model.',
-      history: reqHistory(instantAgo({ days: 12 }), me.name, [{ at: instantAgo({ days: 11 }), by: personas.hr.name, action: 'approved' }]),
+      history: reqHistory(instantAgo({ days: 12 }), me.name, [{ at: instantAgo({ days: 11 }), by: personas.director.name, action: 'approved_director' }]),
     },
     {
       id: 'DEMO-JR-0003', designation: 'Chuyên viên kinh doanh', department: 'Kinh doanh', positions: 3,
       expectedBy: W(-5), compensation: null, requestedBy: 'Lý Hải Yến', createdAt: instantAgo({ days: 20 }), status: 'rejected',
       reason: 'Mở thị trường phía Nam.',
       description: 'Kinh nghiệm bán giải pháp phần mềm cho khối nhà nước.',
-      history: reqHistory(instantAgo({ days: 20 }), 'Lý Hải Yến', [{ at: instantAgo({ days: 18 }), by: personas.hr.name, action: 'rejected', note: 'Ngân sách nhân sự quý này đã đủ. Gửi lại vào đầu quý sau kèm kế hoạch doanh thu.' }]),
+      history: reqHistory(instantAgo({ days: 20 }), 'Lý Hải Yến', [{ at: instantAgo({ days: 18 }), by: personas.director.name, action: 'rejected_director', note: 'Ngân sách nhân sự quý này đã đủ. Gửi lại vào đầu quý sau kèm kế hoạch doanh thu.' }]),
     },
     {
       id: 'DEMO-JR-0005', designation: 'Business Analyst', department: 'Data Platform', positions: 1,
       expectedBy: W(60), compensation: 20000000, requestedBy: 'Đặng Minh Khoa', createdAt: instantAgo({ days: 5 }), status: 'on_hold',
       reason: 'Phân tích yêu cầu cho dự án cổng dữ liệu mở.',
       description: 'Hai năm kinh nghiệm BA, viết được tài liệu đặc tả và vẽ luồng nghiệp vụ.',
-      history: reqHistory(instantAgo({ days: 5 }), 'Đặng Minh Khoa', [{ at: instantAgo({ days: 4 }), by: personas.hr.name, action: 'on_hold', note: 'Chờ hợp đồng dự án được ký, dự kiến cuối tháng.' }]),
+      history: reqHistory(instantAgo({ days: 5 }), 'Đặng Minh Khoa', [{ at: instantAgo({ days: 4 }), by: personas.director.name, action: 'on_hold', note: 'Chờ hợp đồng dự án được ký, dự kiến cuối tháng.' }]),
     },
     {
       id: 'DEMO-JR-0002', designation: 'Kế toán viên', department: 'Tài chính – Kế toán', positions: 1,
@@ -468,7 +468,7 @@ export function buildDemo() {
       reason: 'Thay người nghỉ thai sản.',
       description: 'Kế toán tổng hợp, thành thạo phần mềm kế toán.',
       history: reqHistory(instantAgo({ days: 60 }), 'Phan Thu Hương', [
-        { at: instantAgo({ days: 58 }), by: personas.hr.name, action: 'approved' },
+        { at: instantAgo({ days: 58 }), by: personas.director.name, action: 'approved_director' },
         { at: instantAgo({ days: 30 }), by: personas.hr.name, action: 'filled' },
       ]),
     },

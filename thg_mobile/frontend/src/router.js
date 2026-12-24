@@ -49,12 +49,11 @@ const routes = [
   { path: '/nghi-viec/:id', name: 'resignation', component: () => import('@/views/ResignationDetailView.vue'), meta: { feature: 'resignation' } },
   { path: '/don-tu/nghi-viec/moi', name: 'resignation-new', component: () => import('@/views/ResignationFormView.vue'), meta: { feature: 'resignation' } },
   { path: '/quan-ly/de-nghi-tuyen-dung/moi', name: 'requisition-new', component: () => import('@/views/RequisitionFormView.vue'), meta: { role: 'manager' } },
-  { path: '/quan-ly/de-nghi-tuyen-dung/:id', name: 'requisition', component: () => import('@/views/RequisitionDetailView.vue'), meta: { role: ['manager', 'director', 'requisitions.decide'] } },
+  // Phòng Nhân sự (jobs.manage) mở đề nghị để đăng tin sau khi Ban Giám đốc duyệt (24/12/2026).
+  { path: '/quan-ly/de-nghi-tuyen-dung/:id', name: 'requisition', component: () => import('@/views/RequisitionDetailView.vue'), meta: { role: ['manager', 'director', 'requisitions.decide', 'jobs.manage'] } },
   // Danh sách hồ sơ nằm ở Quản lý → Tuyển dụng → Hồ sơ ứng tuyển; đường dẫn này giữ lại cho link cũ và lối tắt.
   { path: '/quan-ly/ung-vien', name: 'applicants', redirect: (to) => ({ name: 'manage-hiring', query: { ...to.query, xem: 'ho-so' } }) },
   { path: '/quan-ly/ung-vien/moi', name: 'applicant-new', component: () => import('@/views/ApplicantFormView.vue'), meta: { role: 'applicants.manage' } },
-  // Xem CV trong app (24/12/2026): cùng quyền với hồ sơ; server kiểm quyền khi tải file.
-  { path: '/quan-ly/ung-vien/:id/cv', name: 'applicant-cv', component: () => import('@/views/CvViewerView.vue'), meta: { role: ['manager', 'applicants.manage'] } },
   { path: '/quan-ly/ung-vien/:id', name: 'applicant', component: () => import('@/views/ApplicantDetailView.vue'), meta: { role: ['manager', 'applicants.manage'] } },
   // Ban Giám đốc quản lý nhân viên: vai trò, người quản lý, bộ phận, quyền theo tính năng (14/12/2026).
   { path: '/quan-ly/nhan-vien', name: 'manage-employees', component: () => import('@/views/EmployeeAdminListView.vue'), meta: { role: 'employees.manage' } },

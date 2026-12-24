@@ -1,6 +1,6 @@
 <script setup>
-// Chi tiết đề nghị tuyển dụng. Phòng Nhân sự duyệt, tạm hoãn hoặc từ chối; duyệt xong thì Phòng Nhân sự đăng tin
-// tuyển dụng từ đây (Ban Giám đốc không duyệt đề nghị, 23/12/2026), đăng rồi mới đánh dấu đã tuyển đủ. Thanh dưới mỗi
+// Chi tiết đề nghị tuyển dụng. Ban Giám đốc duyệt, tạm hoãn hoặc từ chối; duyệt xong thì Phòng Nhân sự đăng tin
+// tuyển dụng từ đây (người dùng chốt 24/12/2026), đăng rồi mới đánh dấu đã tuyển đủ. Thanh dưới mỗi
 // lúc chỉ một việc. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -20,7 +20,8 @@ import { reqCanDecide } from '@/lib/manageTodo.js'
 
 const route = useRoute()
 const { data: r, error, loading, run } = useAsync(() => api.getRequisition(route.params.id))
-const isHr = can('requisitions.decide')
+// Phòng Nhân sự (người đăng tin) đánh dấu đã tuyển đủ.
+const isHr = can('jobs.manage')
 const mine = computed(() => r.value?.mine ?? r.value?.requestedBy === session.me?.name)
 const unresolved = computed(() => ['open', 'on_hold'].includes(r.value?.status))
 // Server biết đề nghị đang ở bước nào và người xem có quyền ở bước đó không.
@@ -37,7 +38,7 @@ const hasBar = computed(() => canDecide.value || canPost.value || canFill.value)
 const chip = computed(() => {
   const x = r.value
   if (x?.status === 'approved') return x.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
-  if (x?.status === 'open') return { tone: 'pending', label: 'Chờ Phòng Nhân sự duyệt' }
+  if (x?.status === 'open') return { tone: 'pending', label: 'Chờ Ban Giám đốc duyệt' }
   return null
 })
 const details = computed(() => {
@@ -68,8 +69,8 @@ const timeline = computed(() => {
   const x = r.value
   if (!x) return []
   const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
-  if (x.status === 'open') items.push({ pending: true, label: 'Chờ Phòng Nhân sự duyệt' })
-  if (x.status === 'on_hold') items.push({ pending: true, label: 'Chờ Phòng Nhân sự xử lý tiếp' })
+  if (x.status === 'open') items.push({ pending: true, label: 'Chờ Ban Giám đốc duyệt' })
+  if (x.status === 'on_hold') items.push({ pending: true, label: 'Chờ Ban Giám đốc duyệt' })
   if (x.status === 'approved' && !x.jobId) items.push({ pending: true, label: 'Chờ đăng tin tuyển dụng' })
   return items
 })
@@ -86,11 +87,10 @@ function openDecide(d) {
   decideSheet.value.open()
 }
 const DECIDE = {
-  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Xác nhận duyệt', cls: 'btn--primary', done: 'Đã duyệt, giờ bạn có thể đăng tin' },
-  on_hold: { title: 'Tạm hoãn đề nghị', note: 'Lý do tạm hoãn', button: 'Xác nhận tạm hoãn', cls: 'btn--primary', done: 'Đã tạm hoãn đề nghị' },
-  rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Xác nhận từ chối', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
+  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã duyệt, Phòng Nhân sự sẽ đăng tin' },
+  rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Xác nhận', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
 }
-// Phòng Nhân sự duyệt là bước cuối của đề nghị (23/12/2026): duyệt xong thì đăng tin, Ban Giám đốc không duyệt đề nghị.
+// Ban Giám đốc duyệt là bước duy nhất của đề nghị (24/12/2026); duyệt xong Phòng Nhân sự đăng tin.
 const d = computed(() => DECIDE[decision.value])
 async function confirmDecide() {
   if (decision.value === 'rejected' && !note.value.trim()) {
@@ -198,8 +198,7 @@ async function confirmCancel() {
   <div v-if="canDecide" class="action-bar" v-bar-height="'--action-space'">
     <div class="btn-row">
       <button type="button" class="btn btn--secondary" @click="openDecide('rejected')">Từ chối</button>
-      <!-- Đề nghị đang tạm hoãn chỉ còn duyệt hoặc từ chối. -->
-      <button v-if="r.status === 'open'" type="button" class="btn btn--secondary" @click="openDecide('on_hold')">Tạm hoãn</button>
+      <!-- Ban Giám đốc chỉ duyệt hoặc từ chối (24/12/2026); đề nghị cũ đang tạm hoãn cũng vậy. -->
       <button type="button" class="btn btn--primary" @click="openDecide('approved')">Duyệt</button>
     </div>
   </div>
@@ -238,7 +237,7 @@ async function confirmCancel() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="fillSheet.close()">Để sau</button>
         <button type="button" class="btn btn--primary" :disabled="filling" @click="confirmFill">
-          <LoaderCircle v-if="filling" :size="18" class="spin" aria-hidden="true" /> Đã tuyển đủ
+          <LoaderCircle v-if="filling" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>
@@ -250,7 +249,7 @@ async function confirmCancel() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="cancelSheet.close()">Giữ đề nghị</button>
         <button type="button" class="btn btn--danger" :disabled="cancelling" @click="confirmCancel">
-          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> Hủy đề nghị
+          <LoaderCircle v-if="cancelling" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>

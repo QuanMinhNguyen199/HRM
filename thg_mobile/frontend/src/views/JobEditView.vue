@@ -256,7 +256,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
     <p class="lead">Nội dung vừa nhập sẽ không được lưu.</p>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--danger" @click="guard.discard">Bỏ thay đổi</button>
+        <button type="button" class="btn btn--danger" @click="guard.discard">Xác nhận</button>
         <button type="button" class="btn btn--secondary" autofocus @click="guard.keepEditing">Soạn tiếp</button>
       </div>
     </template>

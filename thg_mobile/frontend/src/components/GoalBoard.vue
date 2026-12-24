@@ -198,7 +198,7 @@ async function remove() {
     <template #footer>
       <button type="button" class="btn btn--primary btn--block" :disabled="busy" @click="save">
         <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-        {{ mode === 'new' ? 'Giao mục tiêu' : 'Lưu' }}
+        {{ mode === 'new' ? 'Xác nhận' : 'Lưu' }}
       </button>
     </template>
   </BottomSheet>

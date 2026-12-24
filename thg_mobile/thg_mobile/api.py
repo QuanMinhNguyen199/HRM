@@ -111,7 +111,8 @@ PERMS = {
     "attendance.company": ("Chấm công toàn công ty, sửa giờ chấm công, duyệt đơn sửa giờ vào – ra", ("hr",)),
     "news.publish": ("Đăng bản tin", ("hr",)),
     "jobs.manage": ("Tạo, sửa, gỡ tin tuyển dụng", ("hr",)),
-    "requisitions.decide": ("Duyệt đề nghị tuyển dụng (bước Phòng Nhân sự)", ("hr",)),
+    # Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin sau khi duyệt (người dùng chốt 24/12/2026).
+    "requisitions.decide": ("Duyệt đề nghị tuyển dụng", ("director",)),
     "applicants.manage": ("Sàng lọc hồ sơ ứng tuyển, gửi email ứng viên", ("hr",)),
     "employees.manage": ("Quản lý nhân viên, vai trò và quyền", ("director",)),
 }
@@ -2319,8 +2320,8 @@ def get_home():
         "attendanceTracked": _employee() not in _untracked([_employee()]),
         "upcomingLeave": upcoming[0] if upcoming else None,
         "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles or "attendance.company" in _perms() else 0,
-        # Đề nghị chờ Phòng Nhân sự (quyền requisitions.decide) duyệt. Ban Giám đốc không duyệt đề nghị (23/12/2026).
-        "requisitionsPending": frappe.db.count("Job Requisition", {"status": "Pending"}) if "requisitions.decide" in _perms() else 0,
+        # Đề nghị chờ người có quyền requisitions.decide (Ban Giám đốc, 24/12/2026) duyệt.
+        "requisitionsPending": frappe.db.count("Job Requisition", {"status": ["in", ["Pending", "On Hold"]]}) if "requisitions.decide" in _perms() else 0,
         "applicantsNew": len(frappe.get_all("Job Applicant", filters={"thg_stage": ["in", ["new", "reviewed"]]},
                                             or_filters=APP_OR_FILTERS, pluck="name")) if "applicants.manage" in _perms() else 0,
         "applicantsToReview": sum(1 for a in list_applicants() if a["canReview"]) if "manager" in roles else 0,
@@ -3005,15 +3006,17 @@ def unpublish_job(name):
 
 
 # ---------------------------------------------------------------- đề nghị tuyển dụng
-# Doctype chuẩn Job Requisition của Frappe HR. Trưởng bộ phận gửi, Phòng Nhân sự duyệt hoặc từ chối.
+# Doctype chuẩn Job Requisition của Frappe HR. Trưởng bộ phận gửi, Ban Giám đốc duyệt, tạm hoãn hoặc từ chối,
+# Phòng Nhân sự đăng tin từ đề nghị đã duyệt (người dùng chốt 24/12/2026).
 # THG dùng đủ sáu trạng thái (xác nhận 10/12/2026).
 REQ_STATUS = {"Pending": "open", "Open & Approved": "approved", "Rejected": "rejected", "Cancelled": "cancelled",
               "On Hold": "on_hold", "Filled": "filled"}
-REQ_DECISION = {"approved": "Open & Approved", "rejected": "Rejected", "on_hold": "On Hold"}
-# Luồng (người dùng chốt 23/12/2026): trưởng bộ phận gửi → Phòng Nhân sự duyệt (sang Open & Approved), tạm hoãn
-# hoặc từ chối → Phòng Nhân sự đăng tin. Ban Giám đốc không duyệt đề nghị; Ban Giám đốc duyệt ứng viên vòng cuối sau
-# phỏng vấn. Bước Ban Giám đốc cũ (thg_director_pending, 14/12/2026) đã bỏ; patch retire_requisition_director_step
-# chuyển các đề nghị đang chờ Ban Giám đốc sang Open & Approved. Trường thg_director_pending giữ lại để đọc lịch sử cũ.
+# Ban Giám đốc chỉ duyệt hoặc từ chối, không tạm hoãn (người dùng chốt 24/12/2026). On Hold chỉ còn ở đề nghị cũ:
+# vẫn tính là đang chờ Ban Giám đốc quyết định.
+REQ_DECISION = {"approved": "Open & Approved", "rejected": "Rejected"}
+# Luồng (người dùng chốt 24/12/2026, thay luồng 23/12): trưởng bộ phận gửi → Ban Giám đốc (quyền requisitions.decide)
+# duyệt (sang Open & Approved), tạm hoãn hoặc từ chối → Phòng Nhân sự (jobs.manage) đăng tin. Một bước duyệt; cờ
+# thg_director_pending (luồng hai bước 14/12/2026) chỉ còn để đọc lịch sử cũ, patch retire_requisition_director_step bỏ cờ.
 
 
 def _req_status(d):
@@ -3046,10 +3049,10 @@ def _req_history(d):
                 out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": "approved_hr", "note": note})
             if field == "status" and new in REQ_STATUS and new != "Pending":
                 action = REQ_STATUS[new]
-                if by_director:  # đề nghị cũ, trước khi bỏ bước Ban Giám đốc (23/12/2026)
+                # Người duyệt/từ chối là Ban Giám đốc (luồng 24/12/2026, hoặc bước cuối của luồng hai bước cũ): Timeline ghi
+                # "Ban Giám đốc duyệt / từ chối". Đề nghị cũ do Phòng Nhân sự quyết định vẫn ghi "Đã duyệt / Từ chối".
+                if by_director or DIRECTOR_ROLES & set(frappe.get_roles(v.owner)):
                     action = {"approved": "approved_director", "rejected": "rejected_director"}.get(action, action)
-                elif action == "approved":
-                    action = "approved_hr"  # Timeline ghi "Phòng Nhân sự duyệt"
                 note = next((frappe.utils.strip_html(c.content) for c in comments
                              if get_datetime(c.creation) >= get_datetime(v.creation)), None)
                 out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": action, "note": note})
@@ -3085,9 +3088,11 @@ def _req_can_decide(status, roles=None):
 
 
 def _visible_requisitions(limit=100):
-    """HR thấy mọi đề nghị; trưởng bộ phận thấy đề nghị mình gửi và của bộ phận mình."""
+    """Ban Giám đốc (duyệt) và Phòng Nhân sự (đăng tin) thấy mọi đề nghị; trưởng bộ phận thấy đề nghị mình gửi và
+    của bộ phận mình."""
     roles = _roles()
-    if "requisitions.decide" in _perms() or "director" in roles:
+    perms = _perms()
+    if "requisitions.decide" in perms or "jobs.manage" in perms or "director" in roles:
         or_filters = None
     elif "manager" in roles:
         me = _employee()
@@ -3146,8 +3151,6 @@ def decide_requisition(name, decision, note=""):
         frappe.throw(_("Đề nghị này đã được xử lý"))
     if not _req_can_decide(status):
         frappe.throw(_("Đề nghị này không chờ bạn duyệt"), frappe.PermissionError)
-    if decision == "on_hold" and status != "open":
-        frappe.throw(_("Đề nghị này đã được xử lý"))
     d.status = REQ_DECISION[decision]
     d.flags.thg_decision_note = note
     d.save()
@@ -3169,8 +3172,9 @@ def cancel_requisition(name):
 
 @frappe.whitelist()
 def mark_requisition_filled(name, unpublish=1):
-    """Đã tuyển đủ người. Mặc định gỡ luôn tin tuyển dụng đang đăng theo đề nghị này."""
-    _require_perm("requisitions.decide")
+    """Đã tuyển đủ người. Mặc định gỡ luôn tin tuyển dụng đang đăng theo đề nghị này. Việc của Phòng Nhân sự
+    (người đăng tin, quyền jobs.manage)."""
+    _require_perm("jobs.manage")
     d = frappe.get_doc("Job Requisition", name)
     if d.status != "Open & Approved":
         frappe.throw(_("Chỉ đề nghị đã duyệt mới đánh dấu tuyển đủ được"))

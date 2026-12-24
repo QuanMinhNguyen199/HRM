@@ -27,7 +27,8 @@ watch(model, (v) => {
 const today = todayStr()
 // Hôm nay: chỉ các mốc sau thời điểm hiện tại.
 const slots = computed(() => (date.value === today ? SLOTS.filter((s) => s > nowLocalInput().slice(11, 16)) : SLOTS))
-const placeholder = computed(() => (!date.value ? 'Chọn ngày trước' : slots.value.length ? 'Chọn giờ' : 'Hôm nay đã hết giờ hẹn'))
+// Ô giờ chọn được ngay cả khi chưa chọn ngày (theo mẫu 24/12/2026); trống thì hiện --:-- như ô giờ thường.
+const placeholder = computed(() => (slots.value.length ? '--:--' : 'Hôm nay đã hết giờ hẹn'))
 
 watch([date, time], ([d, t]) => {
   if (t && !slots.value.includes(t)) time.value = ''
@@ -39,12 +40,13 @@ watch([date, time], ([d, t]) => {
 <template>
   <div class="field-row slot">
     <div class="field">
-      <label class="slot__label" :for="id">Ngày</label>
+      <!-- Nhãn Ngày, Giờ chỉ cho trình đọc màn hình (24/12/2026): tiêu đề nhóm "Thời gian" ở ngoài đã đủ nghĩa. -->
+      <label class="visually-hidden" :for="id">Ngày</label>
       <DateInput :id="id" v-model="date" type="date" :min="today" required :aria-invalid="(invalid && !date) || undefined" :aria-describedby="describedby" />
     </div>
     <div class="field">
-      <label class="slot__label" :for="`${id}-time`">Giờ</label>
-      <select :id="`${id}-time`" v-model="time" class="select num" required :disabled="!date || !slots.length" :aria-invalid="(invalid && !!date && !time) || undefined" :aria-describedby="describedby">
+      <label class="visually-hidden" :for="`${id}-time`">Giờ</label>
+      <select :id="`${id}-time`" v-model="time" class="select num" required :disabled="!slots.length" :aria-invalid="(invalid && !time) || undefined" :aria-describedby="describedby">
         <option value="" disabled>{{ placeholder }}</option>
         <option v-for="s in slots" :key="s" :value="s">{{ s }}</option>
       </select>
@@ -53,5 +55,5 @@ watch([date, time], ([d, t]) => {
 </template>
 
 <style scoped>
-.slot__label { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-2); }
+.slot { align-items: start; }
 </style>

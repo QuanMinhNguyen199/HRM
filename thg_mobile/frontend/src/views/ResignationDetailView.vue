@@ -329,7 +329,7 @@ async function saveSchedule() {
     <template #footer>
       <button type="button" class="btn btn--block" :class="decision === 'rejected' ? 'btn--danger' : 'btn--primary'" :disabled="deciding" @click="confirmDecide">
         <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />
-        {{ decision === 'rejected' ? 'Từ chối đơn' : 'Duyệt đơn' }}
+        Xác nhận
       </button>
     </template>
   </BottomSheet>
@@ -340,7 +340,7 @@ async function saveSchedule() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="withdrawSheet.close()">Giữ đơn</button>
         <button type="button" class="btn btn--danger" :disabled="withdrawing" @click="confirmWithdraw">
-          <LoaderCircle v-if="withdrawing" :size="18" class="spin" aria-hidden="true" /> Rút đơn
+          <LoaderCircle v-if="withdrawing" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>

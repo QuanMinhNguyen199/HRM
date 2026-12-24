@@ -19,7 +19,7 @@ export function manageTodo(d) {
   }
 }
 // Người xem có duyệt được đề nghị tuyển dụng không. Server trả `canDecide`; không có thì suy theo quyền: Phòng Nhân sự
-// duyệt đề nghị đang mở hoặc tạm hoãn. Ban Giám đốc không duyệt đề nghị (23/12/2026).
+// duyệt đề nghị đang mở hoặc tạm hoãn (quyền này của Ban Giám đốc từ 24/12/2026).
 export const reqCanDecide = (r) => r?.canDecide ?? (['open', 'on_hold'].includes(r?.status) && can('requisitions.decide'))
 
 export const manageTodoTotal = (d) => Object.values(manageTodo(d)).reduce((a, b) => a + b, 0)

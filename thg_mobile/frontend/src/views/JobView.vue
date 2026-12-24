@@ -133,7 +133,7 @@ async function confirmRemove() {
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="removeSheet.close()">Giữ tin</button>
         <button type="button" class="btn btn--danger" :disabled="removing" @click="confirmRemove">
-          <LoaderCircle v-if="removing" :size="18" class="spin" aria-hidden="true" /> Gỡ tin
+          <LoaderCircle v-if="removing" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
     </template>

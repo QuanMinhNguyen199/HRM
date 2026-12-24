@@ -219,7 +219,7 @@ async function save() {
     <template #footer>
       <button type="submit" form="adj-form" class="btn btn--primary btn--block" :disabled="busy">
         <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
-        {{ busy ? 'Đang lưu…' : req ? 'Duyệt đơn và lưu giờ' : 'Lưu giờ đã sửa' }}
+        {{ busy ? 'Đang lưu…' : req ? 'Xác nhận' : 'Lưu giờ đã sửa' }}
       </button>
     </template>
   </BottomSheet>
