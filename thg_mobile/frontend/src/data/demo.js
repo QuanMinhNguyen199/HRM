@@ -439,7 +439,7 @@ export function buildDemo() {
       expectedBy: W(40), compensation: 22000000, requestedBy: me.name, createdAt: instantAgo({ days: 3 }), status: 'approved',
       reason: 'Làm giao diện và API cho cổng tra cứu kết quả khảo sát, dự án bắt đầu từ tháng sau.',
       description: 'Ba năm kinh nghiệm Vue hoặc React và Python, đã làm sản phẩm có người dùng thật.',
-      history: reqHistory(instantAgo({ days: 3 }), me.name, [{ at: instantAgo({ days: 1, hours: 3 }), by: personas.director.name, action: 'approved_director', note: 'Có trong kế hoạch nhân sự quý 1.' }]),
+      history: reqHistory(instantAgo({ days: 3 }), me.name, [{ at: instantAgo({ days: 1, hours: 3 }), by: personas.director.name, action: 'approved_director' }]),
     },
     {
       id: 'DEMO-JR-0004', designation: 'MLOps Engineer', department: 'AI & ML Engineering', positions: 1,
@@ -453,14 +453,14 @@ export function buildDemo() {
       expectedBy: W(-5), compensation: null, requestedBy: 'Lý Hải Yến', createdAt: instantAgo({ days: 20 }), status: 'rejected',
       reason: 'Mở thị trường phía Nam.',
       description: 'Kinh nghiệm bán giải pháp phần mềm cho khối nhà nước.',
-      history: reqHistory(instantAgo({ days: 20 }), 'Lý Hải Yến', [{ at: instantAgo({ days: 18 }), by: personas.director.name, action: 'rejected_director', note: 'Ngân sách nhân sự quý này đã đủ. Gửi lại vào đầu quý sau kèm kế hoạch doanh thu.' }]),
+      history: reqHistory(instantAgo({ days: 20 }), 'Lý Hải Yến', [{ at: instantAgo({ days: 18 }), by: personas.director.name, action: 'rejected_director' }]),
     },
     {
       id: 'DEMO-JR-0005', designation: 'Business Analyst', department: 'Data Platform', positions: 1,
       expectedBy: W(60), compensation: 20000000, requestedBy: 'Đặng Minh Khoa', createdAt: instantAgo({ days: 5 }), status: 'on_hold',
       reason: 'Phân tích yêu cầu cho dự án cổng dữ liệu mở.',
       description: 'Hai năm kinh nghiệm BA, viết được tài liệu đặc tả và vẽ luồng nghiệp vụ.',
-      history: reqHistory(instantAgo({ days: 5 }), 'Đặng Minh Khoa', [{ at: instantAgo({ days: 4 }), by: personas.director.name, action: 'on_hold', note: 'Chờ hợp đồng dự án được ký, dự kiến cuối tháng.' }]),
+      history: reqHistory(instantAgo({ days: 5 }), 'Đặng Minh Khoa', [{ at: instantAgo({ days: 4 }), by: personas.director.name, action: 'on_hold' }]),
     },
     {
       id: 'DEMO-JR-0002', designation: 'Kế toán viên', department: 'Tài chính – Kế toán', positions: 1,
@@ -484,14 +484,14 @@ export function buildDemo() {
     'ai-engineer': { jobTitle: 'AI Engineer (LLM, Agents & Workflow)', requisitionId: null },
     'business-analyst': { jobTitle: 'Business Analyst', requisitionId: null },
   }
-  const applicant = (n, name, jobId, source, ago, { stage = 'new', opinion = null, email, steps = [], referrer = '', coverLetter = '', addedBy = null } = {}) => {
+  const applicant = (n, name, jobId, source, ago, { stage = 'new', opinion = null, email, steps = [], referrer = '', coverLetter = '' } = {}) => {
     const appliedAt = instantAgo(ago)
     return {
       id: `DEMO-APP-${String(n).padStart(2, '0')}`, name, jobId, ...APPLICANT_JOBS[jobId], stage, opinion, source, referrer,
       email, phone: `0900 000 ${200 + n}`, coverLetter, appliedAt,
       // CV mẫu dùng chung (public/demo/cv-minh-hoa.pdf, dữ liệu giả) để thử màn xem CV trong app.
       cv: { name: `cv-${email.split('@')[0]}.pdf`, url: `${import.meta.env.BASE_URL}demo/cv-minh-hoa.pdf` },
-      history: [{ at: appliedAt, by: addedBy, action: addedBy ? 'added' : 'received' }, ...steps],
+      history: [{ at: appliedAt, by: hrName, action: 'added' }, ...steps],
     }
   }
   const applicants = [
@@ -501,20 +501,20 @@ export function buildDemo() {
     applicant(2, 'Lý Thu Hằng', 'mlops-engineer', 'website', { days: 4 }, {
       stage: 'shortlisted', email: 'thuhang.ly@example.com',
       coverLetter: 'Đã triển khai model serving bằng Triton cho hệ thống nhận dạng ảnh.',
-      steps: [{ at: instantAgo({ days: 2 }), by: hrName, action: 'shortlisted', note: 'Có kinh nghiệm model serving, đúng yêu cầu chính của đề nghị.' }],
+      steps: [{ at: instantAgo({ days: 2 }), by: hrName, action: 'shortlisted' }],
     }),
     applicant(3, 'Phan Quốc Bảo', 'mlops-engineer', 'email', { days: 6 }, {
-      stage: 'rejected', email: 'quocbao.phan@example.com', addedBy: hrName,
-      steps: [{ at: instantAgo({ days: 5 }), by: hrName, action: 'rejected', note: 'Chưa làm Kubernetes, là yêu cầu bắt buộc của vị trí.' }],
+      stage: 'rejected', email: 'quocbao.phan@example.com',
+      steps: [{ at: instantAgo({ days: 5 }), by: hrName, action: 'rejected' }],
     }),
     applicant(4, 'Đặng Thị Mai', 'mlops-engineer', 'referral', { days: 9 }, {
-      stage: 'interview', opinion: 'fit', email: 'thimai.dang@example.com', referrer: 'Vũ Ngọc Lan', addedBy: hrName,
+      stage: 'interview', opinion: 'fit', email: 'thimai.dang@example.com', referrer: 'Vũ Ngọc Lan',
       steps: [
         { at: instantAgo({ days: 7 }), by: hrName, action: 'shortlisted' },
-        { at: instantAgo({ days: 6 }), by: me.name, action: 'fit', note: 'Nên phỏng vấn kỹ thuật, ưu tiên trong tuần.' },
+        { at: instantAgo({ days: 6 }), by: me.name, action: 'fit' },
         { at: instantAgo({ days: 5, hours: 4 }), by: personas.director.name, action: 'approved_director' },
-        { at: instantAgo({ days: 5 }), by: hrName, action: 'interview', note: 'Phỏng vấn kỹ thuật cùng trưởng bộ phận.' },
-        { at: instantAgo({ days: 5 }), by: hrName, action: 'emailed', note: 'Thư mời phỏng vấn vị trí MLOps Engineer (AI Platform)' },
+        { at: instantAgo({ days: 5 }), by: hrName, action: 'interview' },
+        { at: instantAgo({ days: 5 }), by: hrName, action: 'emailed' },
       ],
     }),
     applicant(8, 'Tạ Quang Vinh', 'mlops-engineer', 'website', { days: 8 }, {
@@ -522,7 +522,7 @@ export function buildDemo() {
       coverLetter: 'Một năm làm DevOps, đang học thêm về MLOps.',
       steps: [
         { at: instantAgo({ days: 6 }), by: hrName, action: 'shortlisted' },
-        { at: instantAgo({ hours: 20 }), by: me.name, action: 'unfit', note: 'Kinh nghiệm Kubernetes còn ít so với yêu cầu, chưa làm model serving.' },
+        { at: instantAgo({ hours: 20 }), by: me.name, action: 'unfit' },
       ],
     }),
     // Ban Giám đốc đã duyệt, chờ Phòng Nhân sự mời phỏng vấn (25/12/2026).
@@ -531,7 +531,7 @@ export function buildDemo() {
       coverLetter: 'Bốn năm làm hạ tầng dữ liệu, hai năm gần đây phụ trách CI/CD cho mô hình.',
       steps: [
         { at: instantAgo({ days: 5 }), by: hrName, action: 'shortlisted' },
-        { at: instantAgo({ days: 3 }), by: me.name, action: 'fit', note: 'Đúng phần CI/CD nhóm đang thiếu.' },
+        { at: instantAgo({ days: 3 }), by: me.name, action: 'fit' },
         { at: instantAgo({ hours: 5 }), by: personas.director.name, action: 'approved_director' },
       ],
     }),
@@ -541,14 +541,14 @@ export function buildDemo() {
       coverLetter: 'Vừa tốt nghiệp, đã làm đồ án về phân loại ảnh.',
       steps: [
         { at: instantAgo({ days: 5 }), by: hrName, action: 'shortlisted' },
-        { at: instantAgo({ days: 3 }), by: me.name, action: 'unfit', note: 'Chưa có kinh nghiệm vận hành.' },
-        { at: instantAgo({ hours: 4 }), by: personas.director.name, action: 'rejected_director', note: 'Vị trí này cần người làm được ngay.' },
+        { at: instantAgo({ days: 3 }), by: me.name, action: 'unfit' },
+        { at: instantAgo({ hours: 4 }), by: personas.director.name, action: 'rejected_director' },
       ],
     }),
-    applicant(5, 'Hồ Gia Khánh', 'ai-engineer', 'email', { hours: 3 }, { email: 'giakhanh.ho@example.com', addedBy: hrName }),
+    applicant(5, 'Hồ Gia Khánh', 'ai-engineer', 'email', { hours: 3 }, { email: 'giakhanh.ho@example.com' }),
     applicant(6, 'Ngô Thanh Tâm', 'ai-engineer', 'referral', { days: 5 }, {
-      stage: 'hold', email: 'thanhtam.ngo@example.com', referrer: 'Bùi Đức Long', addedBy: hrName,
-      steps: [{ at: instantAgo({ days: 3 }), by: hrName, action: 'hold', note: 'Chờ ứng viên gửi thêm dự án RAG đã làm.' }],
+      stage: 'hold', email: 'thanhtam.ngo@example.com', referrer: 'Bùi Đức Long',
+      steps: [{ at: instantAgo({ days: 3 }), by: hrName, action: 'hold' }],
     }),
     applicant(7, 'Lâm Hoài An', 'business-analyst', 'website', { days: 2 }, {
       email: 'hoaian.lam@example.com', coverLetter: 'Hai năm làm BA cho dự án cổng dịch vụ công.',

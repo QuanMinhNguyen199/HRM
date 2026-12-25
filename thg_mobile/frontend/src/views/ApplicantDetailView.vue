@@ -1,9 +1,9 @@
 <script setup>
-// Chi tiết hồ sơ ứng tuyển. Phòng Nhân sự sàng lọc: đạt vòng hồ sơ, tạm giữ hoặc loại (bắt buộc lý do).
+// Chi tiết hồ sơ ứng tuyển. Phòng Nhân sự sàng lọc: đạt vòng hồ sơ, tạm giữ hoặc loại.
 // Hồ sơ đạt thì chuyển cho trưởng bộ phận của vị trí cho ý kiến (phù hợp / chưa phù hợp), rồi Ban Giám đốc duyệt hoặc
 // từ chối (người dùng chốt 25/12/2026). Sau đó Phòng Nhân sự chỉ có đúng một nút: đã duyệt thì Mời phỏng vấn (kèm lịch), bị từ
 // chối thì Từ chối. Mọi email cho ứng viên do Phòng Nhân sự gửi theo mẫu và xem trước trong sheet; Ban Giám đốc không gửi thư.
-// Mỗi bước một người, thanh dưới chỉ hiện nút của người đang giữ bước đó. Lý do không đưa vào email.
+// Mỗi bước một người, thanh dưới chỉ hiện nút của người đang giữ bước đó. Không bước nào có ghi chú.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ChevronRight, CircleAlert, FileText, LoaderCircle } from '@/lib/icons.js'
@@ -19,7 +19,7 @@ import { allowed, can, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateTime, fmtPlainDateTime, isFutureLocal } from '@/lib/dates.js'
 import { markSeen } from '@/lib/seen.js'
-import { STAGE, SOURCE, STEP, OPINION, isMine, stageWait } from '@/lib/applicants.js'
+import { STAGE, SOURCE, STEP, isMine, stageWait } from '@/lib/applicants.js'
 
 const route = useRoute()
 const { data: a, error, loading, run } = useAsync(() => api.getApplicant(route.params.id))
@@ -27,18 +27,7 @@ markSeen('applicant', route.params.id)
 const isHr = can('applicants.manage')
 // Tin tuyển dụng của hồ sơ: ai xem được tin thì có link (khớp _can_see_jobs ở server).
 const jobLink = computed(() => (a.value?.jobOpen && allowed(['hr', 'manager', 'director', 'jobs.manage']) ? { name: 'job', params: { id: a.value.jobId } } : null))
-// Ý kiến gần nhất của trưởng bộ phận, để Ban Giám đốc đọc trước khi duyệt.
-const opinion = computed(() => {
-  const x = a.value
-  if (!x?.opinion) return null
-  const step = [...x.history].reverse().find((h) => h.action === 'fit' || h.action === 'unfit')
-  return { ...OPINION[x.opinion], by: step?.by ?? x.reviewer, at: step?.at, note: step?.note }
-})
 const hasBar = computed(() => !!a.value && isMine(a.value))
-// Khối "Ý kiến trưởng bộ phận" chỉ cần cho người đang phải duyệt; người khác và sau khi duyệt thì ý kiến đã nằm trong
-// Quá trình xử lý.
-const showOpinion = computed(() => !!a.value?.canApprove && !!opinion.value)
-
 const source = computed(() => (a.value ? SOURCE[a.value.source] ?? SOURCE.other : ''))
 // Ứng viên tự nộp qua website là mặc định (người dùng 22/12/2026), không ghi nguồn. Chỉ ghi khi Phòng Nhân sự thêm
 // hồ sơ tay (email, khác). Có người giới thiệu thì dòng "Người giới thiệu" đã nói nguồn, không ghi thêm "Nguồn".
@@ -77,10 +66,7 @@ const cvSheet = ref(null)
 const cvOpen = ref(false)
 function openCv() { cvOpen.value = true; cvSheet.value?.open() }
 const decision = ref('shortlisted')
-const pick = ref('') // ý kiến trưởng bộ phận chọn trong sheet: 'fit' | 'unfit'
-const pickError = ref('')
-const note = ref('')
-const noteError = ref('')
+const sendError = ref('') // lỗi từ server khi xác nhận
 const deciding = ref(false)
 const slot = ref({ at: '', place: '' }) // lịch phỏng vấn Phòng Nhân sự nhập khi mời
 const slotError = ref({ at: '', place: '' })
@@ -89,37 +75,30 @@ const reviewerId = ref('')
 const reviewerError = ref('')
 const needsReviewer = computed(() => decision.value === 'shortlisted' && !!a.value && !a.value.reviewer)
 const slotKey = ref(0) // dựng lại ô chọn lịch (mốc 30 phút) mỗi lần mở sheet
-const DECIDE = computed(() => {
-  // Hồ sơ đạt luôn chuyển cho trưởng bộ phận (người dùng chốt 25/12/2026).
-  return {
-    shortlisted: { title: 'Đạt vòng hồ sơ', note: 'Ghi chú cho trưởng bộ phận', button: 'Chuyển cho trưởng bộ phận', cls: 'btn--primary', done: 'Đã chuyển hồ sơ cho trưởng bộ phận' },
-    // Cùng cách ghi với duyệt đề nghị tuyển dụng (RequisitionDetailView).
-    approved: { title: 'Duyệt hồ sơ', note: 'Ghi chú cho Phòng Nhân sự', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã duyệt, Phòng Nhân sự sẽ mời phỏng vấn' },
-    declined: { title: 'Từ chối hồ sơ', note: 'Lý do từ chối', button: 'Xác nhận', cls: 'btn--danger', done: 'Đã từ chối, Phòng Nhân sự sẽ gửi thư cho ứng viên', required: true },
-    // Phòng Nhân sự gửi thư theo quyết định của Ban Giám đốc: lý do đã có ở các bước trước nên hai popup gửi thư (từ chối, mời
-    // phỏng vấn) không có ô ghi chú (người dùng chốt 25/12/2026).
-    sendRejection: { title: 'Từ chối ứng viên', button: 'Xác nhận và gửi email', cls: 'btn--danger', done: 'Đã gửi email từ chối cho ứng viên', mail: true },
-    interview: { title: 'Mời phỏng vấn', button: 'Xác nhận và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true },
-    hold: { title: 'Tạm giữ hồ sơ', note: 'Lý do tạm giữ', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
-    rejected: { title: 'Loại hồ sơ', note: 'Lý do loại (nội bộ)', button: 'Xác nhận và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', required: true, mail: true, mailNote: 'không kèm lý do' },
-    opinion: {
-      title: 'Gửi ý kiến cho Ban Giám đốc', note: pick.value === 'unfit' ? 'Lý do chưa phù hợp' : 'Nhận xét',
-      button: 'Xác nhận', cls: 'btn--primary',
-      done: 'Đã gửi ý kiến cho Ban Giám đốc', required: pick.value === 'unfit',
-    },
-  }
-})
-const d = computed(() => DECIDE.value[decision.value])
+// Không popup nào có ô ghi chú hay lý do: mỗi bước chỉ chọn rồi xác nhận, giống nhau cho mọi vai trò (người dùng chốt
+// 25/12/2026).
+const DECIDE = {
+  shortlisted: { title: 'Đạt vòng hồ sơ', button: 'Chuyển cho trưởng bộ phận', cls: 'btn--primary', done: 'Đã chuyển hồ sơ cho trưởng bộ phận' },
+  fit: { title: 'Hồ sơ phù hợp', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã gửi ý kiến cho Ban Giám đốc' },
+  unfit: { title: 'Hồ sơ chưa phù hợp', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã gửi ý kiến cho Ban Giám đốc' },
+  approved: { title: 'Duyệt hồ sơ', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã duyệt, Phòng Nhân sự sẽ mời phỏng vấn' },
+  declined: { title: 'Từ chối hồ sơ', button: 'Xác nhận', cls: 'btn--danger', done: 'Đã từ chối, Phòng Nhân sự sẽ gửi thư cho ứng viên' },
+  // Phòng Nhân sự gửi thư theo quyết định của Ban Giám đốc.
+  sendRejection: { title: 'Từ chối ứng viên', button: 'Xác nhận và gửi email', cls: 'btn--danger', done: 'Đã gửi email từ chối cho ứng viên', mail: true },
+  interview: { title: 'Mời phỏng vấn', button: 'Xác nhận và gửi email', cls: 'btn--primary', done: 'Đã mời phỏng vấn và gửi email cho ứng viên', mail: true },
+  hold: { title: 'Tạm giữ hồ sơ', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã tạm giữ hồ sơ' },
+  rejected: { title: 'Loại hồ sơ', button: 'Xác nhận và gửi email', cls: 'btn--danger', done: 'Đã loại hồ sơ và gửi email cho ứng viên', mail: true },
+}
+const d = computed(() => DECIDE[decision.value])
 function openDecide(v) {
   decision.value = v
-  noteError.value = ''
-  pickError.value = ''
+  sendError.value = ''
   reviewerError.value = ''
   slotError.value = { at: '', place: '' }
   slotKey.value++
   preview.value = null
   // Popup từ chối chỉ còn bức thư nên mở sẵn để đọc trước khi gửi.
-  previewOpen.value = v === 'sendRejection'
+  previewOpen.value = v === 'sendRejection' || v === 'rejected'
   sheet.value.open()
 }
 
@@ -130,7 +109,7 @@ const previewLoading = ref(false)
 const previewOpen = ref(false)
 const slotReady = computed(() => !!slot.value.at && !!slot.value.place.trim())
 // Gửi server: từ chối của Ban Giám đốc, thư từ chối và "Loại" của Phòng Nhân sự cùng là rejected, server phân biệt theo bước.
-const apiDecision = computed(() => (decision.value === 'opinion' ? pick.value : ['declined', 'sendRejection'].includes(decision.value) ? 'rejected' : decision.value))
+const apiDecision = computed(() => (['declined', 'sendRejection'].includes(decision.value) ? 'rejected' : decision.value))
 const canPreview = computed(() => apiDecision.value === 'rejected' || (decision.value === 'interview' && slotReady.value))
 let previewTimer = 0
 let previewSeq = 0
@@ -167,12 +146,6 @@ function checkSlot() {
   return err.place ? 'decide-place' : null
 }
 async function confirmDecide() {
-  if (decision.value === 'opinion' && !pick.value) {
-    pickError.value = 'Chọn phù hợp hoặc chưa phù hợp.'
-    await nextTick()
-    document.getElementById('pick-fit')?.focus()
-    return
-  }
   if (needsReviewer.value && !reviewerId.value) {
     reviewerError.value = 'Chọn trưởng bộ phận cho ý kiến.'
     await nextTick()
@@ -187,24 +160,17 @@ async function confirmDecide() {
       return
     }
   }
-  if (d.value.required && !note.value.trim()) {
-    noteError.value = { opinion: 'Nhập lý do chưa phù hợp.', declined: 'Nhập lý do từ chối hồ sơ.' }[decision.value] ?? 'Nhập lý do loại hồ sơ.'
-    await nextTick()
-    document.getElementById('decide-note')?.focus()
-    return
-  }
+  sendError.value = ''
   deciding.value = true
   try {
     const done = d.value.done
     const interview = decision.value === 'interview' ? { at: slot.value.at, place: slot.value.place.trim() } : null
-    a.value = await api.decideApplicant(a.value.id, apiDecision.value, d.value.note ? note.value : '', interview, needsReviewer.value ? reviewerId.value : null)
+    a.value = await api.decideApplicant(a.value.id, apiDecision.value, interview, needsReviewer.value ? reviewerId.value : null)
     sheet.value.close()
-    note.value = ''
-    pick.value = ''
     slot.value = { at: '', place: '' }
     toast(done, 'success')
   } catch (e) {
-    noteError.value = e.message
+    sendError.value = e.message
   } finally {
     deciding.value = false
   }
@@ -222,15 +188,6 @@ async function confirmDecide() {
         <StatusChip :tone="STAGE[a.stage].tone" :label="STAGE[a.stage].label" />
         <h1 id="ap-name" class="head__title">{{ a.name }}</h1>
         <p class="meta">{{ a.jobTitle }}<template v-if="onlySource"> · nguồn {{ source }}</template></p>
-      </section>
-
-      <section v-if="showOpinion" class="section" aria-labelledby="ap-op">
-        <h2 id="ap-op" class="section__title">Ý kiến trưởng bộ phận</h2>
-        <div class="card opinion">
-          <StatusChip :tone="opinion.tone" :label="opinion.label" />
-          <p v-if="opinion.note" class="opinion__note">{{ opinion.note }}</p>
-          <p class="meta num">{{ opinion.by }}<template v-if="opinion.at"> · {{ fmtDateTime(opinion.at) }}</template></p>
-        </div>
       </section>
 
       <section v-if="hasInfo" class="section" aria-labelledby="ap-info">
@@ -272,7 +229,7 @@ async function confirmDecide() {
       </section>
 
       <section v-if="a.coverLetter" class="section" aria-labelledby="ap-letter">
-        <h2 id="ap-letter" class="section__title">Thư ứng tuyển, ghi chú</h2>
+        <h2 id="ap-letter" class="section__title">Thư ứng tuyển</h2>
         <p class="text-card pre">{{ a.coverLetter }}</p>
       </section>
 
@@ -304,7 +261,10 @@ async function confirmDecide() {
     <button type="button" class="btn btn--danger btn--block" @click="openDecide('sendRejection')">Từ chối</button>
   </div>
   <div v-else-if="a?.canReview" class="action-bar" v-bar-height="'--action-space'">
-    <button type="button" class="btn btn--primary btn--block" @click="openDecide('opinion')">Gửi ý kiến</button>
+    <div class="btn-row">
+      <button type="button" class="btn btn--secondary" @click="openDecide('unfit')">Chưa phù hợp</button>
+      <button type="button" class="btn btn--primary" @click="openDecide('fit')">Phù hợp</button>
+    </div>
   </div>
 
   <BottomSheet ref="cvSheet" title="CV" class="cv-sheet" @close="cvOpen = false">
@@ -316,14 +276,6 @@ async function confirmDecide() {
 
   <BottomSheet ref="sheet" :title="d.title">
     <p v-if="a" class="lead sheet-lead">{{ a.name }} · {{ a.jobTitle }}</p>
-    <fieldset v-if="decision === 'opinion'" class="field pick" aria-describedby="pick-err">
-      <legend class="field__label">Hồ sơ này <span class="field__req" aria-hidden="true">*</span></legend>
-      <label v-for="(o, v) in OPINION" :key="v" class="pick__opt">
-        <input :id="`pick-${v}`" v-model="pick" type="radio" name="pick" :value="v" class="radio-dot" @change="pickError = ''; noteError = ''" />
-        <span>{{ o.label }}</span>
-      </label>
-      <span v-if="pickError" id="pick-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ pickError }}</span>
-    </fieldset>
     <div v-if="needsReviewer" class="field">
       <label class="field__label" for="decide-reviewer">Trưởng bộ phận cho ý kiến <span class="field__req" aria-hidden="true">*</span></label>
       <select id="decide-reviewer" v-model="reviewerId" class="select" required :aria-invalid="!!reviewerError || undefined" aria-describedby="decide-reviewer-err" @change="reviewerError = ''">
@@ -346,20 +298,10 @@ async function confirmDecide() {
         <span v-if="slotError.place" id="decide-place-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ slotError.place }}</span>
       </div>
     </template>
-    <div v-if="d.note" class="field">
-      <label class="field__label" for="decide-note">
-        {{ d.note }}
-        <span v-if="d.required" class="field__req" aria-hidden="true">*</span>
-      </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="d.required" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
-
-      <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
-    </div>
-    <!-- Popup không có ô ghi chú: lỗi từ server hiện riêng ở đây. -->
-    <p v-else-if="noteError" class="field__error send-error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</p>
+    <p v-if="sendError" class="field__error send-error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ sendError }}</p>
     <details v-if="d.mail && a" class="mail" :open="previewOpen" @toggle="onPreviewToggle">
       <summary class="mail__sum">
-        Xem email gửi ứng viên<template v-if="d.mailNote"> ({{ d.mailNote }})</template>
+        Xem email gửi ứng viên
         <span v-if="a.email" class="meta mail__to">{{ a.email }}</span>
       </summary>
       <div class="mail__body" aria-live="polite">
@@ -391,10 +333,6 @@ async function confirmDecide() {
 .job-link { margin-block-start: 12px; }
 .send-error { margin-block-end: 12px; }
 .aside { padding: 8px 4px 0; }
-.opinion { padding: 12px 16px; display: grid; gap: 8px; justify-items: start; }
-.opinion__note { white-space: pre-wrap; }
-.pick { border: 0; padding: 0; margin: 0 0 12px; }
-.pick__opt { display: flex; align-items: center; gap: 12px; min-block-size: var(--target-size); font-weight: 500; cursor: pointer; }
 .place { overflow-wrap: anywhere; font-weight: 500; white-space: pre-line; }
 .mail { margin-block-start: 4px; border-radius: var(--r-inner); background: var(--surface); }
 .mail__sum { padding: 12px 16px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }

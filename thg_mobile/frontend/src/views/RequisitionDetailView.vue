@@ -2,7 +2,7 @@
 // Chi tiết đề nghị tuyển dụng. Ban Giám đốc duyệt hoặc từ chối; duyệt xong thì Phòng Nhân sự đăng tin
 // tuyển dụng từ đây (người dùng chốt 24/12/2026), đăng rồi mới đánh dấu đã tuyển đủ. Thanh dưới mỗi
 // lúc chỉ một việc. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleAlert, LoaderCircle } from '@/lib/icons.js'
 import ProcessTimeline from '@/components/ProcessTimeline.vue'
@@ -61,35 +61,29 @@ const timeline = computed(() => {
 // ----- Duyệt / từ chối (Ban Giám đốc) -----
 const decideSheet = ref(null)
 const decision = ref('approved')
-const note = ref('')
-const noteError = ref('')
+const sendError = ref('')
 const deciding = ref(false)
 function openDecide(d) {
   decision.value = d
-  noteError.value = ''
+  sendError.value = ''
   decideSheet.value.open()
 }
+// Chỉ chọn rồi xác nhận, không ghi chú, như hồ sơ ứng tuyển (người dùng chốt 25/12/2026).
 const DECIDE = {
-  approved: { title: 'Duyệt đề nghị', note: 'Ghi chú cho trưởng bộ phận', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã duyệt, Phòng Nhân sự sẽ đăng tin' },
-  rejected: { title: 'Từ chối đề nghị', note: 'Lý do từ chối', button: 'Xác nhận', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
+  approved: { title: 'Duyệt đề nghị', button: 'Xác nhận', cls: 'btn--primary', done: 'Đã duyệt, Phòng Nhân sự sẽ đăng tin' },
+  rejected: { title: 'Từ chối đề nghị', button: 'Xác nhận', cls: 'btn--danger', done: 'Đã từ chối đề nghị' },
 }
 // Ban Giám đốc duyệt là bước duy nhất của đề nghị (24/12/2026); duyệt xong Phòng Nhân sự đăng tin.
 const d = computed(() => DECIDE[decision.value])
 async function confirmDecide() {
-  if (decision.value === 'rejected' && !note.value.trim()) {
-    noteError.value = 'Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì.'
-    await nextTick()
-    document.getElementById('decide-note')?.focus()
-    return
-  }
+  sendError.value = ''
   deciding.value = true
   try {
-    r.value = await api.decideRequisition(r.value.id, decision.value, note.value)
+    r.value = await api.decideRequisition(r.value.id, decision.value)
     decideSheet.value.close()
-    note.value = ''
     toast(d.value.done, 'success')
   } catch (e) {
-    noteError.value = e.message
+    sendError.value = e.message
   } finally {
     deciding.value = false
   }
@@ -194,14 +188,7 @@ async function confirmCancel() {
 
   <BottomSheet ref="decideSheet" :title="d.title">
     <p v-if="r" class="lead sheet-lead">{{ r.designation }} · {{ r.department }}</p>
-    <div class="field">
-      <label class="field__label" for="decide-note">
-        {{ d.note }}
-        <span v-if="decision === 'rejected'" class="field__req" aria-hidden="true">*</span>
-      </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
-      <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
-    </div>
+    <p v-if="sendError" class="field__error sheet-lead" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ sendError }}</p>
     <template #footer>
       <button type="button" class="btn btn--block" :class="d.cls" :disabled="deciding" @click="confirmDecide">
         <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />

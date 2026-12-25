@@ -184,7 +184,7 @@ export const unpublishJob = (id) => call('unpublish_job', { name: id })
 export const listRequisitions = () => call('list_requisitions')
 export const getRequisition = (id) => call('get_requisition', { name: id })
 export const createRequisition = (fields) => call('create_requisition', { fields })
-export const decideRequisition = (id, decision, note) => call('decide_requisition', { name: id, decision, note })
+export const decideRequisition = (id, decision) => call('decide_requisition', { name: id, decision })
 export const cancelRequisition = (id) => call('cancel_requisition', { name: id })
 export const markRequisitionFilled = (id, { unpublish = true } = {}) => call('mark_requisition_filled', { name: id, unpublish: unpublish ? 1 : 0 })
 
@@ -193,7 +193,7 @@ export const listApplicants = ({ job } = {}) => call('list_applicants', job ? { 
 export const getApplicant = (id) => call('get_applicant', { name: id })
 export const createApplicant = (fields) => call('create_applicant', { fields })
 // Mời phỏng vấn kèm `interview = { at: 'YYYY-MM-DDTHH:MM', place }`. Server gửi email cho ứng viên và báo trưởng bộ phận.
-export const decideApplicant = (id, decision, note, interview = null, reviewer = null) => call('decide_applicant', { name: id, decision, note, interview, reviewer })
+export const decideApplicant = (id, decision, interview = null, reviewer = null) => call('decide_applicant', { name: id, decision, interview, reviewer })
 export const previewApplicantEmail = (id, decision, interview = null) => call('preview_applicant_email', { name: id, decision, interview })
 
 export const listNotifications = (start = 0) => call('list_notifications', { start })

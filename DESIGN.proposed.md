@@ -394,19 +394,22 @@ Góp ý của người dùng: hàng chip xếp nhiều hàng và màn chia nhóm
 
 ### Gọn thông tin (14/12/2026)
 
-- "Quá trình xử lý" ở chi tiết đơn, đề nghị tuyển dụng, hồ sơ ứng tuyển và đơn nghỉ việc chỉ hiện 3 bước cuối (bước đang chờ luôn nằm trong đó). Các bước trước mở bằng nút "Xem N bước trước" ở đầu dòng thời gian (`useHistoryPreview`).
+- "Quá trình xử lý" ở chi tiết đơn, đề nghị tuyển dụng, hồ sơ ứng tuyển và đơn nghỉ việc luôn hiện đủ mọi bước, không thu gọn (người dùng chốt 25/12/2026, thay cách chỉ hiện 3 bước cuối kèm nút "Xem N bước trước").
 - **Quá trình xử lý dùng chung (người dùng chốt 22/12/2026):** bốn màn trên dùng một component `ProcessTimeline.vue`, thay cho bốn bản CSS chép riêng đã lệch nhau (đơn từ có icon trong vòng tròn 24px, ba màn kia chấm 12px). Quy tắc:
   - Mỗi bước là chấm 12px theo màu trạng thái (`info`, `approved`, `rejected`, `hold`, `neutral`), **không icon**: nhãn bước đã nói việc gì xảy ra, và icon dễ bị dùng chung cho hai việc khác nhau.
   - Bước đang chờ: vòng rỗng viền 2px màu `pending-text`, chữ màu chờ, không có thời gian, luôn ở cuối. Bước chưa tới (đơn nghỉ việc): vòng viền `hairline`, chữ `text-2` đậm 400.
-  - Tên bước đậm 500 cỡ chữ thường; tên người sau dấu "·" không bị ngắt giữa họ và tên; ghi chú trong khối `surface-2`, không thêm ngoặc kép.
+  - Tên bước đậm 500 cỡ chữ thường; tên người ở dòng riêng ngay dưới, cùng cỡ và độ đậm, không có dấu "·" (người dùng chốt 25/12/2026); ghi chú trong khối `surface-2`, không thêm ngoặc kép.
   - Đường nối 2px `hairline` từ chấm xuống bước sau. Danh sách có `role="list"` (Safari bỏ ngữ nghĩa của `<ol>` khi `list-style: none`).
   - Chế độ tương phản cao: chấm đặc và đường nối màu `CanvasText`, vòng rỗng vẽ bằng `border` (không dùng `box-shadow`, vốn bị xóa ở chế độ này).
   - Figma: component **Timeline step** (plugin `figma/code.js`) có cùng 7 trạng thái.
 - **Một cách ghi cho mọi quá trình xử lý (người dùng chốt 25/12/2026).** Áp cho đề nghị tuyển dụng, hồ sơ ứng tuyển, đơn nghỉ việc và đơn từ:
-  - Bước đã xong: "<Vai trò> <việc>" rồi tên người, ví dụ "Ban Giám đốc duyệt · [tên]", "Phòng Nhân sự đăng tin · [tên]". Bước đang chờ: "Chờ <vai trò> <việc>", ví dụ "Chờ Ban Giám đốc duyệt".
+  - Bước đã xong: "<Vai trò> <việc>", tên người ở dòng dưới, ví dụ "Ban Giám đốc duyệt", "Phòng Nhân sự đăng tin". Bước đang chờ: "Chờ <vai trò> <việc>", ví dụ "Chờ Ban Giám đốc duyệt".
   - Đơn từ chỉ một cấp duyệt và người duyệt có thể ở vai trò nào cũng được, nên không ghi vai trò: "Gửi đơn", "Duyệt đơn", "Từ chối đơn", "Chờ duyệt", theo sau là tên người.
   - Chip đầu màn và bước đang chờ dùng cùng một câu, lấy từ một nơi trong code (`lib/requisitions.js`, `lib/applicants.js`, `lib/resignation.js`). Không gõ lại nhãn trong màn.
   - Danh sách Đề nghị và Hồ sơ chia nhóm giống nhau cho mọi vai trò: Việc của bạn, Đang xét (việc ở người khác, dòng phụ ghi bước đang chờ), nhóm lưu trữ mở bằng link. Việc còn người phải làm không nằm ở Đã xử lý.
+  - **Luồng tuyển dụng (đề nghị và hồ sơ) không có ghi chú** ở popup nào và ở bước nào của Quá trình xử lý, với mọi vai trò (người dùng chốt 25/12/2026). Popup chỉ có tên và nút xác nhận; popup gửi thư có thêm bức thư. Khối ghi chú của `ProcessTimeline` chỉ còn dùng cho đơn từ và đơn nghỉ việc.
+  - Bước đầu của mọi hồ sơ ứng tuyển là "Phòng Nhân sự thêm hồ sơ", không còn "Ứng viên nộp hồ sơ" (người dùng chốt 25/12/2026). Hồ sơ từ website không ghi tên người.
+  - Hồ sơ ứng tuyển: trưởng bộ phận có hai nút Chưa phù hợp / Phù hợp, Ban Giám đốc có Từ chối / Duyệt. Bấm nút mở popup xác nhận, không có ô ghi chú hay nhận xét (người dùng chốt 25/12/2026). Ý kiến xem ở Quá trình xử lý và nhãn trong danh sách, không có khối riêng.
   - Nút của Ban Giám đốc luôn là Từ chối / Duyệt, cho cả đề nghị và hồ sơ. Sau quyết định đó, Phòng Nhân sự chỉ thấy một nút: Mời phỏng vấn nếu được duyệt, Từ chối nếu bị từ chối. Trong danh sách, hai loại này có nhãn theo kết quả: "Đã duyệt" (xanh lá), "Từ chối" (đỏ); dòng phụ ghi việc cần làm ("Chờ mời phỏng vấn", "Chờ gửi thư từ chối"). Hồ sơ chờ sàng lọc giữ nhãn xanh dương. Popup Mời phỏng vấn và Từ chối của Phòng Nhân sự không có ô ghi chú, vì lý do đã có ở các bước trước (người dùng chốt 25/12/2026); popup Từ chối mở sẵn thư để đọc trước khi gửi.
   - Đề nghị, tin, hồ sơ nối nhau hai chiều: đề nghị và hồ sơ có nút "Xem tin tuyển dụng", tin có dòng "Đề nghị tuyển dụng" và "Hồ sơ ứng tuyển".
 - Hồ sơ ứng tuyển: bỏ dòng Vị trí và Ngày nộp ở khối Thông tin vì thẻ đầu trang đã có.

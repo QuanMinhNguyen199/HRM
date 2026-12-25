@@ -3067,20 +3067,10 @@ def _req_status(d):
     return REQ_STATUS.get(d.status, "open")
 
 
-def _req_note(name):
-    c = frappe.get_all("Comment", filters={"reference_doctype": "Job Requisition", "reference_name": name,
-                                           "comment_type": "Comment"}, fields=["content"], order_by="creation desc",
-                       limit=1)
-    return frappe.utils.strip_html(c[0].content) if c else None
-
-
 def _req_history(d):
-    """Lịch sử đổi trạng thái lấy từ Version (track_changes của Job Requisition), ghi chú lấy từ Comment
-    gần nhất sau mỗi lần đổi. Không có Version thì chỉ dựng được bước gửi và trạng thái hiện tại."""
+    """Lịch sử đổi trạng thái lấy từ Version (track_changes của Job Requisition), không kèm
+    ghi chú (người dùng chốt 25/12/2026; ghi chú cũ vẫn ở Comment trong Desk). Không có Version thì chỉ dựng được bước gửi và trạng thái hiện tại."""
     out = [{"at": _iso(d.creation), "by": d.requested_by_name, "action": "submitted"}]
-    comments = frappe.get_all("Comment", filters={"reference_doctype": "Job Requisition", "reference_name": d.name,
-                                                  "comment_type": "Comment"}, fields=["content", "creation"],
-                              order_by="creation asc")
     versions = frappe.get_all("Version", filters={"ref_doctype": "Job Requisition", "docname": d.name},
                               fields=["data", "owner", "creation"], order_by="creation asc")
     for v in versions:
@@ -3088,21 +3078,16 @@ def _req_history(d):
         by_director = any(f == "thg_director_pending" and not cint(n) for f, _o, n in changed)
         for field, _old, new in changed:
             if field == "thg_director_pending" and cint(new):
-                note = next((frappe.utils.strip_html(c.content) for c in comments
-                             if get_datetime(c.creation) >= get_datetime(v.creation)), None)
-                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": "approved_hr", "note": note})
+                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": "approved_hr"})
             if field == "status" and new in REQ_STATUS and new != "Pending":
                 action = REQ_STATUS[new]
                 # Người duyệt/từ chối là Ban Giám đốc (luồng 24/12/2026, hoặc bước cuối của luồng hai bước cũ): Timeline ghi
                 # "Ban Giám đốc duyệt / từ chối". Đề nghị cũ do Phòng Nhân sự quyết định vẫn ghi "Đã duyệt / Từ chối".
                 if by_director or DIRECTOR_ROLES & set(frappe.get_roles(v.owner)):
                     action = {"approved": "approved_director", "rejected": "rejected_director"}.get(action, action)
-                note = next((frappe.utils.strip_html(c.content) for c in comments
-                             if get_datetime(c.creation) >= get_datetime(v.creation)), None)
-                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": action, "note": note})
+                out.append({"at": _iso(v.creation), "by": _user_name(v.owner), "action": action})
     if len(out) == 1 and d.status != "Pending":
-        out.append({"at": _iso(d.modified), "by": _user_name(d.modified_by), "action": REQ_STATUS.get(d.status, "open"),
-                    "note": _req_note(d.name)})
+        out.append({"at": _iso(d.modified), "by": _user_name(d.modified_by), "action": REQ_STATUS.get(d.status, "open")})
     return out
 
 
@@ -3202,11 +3187,9 @@ def create_requisition(fields):
 
 
 @frappe.whitelist()
-def decide_requisition(name, decision, note=""):
+def decide_requisition(name, decision):
     if decision not in REQ_DECISION:
         frappe.throw(_("Quyết định không hợp lệ"))
-    if decision == "rejected" and not (note or "").strip():
-        frappe.throw(_("Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì"))
     d = frappe.get_doc("Job Requisition", name)
     status = _req_status(d)
     if status not in ("open", "on_hold"):
@@ -3214,10 +3197,7 @@ def decide_requisition(name, decision, note=""):
     if not _req_can_decide(status):
         frappe.throw(_("Đề nghị này không chờ bạn duyệt"), frappe.PermissionError)
     d.status = REQ_DECISION[decision]
-    d.flags.thg_decision_note = note
     d.save()
-    if (note or "").strip():
-        d.add_comment("Comment", note.strip())
     return _requisition(d)
 
 
@@ -3252,16 +3232,16 @@ def mark_requisition_filled(name, unpublish=1):
 # ---------------------------------------------------------------- hồ sơ ứng tuyển
 # Doctype chuẩn Job Applicant + trường tùy chỉnh thg_* (setup_fields.py). Quy trình người dùng chốt 25/12/2026, cùng
 # nguyên tắc với đề nghị tuyển dụng (Ban Giám đốc duyệt, Phòng Nhân sự thực hiện):
-# - Phòng Nhân sự (applicants.manage) sàng lọc: Đạt vòng hồ sơ (shortlisted), Tạm giữ (hold), Loại (rejected, bắt buộc lý do).
-# - Trưởng bộ phận của vị trí cho ý kiến: phù hợp (fit) hoặc chưa phù hợp (unfit, bắt buộc ghi chú); ý kiến lưu ở thg_opinion,
+# - Phòng Nhân sự (applicants.manage) sàng lọc: Đạt vòng hồ sơ (shortlisted), Tạm giữ (hold), Loại (rejected).
+# - Trưởng bộ phận của vị trí cho ý kiến: phù hợp (fit) hoặc chưa phù hợp (unfit); ý kiến lưu ở thg_opinion,
 #   hồ sơ sang vòng reviewed (chờ Ban Giám đốc duyệt). Bước này không bỏ qua được: tin cũ hoặc hồ sơ không gắn tin chưa có
 #   người cho ý kiến thì Phòng Nhân sự chọn khi bấm Đạt vòng hồ sơ (thg_reviewer). Ban Giám đốc chỉ duyệt, không cho ý kiến.
-# - Ban Giám đốc (applicants.decide) duyệt (approved) hoặc từ chối (rejected, bắt buộc lý do), kể cả khi ý kiến là chưa phù hợp.
+# - Ban Giám đốc (applicants.decide) duyệt (approved) hoặc từ chối (rejected), kể cả khi ý kiến là chưa phù hợp.
 #   Ban Giám đốc không gửi thư cho ứng viên: hồ sơ bị từ chối sang vòng declined, chờ Phòng Nhân sự gửi thư.
 # - Phòng Nhân sự chỉ còn một việc theo quyết định đó: đã duyệt thì mời phỏng vấn (interview), bị từ chối thì gửi thư từ
 #   chối (rejected). Không đổi được quyết định của Ban Giám đốc.
-# - Mọi email cho ứng viên đều do Phòng Nhân sự bấm gửi, theo Email Template (setup_fields.py). Lý do chỉ lưu nội bộ, không
-#   đưa vào email. Phỏng vấn, nhận việc làm ngoài app.
+# - Mọi email cho ứng viên đều do Phòng Nhân sự bấm gửi, theo Email Template (setup_fields.py). Không bước
+#   nào có ghi chú hay lý do (người dùng chốt 25/12/2026). Phỏng vấn, nhận việc làm ngoài app.
 # Website thehegeo.com gửi hồ sơ vào bằng create_applicant, đăng nhập API key của một tài khoản có vai trò HR User.
 APP_STAGE_STATUS = {"new": "Open", "hold": "Hold", "rejected": "Rejected", "shortlisted": "Open",
                     "reviewed": "Open", "approved": "Open", "declined": "Open", "interview": "Open"}
@@ -3332,17 +3312,17 @@ def _applicant_recipients(event, a, reviewer):
 
 
 def _applicant_history(a):
-    """Bước nhận hồ sơ lấy từ ngày tạo; mỗi quyết định là một Comment dạng "[stage] ghi chú"."""
+    """Bước đầu "Phòng Nhân sự thêm hồ sơ" lấy từ ngày tạo; hồ sơ website do tài khoản API tạo nên không ghi tên người; mỗi quyết định là một Comment dạng "[stage]". Không bước nào có
+    ghi chú (người dùng chốt 25/12/2026); chữ sau thẻ (Comment cũ, tiêu đề email) chỉ xem được trong Desk."""
     first = {"at": _iso(a.creation), "by": None if a.thg_source == "website" else _user_name(a.owner),
-             "action": "received" if a.thg_source == "website" else "added"}
+             "action": "added"}
     out = [first]
     for c in frappe.get_all("Comment", filters={"reference_doctype": "Job Applicant", "reference_name": a.name,
                                                 "comment_type": "Comment"},
                             fields=["content", "comment_email", "owner", "creation"], order_by="creation asc"):
         m = APP_NOTE_RE.match(frappe.utils.strip_html(c.content or "").strip())
         if m:
-            out.append({"at": _iso(c.creation), "by": _user_name(c.owner), "action": m.group(1),
-                        "note": m.group(2).strip() or None})
+            out.append({"at": _iso(c.creation), "by": _user_name(c.owner), "action": m.group(1)})
     return out
 
 
@@ -3554,7 +3534,7 @@ def preview_applicant_email(name, decision, interview=None):
 
 
 @frappe.whitelist()
-def decide_applicant(name, decision, note="", interview=None, reviewer=None):
+def decide_applicant(name, decision, interview=None, reviewer=None):
     """reviewer: Employee cho ý kiến, chỉ dùng khi Đạt vòng hồ sơ mà tin chưa có ai (xem _applicant_reviewer)."""
     a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
     if not a:
@@ -3576,11 +3556,6 @@ def decide_applicant(name, decision, note="", interview=None, reviewer=None):
         ok = False
     if not ok:
         frappe.throw(_("Hồ sơ này đã được xử lý, hoặc bạn không có quyền với bước này"))
-    note = (note or "").strip()
-    if decision == "rejected" and not note and not v["canSendRejection"]:  # gửi thư từ chối: lý do Ban Giám đốc đã ghi
-        frappe.throw(_("Nhập lý do từ chối hồ sơ") if v["canApprove"] else _("Nhập lý do loại hồ sơ"))
-    if decision == "unfit" and not note:
-        frappe.throw(_("Ghi lý do chưa phù hợp cho Ban Giám đốc"))
     picked = _check_reviewer(reviewer) if decision == "shortlisted" and not assigned else None
     reviewer = assigned or picked
     slot = _parse_interview(interview) if decision == "interview" else None
@@ -3609,7 +3584,7 @@ def decide_applicant(name, decision, note="", interview=None, reviewer=None):
     _comment = lambda text: frappe.get_doc({  # noqa: E731
         "doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Job Applicant",
         "reference_name": name, "content": text}).insert(ignore_permissions=True)
-    _comment(f"[{action}] {note}".strip())
+    _comment(f"[{action}]")
 
     mail = _applicant_email(a, decision, slot) if sends_mail else None
     if mail:

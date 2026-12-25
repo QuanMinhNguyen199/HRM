@@ -1,7 +1,7 @@
 <script setup>
 // Phòng Nhân sự thêm hồ sơ nhận ngoài website (email, người giới thiệu) vào Job Applicant của Frappe HR.
 // Gọn lại cho điện thoại (23/12/2026): bốn mục bắt buộc hiện sẵn theo thứ tự Vị trí ứng tuyển, CV, Họ và tên, Email;
-// Số điện thoại, Nguồn hồ sơ, Ghi chú nằm trong mục thu gọn "Thêm thông tin (không bắt buộc)". Hồ sơ tạo ra có trạng
+// Số điện thoại, Nguồn hồ sơ, Thư ứng tuyển nằm trong mục thu gọn "Thêm thông tin (không bắt buộc)". Hồ sơ tạo ra có trạng
 // thái Mới; quyết định Đạt vòng hồ sơ vẫn làm khi sàng lọc.
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -231,7 +231,7 @@ async function submit() {
             <span v-if="err('referrer')" id="referrer-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('referrer') }}</span>
           </div>
           <div class="field">
-            <label class="field__label" for="note">Ghi chú</label>
+            <label class="field__label" for="note">Thư ứng tuyển</label>
             <textarea id="note" v-model="form.note" class="textarea" rows="3" maxlength="2000" />
           </div>
         </div>

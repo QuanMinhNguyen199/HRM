@@ -118,7 +118,7 @@ def on_requisition_update(doc, method=None):
     users = set(_perm_users("jobs.manage")) | {frappe.db.get_value("Employee", doc.requested_by, "user_id")}
     title = {"approved": "Ban Giám đốc đã duyệt đề nghị tuyển dụng",
              "rejected": "Đề nghị tuyển dụng bị từ chối", "on_hold": "Đề nghị tuyển dụng tạm hoãn"}[state]
-    emit(users, doc.doctype, doc.name, title, getattr(doc.flags, "thg_decision_note", None) or "",
+    emit(users, doc.doctype, doc.name, title,
          event=f"state:{state}:{doc.modified}")
 
 

@@ -82,9 +82,9 @@ class ApplicantFlowTests(unittest.TestCase):
             raise Refused(employee)
         return employee
 
-    def act(self, user, decision, note="ghi chú", **kw):
+    def act(self, user, decision, **kw):
         self.f.session.user = user
-        return self.env["decide_applicant"]("APP-1", decision, note, **kw)
+        return self.env["decide_applicant"]("APP-1", decision, **kw)
 
     def refuse(self, user, *decisions):
         for d in decisions:
@@ -123,8 +123,6 @@ class ApplicantFlowTests(unittest.TestCase):
     def test_director_rejection_waits_for_hr_to_send_the_letter(self):
         self.act("hr", "shortlisted")
         self.act("manager", "fit")
-        with self.assertRaises(Refused):
-            self.act("director", "rejected", " ")
         self.act("director", "rejected")
         self.assertEqual((self.app.thg_stage, self.app.status), ("declined", "Open"))
         self.assertFalse(self.mails)
@@ -134,9 +132,9 @@ class ApplicantFlowTests(unittest.TestCase):
         self.refuse("hr", "interview", "approved", "shortlisted", "hold")  # không đảo quyết định của Ban Giám đốc
         self.f.session.user = "hr"
         self.assertTrue(self.env["_applicant"](Row(self.app))["canSendRejection"])
-        self.act("hr", "rejected", "")
+        self.act("hr", "rejected")
         self.assertEqual((self.app.thg_stage, self.app.status), ("rejected", "Rejected"))
-        self.assertEqual([c.content for c in self.comments[2:]], ["[rejected_director] ghi chú", "[declined]", "[emailed] rejected"])
+        self.assertEqual([c.content for c in self.comments[2:]], ["[rejected_director]", "[declined]", "[emailed] rejected"])
         self.assertEqual((len(self.mails), self.mails[0].reply_to), (1, "hr@thg.example"))
         for c in self.comments:
             self.assertTrue(self.env["APP_NOTE_RE"].match(c.content))
@@ -192,6 +190,17 @@ class ApplicantFlowTests(unittest.TestCase):
             self.f.session.user = user
             with self.assertRaisesRegex(Refused, message):
                 create({})
+
+    def test_no_step_keeps_a_note(self):
+        self.act("hr", "hold")
+        self.act("hr", "shortlisted")
+        self.act("manager", "unfit")
+        self.act("director", "approved")
+        self.assertEqual([c.content for c in self.comments], ["[hold]", "[shortlisted]", "[unfit]", "[approved_director]"])
+
+    def test_hr_can_reject_at_screening_without_a_reason(self):
+        self.act("hr", "rejected")
+        self.assertEqual((self.app.thg_stage, len(self.mails)), ("rejected", 1))
 
     def test_contact_details_only_for_hr(self):
         self.app.update(thg_stage="reviewed", thg_opinion="fit")

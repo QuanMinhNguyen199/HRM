@@ -156,7 +156,7 @@ Ngoài mức tối thiểu trong CLAUDE.md chung:
   - Phòng Nhân sự thấy rõ PDF đang được xử lý, đã đăng, hay không đọc được và đang hiển thị dạng ảnh trang.
   - Nhân viên không bao giờ gặp màn tải file hay trình xem PDF ngoài app.
   - Danh sách khi chưa có bản tin nào có trạng thái rỗng.
-- **Luồng tuyển dụng:** đề nghị → Ban Giám đốc duyệt hoặc từ chối (từ chối bắt buộc ghi lý do) → Phòng Nhân sự tạo tin từ đề nghị → sửa → gỡ. Nhân viên thường không thấy nút đăng, sửa hay gỡ ở bất kỳ màn nào.
+- **Luồng tuyển dụng:** đề nghị → Ban Giám đốc duyệt hoặc từ chối (không ghi chú, không cần lý do, đổi ngày 25/12/2026) → Phòng Nhân sự tạo tin từ đề nghị → sửa → gỡ. Nhân viên thường không thấy nút đăng, sửa hay gỡ ở bất kỳ màn nào.
 - Mỗi màn chỉ có một kiểu nút chính. Trạng thái đơn không chỉ phân biệt bằng màu.
 - Không ghi số đếm `(n)` cạnh tên lựa chọn, tên chủ đề, nhãn tab hay tiêu đề mục. Đưa số vào câu gợi ý hoặc dòng meta. Chi tiết trong DESIGN.md, mục Do's and Don'ts.
 - Chưa có thiết bị thật thì nói rõ đã kiểm trên giả lập trình duyệt, chưa kiểm trên Safari iOS hay Chrome Android thật.

@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v39' // v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v41' // v41: bước đầu của hồ sơ ứng tuyển là Phòng Nhân sự thêm hồ sơ. v40: trưởng bộ phận và Ban Giám đốc không ghi chú khi xử lý hồ sơ ứng tuyển. v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -1627,7 +1627,9 @@ export async function scheduleExitInterview(id, at, place) {
 // tạo tin tuyển dụng từ đề nghị đã duyệt (người dùng chốt 24/12/2026).
 const REQ_UNRESOLVED = ['open', 'on_hold']
 const reqCanDecide = (r) => ['open', 'on_hold'].includes(r.status) && perm('requisitions.decide')
-const reqOut = (r) => ({ ...r, canDecide: reqCanDecide(r) })
+// Luồng tuyển dụng không có ghi chú ở bước nào (như _req_history, _applicant_history ở api.py).
+const plainSteps = (history) => history.map(({ at, by, action }) => ({ at, by, action }))
+const reqOut = (r) => ({ ...r, history: plainSteps(r.history), canDecide: reqCanDecide(r) })
 function visibleRequisitions() {
   if (perm('requisitions.decide') || perm('jobs.manage') || can('director')) return state.requisitions
   if (can('manager')) return state.requisitions.filter((r) => r.requestedBy === state.me.name || r.department === state.me.department)
@@ -1675,7 +1677,7 @@ export async function createRequisition(fields) {
   save()
   return clone(reqOut(r))
 }
-export async function decideRequisition(id, decision, note = '') {
+export async function decideRequisition(id, decision) {
   await delay(400, 700)
   const r = state.requisitions.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đề nghị')
@@ -1683,11 +1685,10 @@ export async function decideRequisition(id, decision, note = '') {
   if (!['approved', 'rejected'].includes(decision)) throw new Error('Quyết định không hợp lệ')
   if (!REQ_UNRESOLVED.includes(r.status)) throw new Error('Đề nghị này đã được xử lý')
   if (!reqCanDecide(r)) throw new Error('Đề nghị này không chờ bạn duyệt')
-  if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để trưởng bộ phận biết cần bổ sung gì')
   r.status = decision
-  r.history.push({ at: nowIso(), by: state.me.name, action: decision === 'approved' ? 'approved_director' : 'rejected_director', note: note.trim() || undefined })
+  r.history.push({ at: nowIso(), by: state.me.name, action: decision === 'approved' ? 'approved_director' : 'rejected_director' })
   const title = decision === 'rejected' ? 'Đề nghị tuyển dụng bị từ chối' : 'Ban Giám đốc đã duyệt đề nghị tuyển dụng'
-  demoNotify([state.personas.hr?.name, r.requestedBy], 'job', title, note.trim(),
+  demoNotify([state.personas.hr?.name, r.requestedBy], 'job', title, '',
     { name: 'requisition', params: { id: r.id } }, `requisition:${r.id}:${decision}:${nowIso()}`)
   save()
   return clone(reqOut(r))
@@ -1750,7 +1751,7 @@ function applicantOut(a, full = false) {
   }
   if (!full) return out
   return {
-    ...out, referrer: a.referrer, coverLetter: a.coverLetter, cv: a.cv, history: a.history,
+    ...out, referrer: a.referrer, coverLetter: a.coverLetter, cv: a.cv, history: plainSteps(a.history),
     reviewers: out.canScreen && !reviewer ? reviewerOptions() : [], jobOpen: canSeeJobs() && jobsSync().some((j) => j.id === a.jobId),
     ...(hr ? { email: a.email, phone: a.phone } : {}),
   }
@@ -1833,7 +1834,7 @@ function applicantRecipients(event, a) {
   if (event === 'reviewed') return permNames('applicants.decide')
   return [a.opinion ? reviewer : null, ...(event === 'interview' ? [] : permNames('applicants.manage'))]
 }
-export async function decideApplicant(id, decision, note = '', interview = null, reviewer = null) {
+export async function decideApplicant(id, decision, interview = null, reviewer = null) {
   await delay(400, 700)
   const a = (state.applicants ?? []).find((x) => x.id === id)
   if (!a) throw new Error('Không tìm thấy hồ sơ')
@@ -1845,8 +1846,6 @@ export async function decideApplicant(id, decision, note = '', interview = null,
   else if (v.canInvite) ok = decision === 'interview'
   else if (v.canSendRejection) ok = decision === 'rejected'
   if (!ok) throw new Error('Hồ sơ này đã được xử lý, hoặc bạn không có quyền với bước này')
-  if (decision === 'rejected' && !note.trim() && !v.canSendRejection) throw new Error(v.canApprove ? 'Nhập lý do từ chối hồ sơ' : 'Nhập lý do loại hồ sơ')
-  if (decision === 'unfit' && !note.trim()) throw new Error('Ghi lý do chưa phù hợp cho Ban Giám đốc')
   const picked = decision === 'shortlisted' && !reviewerOf(a) ? checkReviewer(reviewer) : null
   const slot = decision === 'interview' ? checkInterview(interview) : null
   const sendsMail = ['interview', 'rejected'].includes(decision) && !v.canApprove // Ban Giám đốc từ chối chưa gửi thư
@@ -1858,9 +1857,9 @@ export async function decideApplicant(id, decision, note = '', interview = null,
   a.stage = opinion ? 'reviewed' : v.canApprove && decision === 'rejected' ? 'declined' : decision
   const action = v.canApprove ? `${decision}_director` : v.canSendRejection ? 'declined' : decision
   if (slot) { a.interviewAt = slot.at; a.interviewPlace = slot.place }
-  a.history.push({ at, by: state.me.name, action, note: note.trim() || undefined })
+  a.history.push({ at, by: state.me.name, action })
   const mail = sendsMail ? applicantEmail(a, decision, slot) : null
-  if (mail) a.history.push({ at, by: state.me.name, action: 'emailed', note: mail.subject })
+  if (mail) a.history.push({ at, by: state.me.name, action: 'emailed' })
   // Hồ sơ bị loại hoặc tạm giữ ngay ở vòng sàng lọc chưa qua tay ai khác nên không báo.
   const event = a.stage === 'reviewed' ? 'reviewed' : action
   if (NOTIFY_APPLICANT[event]) {

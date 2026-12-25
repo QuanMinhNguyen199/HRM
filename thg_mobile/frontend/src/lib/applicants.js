@@ -33,7 +33,7 @@ export const SOURCE = {
 
 // Bước trong lịch sử xử lý hồ sơ.
 export const STEP = {
-  received: { label: 'Ứng viên nộp hồ sơ', tone: 'info' },
+  // Bước đầu của mọi hồ sơ, kể cả hồ sơ từ website (người dùng chốt 25/12/2026).
   added: { label: 'Phòng Nhân sự thêm hồ sơ', tone: 'info' },
   hold: { label: 'Phòng Nhân sự tạm giữ', tone: 'hold' },
   rejected: { label: 'Phòng Nhân sự loại', tone: 'rejected' },
@@ -44,7 +44,7 @@ export const STEP = {
   rejected_director: { label: 'Ban Giám đốc từ chối', tone: 'rejected' },
   declined: { label: 'Phòng Nhân sự từ chối ứng viên', tone: 'rejected' },
   interview: { label: 'Phòng Nhân sự mời phỏng vấn', tone: 'approved' },
-  emailed: { label: 'Gửi email cho ứng viên', tone: 'info' },
+  emailed: { label: 'Phòng Nhân sự gửi email cho ứng viên', tone: 'info' },
 }
 
 // Hồ sơ đang ở bước của người xem (gồm cả hồ sơ tạm giữ của Phòng Nhân sự).
