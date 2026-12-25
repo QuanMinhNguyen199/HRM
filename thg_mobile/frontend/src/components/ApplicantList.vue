@@ -1,7 +1,8 @@
 <script setup>
 // Danh sách hồ sơ ứng tuyển (Job Applicant) trong tab Quản lý → Tuyển dụng → Hồ sơ ứng tuyển.
-// Phòng Nhân sự sàng lọc và quyết định mọi hồ sơ; trưởng bộ phận chỉ thấy hồ sơ đã đạt vòng hồ sơ cho vị trí mình
-// đề nghị tuyển, và gửi ý kiến về Phòng Nhân sự.
+// Phòng Nhân sự và Ban Giám đốc thấy mọi hồ sơ; trưởng bộ phận chỉ thấy hồ sơ đã đạt vòng sàng lọc cho vị trí mình phụ trách.
+// Ba vai trò cùng một cách chia nhóm, trùng tên với danh sách đề nghị tuyển dụng (25/12/2026): Việc của bạn, Đang xét duyệt,
+// Lịch PV, và Đã loại mở bằng link.
 import { computed } from 'vue'
 import { ChevronRight, UserList } from '@/lib/icons.js'
 import States from '@/components/States.vue'
@@ -9,11 +10,11 @@ import StatusChip from '@/components/StatusChip.vue'
 import AlertText from '@/components/AlertText.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { useQueryState } from '@/composables/useQueryState.js'
-import { can } from '@/stores/session.js'
+import { can, session } from '@/stores/session.js'
 import { fmtPlainDateTime, isFutureLocal, relativeTime } from '@/lib/dates.js'
 import { initials } from '@/lib/format.js'
 import { isSeen } from '@/lib/seen.js'
-import { STAGE, OPINION, isTodo } from '@/lib/applicants.js'
+import { STAGE, OPINION, isMine, isTodo, stageWait } from '@/lib/applicants.js'
 
 const props = defineProps({
   items: { type: Array, default: null }, // null khi chưa tải xong
@@ -27,7 +28,8 @@ const isHr = can('applicants.manage') // Phòng Nhân sự, hoặc người đư
 const rows = computed(() => (props.items ?? []).filter((a) => !props.job || a.jobId === props.job))
 // Dòng người xem cần xử lý mà chưa mở thì có chấm "chưa xem".
 const todo = isTodo
-const TODO_ORDER = { reviewed: 0, new: 1, hold: 2 }
+// Phòng Nhân sự: hồ sơ Ban Giám đốc đã quyết định (mời phỏng vấn, gửi thư từ chối) trước, rồi hồ sơ mới, tạm giữ sau cùng.
+const MINE_ORDER = { reviewed: 0, approved: 0, declined: 0, shortlisted: 1, new: 2, hold: 3 }
 const unseen = (a) => todo(a) && !isSeen('applicant', a.id)
 // Lịch phỏng vấn ứng viên: sắp tới (gần nhất trước) rồi đã qua (mới nhất trước). Chỉ để xem, không có thao tác.
 const interviews = computed(() => rows.value.filter((a) => a.stage === 'interview'))
@@ -42,27 +44,13 @@ const schedule = computed(() => {
 const placeOf = (a) => [!props.job && a.jobTitle, a.interviewPlace].filter(Boolean).join(' · ')
 const groups = computed(() => {
   const r = rows.value
-  if (isHr) {
-    return [
-      // Ba nhóm, vừa một hàng ở 360px (14/12/2026: gộp "Sàng lọc" và "Có ý kiến" vì đều là việc của Phòng Nhân sự,
-      // và "Có ý kiến" với "Chờ ý kiến" gần như trùng chữ). Chip trên từng dòng phân biệt Mới, Tạm giữ, ý kiến.
-      // Hồ sơ đã có ý kiến (sẵn sàng quyết định) lên trước, rồi hồ sơ mới, rồi tạm giữ.
-      { key: 'todo', title: 'Cần xử lý', rows: r.filter((a) => ['reviewed', 'new', 'hold'].includes(a.stage)).sort((a, b) => TODO_ORDER[a.stage] - TODO_ORDER[b.stage]),
-        empty: 'Không có hồ sơ mới, tạm giữ hoặc đã có ý kiến trưởng bộ phận.' },
-      { key: 'wait', title: 'Chờ ý kiến', rows: r.filter((a) => a.stage === 'shortlisted'),
-        empty: 'Không có hồ sơ chờ trưởng bộ phận cho ý kiến.' },
-      // 15/12/2026: "Đã xử lý" tách thành Lịch phỏng vấn (chỉ để xem thông tin lịch đã gửi) và Đã loại.
-      { key: 'schedule', title: 'Lịch phỏng vấn', short: 'Lịch PV', rows: interviews.value, empty: 'Chưa mời ứng viên nào phỏng vấn.' },
-      // 16/12/2026: Đã loại không nằm trong hàng chip (ít khi mở); mở bằng link "Đã loại" bên phải tiêu đề nhóm.
-      { key: 'rejected', title: 'Đã loại', rows: r.filter((a) => a.stage === 'rejected'), archive: true },
-    ]
-  }
   return [
-    // Nhãn chip ngắn (short) để ba chip vừa một hàng ở 375px; tiêu đề đầy đủ vẫn có cho trình đọc màn hình.
-    { key: 'review', title: 'Cần bạn cho ý kiến', short: 'Cần ý kiến', rows: r.filter((a) => a.canReview), empty: 'Không có ứng viên nào chờ bạn.' },
-    { key: 'sent', title: 'Đã gửi ý kiến', short: 'Đã gửi', rows: r.filter((a) => a.stage !== 'shortlisted') },
-    // Trưởng bộ phận cũng xem được lịch phỏng vấn của ứng viên trong phạm vi mình.
-    { key: 'schedule', title: 'Lịch phỏng vấn', short: 'Lịch PV', rows: interviews.value, empty: 'Chưa có ứng viên nào được mời phỏng vấn.' },
+    { key: 'mine', title: 'Việc của bạn', rows: r.filter(isMine).sort((a, b) => MINE_ORDER[a.stage] - MINE_ORDER[b.stage]), empty: 'Không có việc cần làm.' },
+    { key: 'open', title: 'Đang xét duyệt', short: 'Đang xét', rows: r.filter((a) => !isMine(a) && stageWait(a.stage)) },
+    // 15/12/2026: chỉ để xem thông tin lịch đã gửi.
+    { key: 'schedule', title: 'Lịch phỏng vấn', short: 'Lịch PV', rows: interviews.value },
+    // 16/12/2026: Đã loại không nằm trong hàng chip (ít khi mở); mở bằng link "Đã loại" bên phải tiêu đề nhóm.
+    { key: 'rejected', title: 'Đã loại', rows: r.filter((a) => a.stage === 'rejected'), archive: true },
   ]
 })
 const visibleGroups = computed(() => groups.value.filter((g, i) => g.rows.length || (i === 0 && rows.value.length)))
@@ -75,18 +63,22 @@ const archive = computed(() => visibleGroups.value.find((g) => g.archive && g.ro
 // Nhóm đang mở đã có chip được chọn ở trên thì tiêu đề nhóm chỉ còn cho trình đọc màn hình (không lặp chữ).
 const scheduleHead = computed(() => current.value?.key === 'schedule' && schedule.value.length > 0)
 const titleIsChip = computed(() => chipOptions.value.length > 1 && chipOptions.value.some((o) => o.value === view.value))
-// Nhãn trên dòng: ở "Cần xử lý" nói hồ sơ đang ở đâu (Mới, Tạm giữ, hoặc ý kiến của trưởng bộ phận); ở nhóm khác chỉ
-// gắn cho kết quả đã có.
+// Nhãn trên dòng chỉ có ở "Việc của bạn": Ban Giám đốc thấy ý kiến của trưởng bộ phận, Phòng Nhân sự thấy việc phải làm (sàng
+// lọc, mời phỏng vấn, gửi thư từ chối, tạm giữ). Trưởng bộ phận chỉ có một loại việc nên không cần nhãn.
 const chipOf = (g, a) => {
-  if (g.key === 'todo') return a.stage === 'reviewed' ? OPINION[a.opinion] : STAGE[a.stage]
-  // Hồ sơ còn chờ Phòng Nhân sự thì ghi ở dòng meta; nhãn chỉ dành cho kết quả đã có.
-  if (g.key === 'sent') return a.stage === 'reviewed' ? null : STAGE[a.stage]
-  return a.stage === 'hold' ? STAGE[a.stage] : null
+  if (g.key !== 'mine' || a.canReview) return null
+  if (a.canApprove) return OPINION[a.opinion] ?? null
+  return { tone: STAGE[a.stage].shortTone ?? STAGE[a.stage].tone, label: STAGE[a.stage].short }
 }
+const lower = (t) => t.replace(/^./, (c) => c.toLowerCase())
 const metaOf = (g, a) => {
-  if (g.key === 'wait') return `Chờ ${a.reviewer} cho ý kiến`
-  if (g.key === 'todo' && a.stage === 'reviewed') return `Ý kiến của ${a.reviewer}`
-  if (g.key === 'sent' && a.opinion) return `Bạn thấy ${OPINION[a.opinion].label.toLowerCase()}${a.stage === 'reviewed' ? ' · chờ Phòng Nhân sự' : ''}`
+  // Bước đang chờ cùng chữ với chip và Quá trình xử lý ở màn chi tiết.
+  const wait = g.key === 'open' ? stageWait(a.stage) : ''
+  if (a.opinion && a.reviewer === session.me?.name) return [`Bạn thấy ${lower(OPINION[a.opinion].label)}`, wait && lower(wait)].filter(Boolean).join(' · ')
+  if (wait) return a.stage === 'shortlisted' && a.reviewer ? `${wait} · ${a.reviewer.replaceAll(' ', '\u00A0')}` : wait
+  if (a.canApprove && a.opinion) return `Ý kiến của ${a.reviewer}`
+  // Ban Giám đốc đã quyết định: nhãn ghi kết quả, dòng này ghi việc Phòng Nhân sự phải làm.
+  if (g.key === 'mine' && STAGE[a.stage].todo) return STAGE[a.stage].todo
   // Chỉ ghi thời gian nộp (người dùng 22/12/2026): ứng viên tự nộp qua website, nguồn gần như luôn giống nhau.
   return `Nộp ${relativeTime(a.appliedAt)}`
 }
@@ -106,7 +98,7 @@ const jobTitle = computed(() => rows.value[0]?.jobTitle)
     <States
       v-if="!rows.length"
       :icon="UserList"
-      :title="isHr ? (job ? 'Tin này chưa có hồ sơ nào' : 'Chưa có hồ sơ ứng tuyển nào') : 'Chưa có ứng viên nào cần bạn xem'"
+      :title="job ? 'Tin này chưa có hồ sơ nào' : 'Chưa có hồ sơ ứng tuyển nào'"
       :text="isHr ? 'Bấm + để thêm hồ sơ từ email hoặc người giới thiệu.' : ''"
     />
     <template v-else>

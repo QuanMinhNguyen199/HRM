@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v37' // v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v39' // v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -194,7 +194,8 @@ export async function getHome() {
     approvalsPending: approvalRows().filter((r) => r.status === 'open').length,
     // Tạm hoãn không tính là việc cần làm. Ban Giám đốc đếm đề nghị đã qua Phòng Nhân sự.
     requisitionsPending: state.requisitions.filter((r) => reqCanDecide(r)).length,
-    applicantsNew: perm('applicants.manage') ? (state.applicants ?? []).filter((a) => ['new', 'reviewed'].includes(a.stage)).length : 0,
+    applicantsNew: perm('applicants.manage') ? (state.applicants ?? []).filter((a) => ['new', 'approved', 'declined'].includes(a.stage)).length : 0,
+    applicantsToDecide: perm('applicants.decide') ? (state.applicants ?? []).filter((a) => a.stage === 'reviewed').length : 0,
     applicantsToReview: visibleApplicants().filter((a) => applicantOut(a).canReview).length,
     feedbackPending: myTasks().filter((t) => t.status === 'pending').length,
     resignationsPending: resList().filter((r) => resCanView(r) && r.employee.id !== state.me.id && resCanDecide(r)).length,
@@ -1326,7 +1327,7 @@ function reviewerOptions() {
     { id: m.id, name: m.name, department: m.department, designation: m.designation },
     { id: 'GEO-DEMO-41', name: 'Ngô Thanh Bình', department: 'Data Platform', designation: 'Trưởng nhóm Data Platform' },
     { id: 'GEO-DEMO-42', name: 'Đinh Hải Yến', department: 'Kinh doanh', designation: 'Trưởng phòng Kinh doanh' },
-  ]
+  ].filter((r) => !permNames('applicants.decide').includes(r.name)) // người duyệt không cho ý kiến, như api.py
 }
 const reviewerName = (id) => reviewerOptions().find((r) => r.id === id)?.name ?? null
 function jobsSync() {
@@ -1340,12 +1341,14 @@ function jobsSync() {
 async function listJobsInternal() {
   return jobsSync()
 }
+// Ban Giám đốc chỉ duyệt, không cho ý kiến, kể cả khi là người gửi đề nghị cũ (như _job_reviewer ở api.py).
+const notDecider = (name) => (name && !permNames('applicants.decide').includes(name) ? name : null)
 // Người cho ý kiến hồ sơ của một tin: người Phòng Nhân sự chọn trên tin, nếu không chọn thì là người gửi đề nghị tuyển dụng.
 function jobReviewer(j) {
   if (!j) return null
-  if (j.reviewerId) return reviewerName(j.reviewerId)
+  if (j.reviewerId && reviewerName(j.reviewerId)) return reviewerName(j.reviewerId)
   const req = state.requisitions.find((r) => r.jobId === j.id || r.id === j.requisitionId)
-  return req?.requestedBy ?? null
+  return notDecider(req?.requestedBy)
 }
 export async function listJobs() {
   await delay()
@@ -1358,7 +1361,8 @@ export async function getJob(id) {
   const j = (await listJobsInternal()).find((x) => x.id === id)
   if (!j) throw new Error('Tin tuyển dụng này đã được gỡ')
   const requisition = state.requisitions.find((r) => r.jobId === id)
-  return clone({ ...j, requisitionId: requisition?.id ?? j.requisitionId ?? null, reviewerId: j.reviewerId ?? null, reviewer: jobReviewer(j) })
+  const requisitionId = requisition?.id ?? j.requisitionId ?? null
+  return clone({ ...j, requisitionId, canOpenRequisition: canOpenRequisition(requisitionId), reviewerId: j.reviewerId ?? null, reviewer: jobReviewer(j) })
 }
 export async function getJobFormOptions() {
   await delay(120, 220)
@@ -1368,7 +1372,7 @@ export async function getJobFormOptions() {
   return clone({ departments: state.departments, designations: state.designations, locations: state.locations, reviewers: reviewerOptions(), applyText })
 }
 function checkReviewer(id) {
-  if (!id) return null
+  if (!id) throw new Error('Chọn trưởng bộ phận cho ý kiến hồ sơ')
   if (!reviewerName(id)) throw new Error('Không tìm thấy trưởng bộ phận đã chọn. Chọn lại người cho ý kiến.')
   return id
 }
@@ -1619,7 +1623,7 @@ export async function scheduleExitInterview(id, at, place) {
 }
 
 // ---------- Đề nghị tuyển dụng ----------
-// Trưởng bộ phận gửi, Ban Giám đốc (quyền requisitions.decide) duyệt, tạm hoãn hoặc từ chối, Phòng Nhân sự (jobs.manage)
+// Trưởng bộ phận gửi, Ban Giám đốc (quyền requisitions.decide) duyệt hoặc từ chối, Phòng Nhân sự (jobs.manage)
 // tạo tin tuyển dụng từ đề nghị đã duyệt (người dùng chốt 24/12/2026).
 const REQ_UNRESOLVED = ['open', 'on_hold']
 const reqCanDecide = (r) => ['open', 'on_hold'].includes(r.status) && perm('requisitions.decide')
@@ -1628,6 +1632,9 @@ function visibleRequisitions() {
   if (perm('requisitions.decide') || perm('jobs.manage') || can('director')) return state.requisitions
   if (can('manager')) return state.requisitions.filter((r) => r.requestedBy === state.me.name || r.department === state.me.department)
   return []
+}
+function canOpenRequisition(id) {
+  return !!id && visibleRequisitions().some((r) => r.id === id)
 }
 export async function listRequisitions() {
   await delay()
@@ -1644,6 +1651,7 @@ export async function getRequisition(id) {
 }
 export async function createRequisition(fields) {
   requireRole('manager', 'Chỉ trưởng bộ phận được gửi đề nghị tuyển dụng')
+  if (can('director') || perm('requisitions.decide')) throw new Error('Ban Giám đốc duyệt đề nghị tuyển dụng, không gửi đề nghị')
   await delay(400, 700)
   if (!fields.designation || !fields.positions || !fields.reason?.trim()) throw new Error('Còn thiếu vị trí, số lượng hoặc lý do')
   const createdAt = nowIso()
@@ -1712,26 +1720,30 @@ export async function markRequisitionFilled(id, { unpublish = true } = {}) {
 }
 
 // ---------- Hồ sơ ứng tuyển (Job Applicant) ----------
-// Phòng Nhân sự sàng lọc: Đạt vòng hồ sơ, Tạm giữ hoặc Loại. Hồ sơ đạt chuyển cho người gửi đề nghị tuyển dụng
-// của vị trí đó xem và gửi ý kiến (Phù hợp / Chưa phù hợp) về Phòng Nhân sự. Chỉ Phòng Nhân sự quyết định mời
-// phỏng vấn hay loại. Tin do Phòng Nhân sự tự tạo (không có đề nghị) thì Phòng Nhân sự chọn trưởng bộ phận cho ý kiến
-// ngay trên tin; không chọn ai thì Phòng Nhân sự quyết định luôn, không qua trưởng bộ phận.
-// Khi Phòng Nhân sự mời phỏng vấn hoặc loại, app gửi email theo mẫu cho ứng viên và báo cho trưởng bộ phận
-// (người dùng chốt ngày 11/12/2026). Bản minh họa không gửi email thật, chỉ ghi vào lịch sử hồ sơ.
-const reviewerOf = (a) => jobReviewer(jobsSync().find((j) => j.id === a.jobId)) ?? state.requisitions.find((r) => r.id === a.requisitionId)?.requestedBy ?? null
+// Giống api.py (người dùng chốt 25/12/2026). Phòng Nhân sự sàng lọc: Đạt vòng hồ sơ, Tạm giữ hoặc Loại. Trưởng bộ phận của vị
+// trí (người gửi đề nghị, hoặc người chọn trên tin) cho ý kiến. Ban Giám đốc duyệt hoặc từ chối, rồi Phòng Nhân sự
+// mời phỏng vấn (đã duyệt) hoặc gửi thư từ chối (bị từ chối).
+// Bước ý kiến không bỏ qua được: tin cũ hoặc hồ sơ không gắn tin chưa có người cho ý kiến thì Phòng Nhân sự chọn khi bấm Đạt
+// vòng hồ sơ (a.reviewerId). Ban Giám đốc chỉ duyệt, không cho ý kiến.
+// Mọi email theo mẫu cho ứng viên đều do Phòng Nhân sự bấm gửi. Bản minh họa không gửi email thật, chỉ ghi vào
+// lịch sử hồ sơ.
+const reviewerOf = (a) => jobReviewer(jobsSync().find((j) => j.id === a.jobId)) ?? notDecider(state.requisitions.find((r) => r.id === a.requisitionId)?.requestedBy) ?? (a.reviewerId ? reviewerName(a.reviewerId) : null)
+// Tên người có một quyền, để gửi thông báo và biết người cho ý kiến có phải người duyệt không (như _perm_users ở api.py).
+const permNames = (key) => state.directory.filter((e) => permsFor(effectiveRoles(e), e.overrides).includes(key)).map((e) => e.name)
 function visibleApplicants() {
-  if (perm('applicants.manage')) return state.applicants ?? []
+  if (perm('applicants.manage') || perm('applicants.decide')) return state.applicants ?? []
   // Trưởng bộ phận thấy hồ sơ đang chờ mình và hồ sơ mình đã cho ý kiến.
   if (can('manager')) return (state.applicants ?? []).filter((a) => reviewerOf(a) === state.me.name && (a.stage === 'shortlisted' || a.opinion))
   return []
 }
-// Trưởng bộ phận không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên.
+// Trưởng bộ phận và Ban Giám đốc không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên.
 function applicantOut(a, full = false) {
   const hr = perm('applicants.manage')
   const reviewer = reviewerOf(a)
   const out = {
     id: a.id, name: a.name, jobId: a.jobId, jobTitle: a.jobTitle, stage: a.stage, source: a.source, appliedAt: a.appliedAt,
-    reviewer, opinion: a.opinion ?? null, canScreen: hr && ['new', 'hold', 'reviewed'].includes(a.stage),
+    reviewer, opinion: a.opinion ?? null, canScreen: hr && ['new', 'hold'].includes(a.stage),
+    canApprove: a.stage === 'reviewed' && perm('applicants.decide'), canInvite: hr && a.stage === 'approved', canSendRejection: hr && a.stage === 'declined',
     canReview: !!reviewer && reviewer === state.me.name && a.stage === 'shortlisted',
     // Lịch phỏng vấn có cả trong danh sách (nhóm Lịch phỏng vấn), như api.py.
     interviewAt: a.interviewAt ?? null, interviewPlace: a.interviewPlace ?? '',
@@ -1739,6 +1751,7 @@ function applicantOut(a, full = false) {
   if (!full) return out
   return {
     ...out, referrer: a.referrer, coverLetter: a.coverLetter, cv: a.cv, history: a.history,
+    reviewers: out.canScreen && !reviewer ? reviewerOptions() : [], jobOpen: canSeeJobs() && jobsSync().some((j) => j.id === a.jobId),
     ...(hr ? { email: a.email, phone: a.phone } : {}),
   }
 }
@@ -1806,42 +1819,53 @@ export async function previewApplicantEmail(id, decision, interview = null) {
   if (!mail) throw new Error('Bước này không gửi email cho ứng viên')
   return clone(mail)
 }
-const NOTIFY_REVIEWER = {
-  shortlisted: (a) => ({ title: 'Hồ sơ ứng tuyển cần ý kiến của bạn', body: `${a.name} · ${a.jobTitle}` }),
-  interview: (a) => ({ title: 'Phòng Nhân sự đã mời phỏng vấn', body: `${a.name} · ${a.jobTitle}` }),
-  rejected: (a) => ({ title: 'Phòng Nhân sự đã loại hồ sơ', body: `${a.name} · ${a.jobTitle}` }),
+// Báo người làm bước kế tiếp, và kết quả cho người đã tham gia (như APP_NOTIFY, _applicant_recipients ở api.py).
+const NOTIFY_APPLICANT = {
+  shortlisted: 'Hồ sơ ứng tuyển cần ý kiến của bạn',
+  reviewed: 'Hồ sơ ứng tuyển chờ Ban Giám đốc duyệt',
+  approved_director: 'Ban Giám đốc đã duyệt hồ sơ ứng tuyển',
+  rejected_director: 'Ban Giám đốc từ chối hồ sơ ứng tuyển',
+  interview: 'Phòng Nhân sự đã mời phỏng vấn',
 }
-export async function decideApplicant(id, decision, note = '', interview = null) {
+function applicantRecipients(event, a) {
+  const reviewer = reviewerOf(a)
+  if (event === 'shortlisted') return [reviewer]
+  if (event === 'reviewed') return permNames('applicants.decide')
+  return [a.opinion ? reviewer : null, ...(event === 'interview' ? [] : permNames('applicants.manage'))]
+}
+export async function decideApplicant(id, decision, note = '', interview = null, reviewer = null) {
   await delay(400, 700)
   const a = (state.applicants ?? []).find((x) => x.id === id)
   if (!a) throw new Error('Không tìm thấy hồ sơ')
   const v = applicantOut(a)
-  const reviewer = reviewerOf(a)
   let ok = false
-  if (v.canScreen) {
-    // Hồ sơ chưa qua trưởng bộ phận thì "đạt" là chuyển cho trưởng bộ phận; đã có ý kiến (hoặc không có ai xem) thì mời phỏng vấn.
-    const pass = reviewer && a.stage !== 'reviewed' ? 'shortlisted' : 'interview'
-    ok = decision === 'rejected' || (decision === 'hold' && a.stage === 'new') || decision === pass
-  } else if (v.canReview) ok = decision === 'fit' || decision === 'unfit'
+  if (v.canScreen) ok = ['shortlisted', 'rejected'].includes(decision) || (decision === 'hold' && a.stage === 'new')
+  else if (v.canReview) ok = ['fit', 'unfit'].includes(decision)
+  else if (v.canApprove) ok = ['approved', 'rejected'].includes(decision)
+  else if (v.canInvite) ok = decision === 'interview'
+  else if (v.canSendRejection) ok = decision === 'rejected'
   if (!ok) throw new Error('Hồ sơ này đã được xử lý, hoặc bạn không có quyền với bước này')
-  if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do loại hồ sơ')
-  if (decision === 'unfit' && !note.trim()) throw new Error('Ghi lý do chưa phù hợp cho Phòng Nhân sự')
+  if (decision === 'rejected' && !note.trim() && !v.canSendRejection) throw new Error(v.canApprove ? 'Nhập lý do từ chối hồ sơ' : 'Nhập lý do loại hồ sơ')
+  if (decision === 'unfit' && !note.trim()) throw new Error('Ghi lý do chưa phù hợp cho Ban Giám đốc')
+  const picked = decision === 'shortlisted' && !reviewerOf(a) ? checkReviewer(reviewer) : null
   const slot = decision === 'interview' ? checkInterview(interview) : null
-  if ((decision === 'interview' || decision === 'rejected') && !a.email) throw new Error('Hồ sơ chưa có email, không gửi được thư cho ứng viên')
+  const sendsMail = ['interview', 'rejected'].includes(decision) && !v.canApprove // Ban Giám đốc từ chối chưa gửi thư
+  if (sendsMail && !a.email) throw new Error('Hồ sơ chưa có email, không gửi được thư cho ứng viên')
   const at = nowIso()
-  if (decision === 'fit' || decision === 'unfit') {
-    a.opinion = decision
-    a.stage = 'reviewed'
-  } else a.stage = decision
+  const opinion = decision === 'fit' || decision === 'unfit'
+  if (opinion) a.opinion = decision
+  if (picked) a.reviewerId = picked
+  a.stage = opinion ? 'reviewed' : v.canApprove && decision === 'rejected' ? 'declined' : decision
+  const action = v.canApprove ? `${decision}_director` : v.canSendRejection ? 'declined' : decision
   if (slot) { a.interviewAt = slot.at; a.interviewPlace = slot.place }
-  a.history.push({ at, by: state.me.name, action: decision, note: note.trim() || undefined })
-  const mail = applicantEmail(a, decision, slot)
+  a.history.push({ at, by: state.me.name, action, note: note.trim() || undefined })
+  const mail = sendsMail ? applicantEmail(a, decision, slot) : null
   if (mail) a.history.push({ at, by: state.me.name, action: 'emailed', note: mail.subject })
-  // Chỉ báo hồ sơ trưởng bộ phận được xem: vừa chuyển cho họ, hoặc đã có ý kiến của họ.
-  // Hồ sơ bị loại ngay ở vòng sàng lọc chưa qua tay trưởng bộ phận nên không báo.
-  const msg = NOTIFY_REVIEWER[decision]
-  if (reviewer && msg && (decision === 'shortlisted' || a.opinion)) {
-    state.notifications.unshift({ id: `n-${a.id}-${Date.now().toString(36)}`, kind: 'applicant', ...msg(a), at, read: false, recipient: reviewer, to: { name: 'applicant', params: { id: a.id } } })
+  // Hồ sơ bị loại hoặc tạm giữ ngay ở vòng sàng lọc chưa qua tay ai khác nên không báo.
+  const event = a.stage === 'reviewed' ? 'reviewed' : action
+  if (NOTIFY_APPLICANT[event]) {
+    demoNotify(applicantRecipients(event, a).filter((n) => n !== state.me.name), 'applicant', NOTIFY_APPLICANT[event], `${a.name} · ${a.jobTitle}`,
+      { name: 'applicant', params: { id: a.id } }, `applicant:${a.id}:${event}:${at}`)
   }
   save()
   return clone(applicantOut(a, true))

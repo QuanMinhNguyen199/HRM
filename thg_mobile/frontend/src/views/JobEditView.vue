@@ -79,8 +79,9 @@ async function load() {
         positions: job.positions ?? '', deadline: job.deadline ?? '', summary: job.summary ?? '',
         ...splitSections(job.sections),
         requisitionId: job.requisitionId ?? null,
-        // Tin cũ từ đề nghị chưa lưu người chọn: hiện người đang cho ý kiến (người gửi đề nghị) trong ô chọn.
-        reviewerId: job.reviewerId ?? (job.requisitionId ? reviewerIdByName(job.reviewer) : null),
+        // Tin cũ từ đề nghị chưa lưu người chọn: hiện người đang cho ý kiến (người gửi đề nghị). Người không còn trong
+        // danh sách thì để trống để chọn lại.
+        reviewerId: o.reviewers.find((r) => r.id === job.reviewerId)?.id ?? reviewerIdByName(job.reviewer),
       })
     } else if (req) {
       Object.assign(form, {
@@ -105,6 +106,7 @@ function validate() {
   if (!form.department) errors.department = 'Chọn bộ phận.'
   if (!form.location.trim()) errors.location = 'Nhập địa điểm làm việc.'
   if (form.positions !== '' && !(Number(form.positions) >= 1)) errors.positions = 'Số lượng phải từ 1 trở lên.'
+  if (!form.reviewerId) errors.reviewer = 'Chọn trưởng bộ phận cho ý kiến hồ sơ.'
   for (const f of FIELDS) if (f.required && !form.body[f.key].trim()) errors[f.key] = `Nhập ${f.heading.toLowerCase()}.`
   return Object.keys(errors).length === 0
 }
@@ -157,9 +159,11 @@ const reviewers = computed(() => {
   const list = opts.value?.reviewers ?? []
   return [...list.filter((r) => r.department === form.department), ...list.filter((r) => r.department !== form.department)]
 })
-// Người cho ý kiến hồ sơ (người dùng chốt 23/12/2026): vẫn là ô chọn như mọi ô khác. Tin từ đề nghị chọn sẵn trưởng bộ
-// phận gửi đề nghị và không có lựa chọn Phòng Nhân sự; tin tự tạo mặc định Phòng Nhân sự (tự sàng lọc).
+// Người cho ý kiến hồ sơ: bắt buộc, vì hồ sơ đạt sàng lọc luôn qua trưởng bộ phận rồi mới tới Ban Giám đốc (người dùng chốt
+// 25/12/2026). Tin từ đề nghị chọn sẵn trưởng bộ phận gửi đề nghị; tin tự tạo thì Phòng Nhân sự chọn.
 const reviewerIdByName = (name) => (opts.value?.reviewers ?? []).find((r) => r.name === name)?.id ?? null
+// Bộ phận của tin cũ không còn trong danh sách vẫn hiện, để ô không bị trống.
+const departments = computed(() => [...new Set([...(opts.value?.departments ?? []), form.department])].filter(Boolean))
 const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } : { name: 'manage-hiring', query: { xem: 'tin-dang' } }))
 </script>
 
@@ -188,7 +192,7 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
           <label class="field__label" for="department">Bộ phận <span class="field__req" aria-hidden="true">*</span></label>
           <select id="department" v-model="form.department" class="select" required :aria-invalid="!!err('department') || undefined" aria-describedby="department-err" @change="clearErr('department')">
             <option value="" disabled>Chọn bộ phận</option>
-            <option v-for="d in opts.departments" :key="d" :value="d">{{ d }}</option>
+            <option v-for="d in departments" :key="d" :value="d">{{ d }}</option>
           </select>
           <span v-if="err('department')" id="department-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('department') }}</span>
         </div>
@@ -217,11 +221,12 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
 
       <div class="form-card">
         <div class="field">
-          <label class="field__label" for="reviewer">Trưởng bộ phận cho ý kiến hồ sơ</label>
-          <select id="reviewer" v-model="form.reviewerId" class="select">
-            <option v-if="!form.requisitionId || !form.reviewerId" :value="null">Phòng Nhân sự</option>
+          <label class="field__label" for="reviewer">Trưởng bộ phận cho ý kiến hồ sơ <span class="field__req" aria-hidden="true">*</span></label>
+          <select id="reviewer" v-model="form.reviewerId" class="select" required :aria-invalid="!!err('reviewer') || undefined" aria-describedby="reviewer-err" @change="clearErr('reviewer')">
+            <option :value="null" disabled>Chọn trưởng bộ phận</option>
             <option v-for="r in reviewers" :key="r.id" :value="r.id">{{ r.name }} · {{ r.department }}</option>
           </select>
+          <span v-if="err('reviewer')" id="reviewer-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reviewer') }}</span>
         </div>
       </div>
 

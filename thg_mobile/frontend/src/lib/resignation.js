@@ -42,9 +42,9 @@ export function earliestLastDay(contract, from) {
 }
 
 export const RES_STATUS = {
-  pending_manager: { label: 'Chờ trưởng bộ phận', tone: 'pending' },
-  pending_hr: { label: 'Chờ Phòng Nhân sự', tone: 'pending' },
-  pending_director: { label: 'Chờ Ban Giám đốc', tone: 'pending' },
+  pending_manager: { label: 'Chờ trưởng bộ phận duyệt', tone: 'pending' },
+  pending_hr: { label: 'Chờ Phòng Nhân sự duyệt', tone: 'pending' },
+  pending_director: { label: 'Chờ Ban Giám đốc duyệt', tone: 'pending' },
   approved: { label: 'Đã duyệt', tone: 'approved' },
   rejected: { label: 'Từ chối', tone: 'rejected' },
   withdrawn: { label: 'Đã rút', tone: 'neutral' },
@@ -56,12 +56,18 @@ export const RES_STEPS = [
   { status: 'pending_director', action: 'approved_director', who: 'Ban Giám đốc' },
 ]
 export const RES_ACTION = {
-  submitted: 'Gửi đơn',
+  submitted: 'Nhân viên gửi đơn',
   approved_manager: 'Trưởng bộ phận duyệt',
   approved_hr: 'Phòng Nhân sự duyệt',
   approved_director: 'Ban Giám đốc duyệt',
   rejected: 'Từ chối',
-  withdrawn: 'Rút đơn',
+  withdrawn: 'Nhân viên rút đơn',
+}
+// Vai trò của người từ chối: bước kế sau bước duyệt gần nhất. Đơn không qua trưởng bộ phận thì bắt đầu ở Phòng Nhân sự.
+export function resRejectedBy(history, hasManagerStep) {
+  const done = history.map((h) => h.action)
+  if (done.includes('approved_hr')) return 'Ban Giám đốc'
+  return done.includes('approved_manager') || !hasManagerStep ? 'Phòng Nhân sự' : 'Trưởng bộ phận'
 }
 // Bàn giao tài sản, tài chính sau khi duyệt. Mục mẫu theo ví dụ của người dùng; Phòng Nhân sự sửa được trong Desk.
 export const CLEARANCE_DEFAULT = [

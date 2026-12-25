@@ -30,7 +30,7 @@ const isDirty = () => !!(form.position.trim() || form.name || form.email || form
 const guard = useFormGuard('draft-applicant', form, { isDirty, restoredMessage: 'Đã khôi phục hồ sơ bạn đang nhập dở. Chọn lại file CV.' })
 
 // Vị trí: gõ tự do hoặc chọn gợi ý từ tin đang đăng (người dùng 11/12/2026). Gõ trùng tên một tin thì hồ sơ gắn
-// với tin đó (trưởng bộ phận của tin cho ý kiến); không trùng thì lưu tên vị trí, Phòng Nhân sự tự sàng lọc.
+// với tin đó (trưởng bộ phận của tin cho ý kiến); không trùng thì lưu tên vị trí, Phòng Nhân sự chọn trưởng bộ phận khi sàng lọc.
 const norm = (t) => t.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')
 const matched = computed(() => (jobs.value ?? []).find((j) => norm(j.title) === norm(form.position)))
 const jobTitles = computed(() => (jobs.value ?? []).map((j) => j.title))

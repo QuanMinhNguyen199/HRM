@@ -125,7 +125,7 @@
    "fieldtype": "Link",
    "options": "Employee",
    "label": "Trưởng bộ phận cho ý kiến hồ sơ",
-   "description": "Để trống: người gửi đề nghị tuyển dụng (nếu có) cho ý kiến; tin không có đề nghị thì Phòng Nhân sự tự sàng lọc."
+   "description": "Bắt buộc khi đăng tin trên app. Tin cũ để trống: người gửi đề nghị tuyển dụng cho ý kiến; không có đề nghị thì Phòng Nhân sự chọn khi sàng lọc hồ sơ."
   }
  ],
  "permissions": [

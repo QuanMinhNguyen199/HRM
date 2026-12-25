@@ -34,10 +34,11 @@ const tasks = computed(() => {
   // Mỗi dòng mở đúng nhóm "Việc của bạn" của danh sách, không mở trang chung.
   const hiringTodo = { name: 'manage-hiring', query: { nhom: 'mine' } }
   const resTodo = { name: 'manage-resignations', query: { nhom: 'todo' } }
-  if (d.requisitionsPending) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ duyệt' })
-  if (d.requisitionsUnposted) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsUnposted, title: 'đề nghị tuyển dụng chờ đăng tin' })
+  if (d.requisitionsPending) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsPending, title: 'đề nghị tuyển dụng chờ bạn duyệt' })
+  if (d.requisitionsUnposted) list.push({ to: hiringTodo, icon: UserPlus, count: d.requisitionsUnposted, title: 'đề nghị tuyển dụng chờ bạn đăng tin' })
   if (d.applicantsNew) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsNew, title: 'hồ sơ ứng tuyển cần bạn xử lý' })
-  if (d.applicantsToReview) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToReview, title: 'ứng viên chờ bạn cho ý kiến' })
+  if (d.applicantsToReview) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToReview, title: 'hồ sơ ứng tuyển chờ bạn cho ý kiến' })
+  if (d.applicantsToDecide) list.push({ to: { name: 'applicants' }, icon: UserList, count: d.applicantsToDecide, title: 'hồ sơ ứng tuyển chờ bạn duyệt' })
   // Đơn xin nghỉ việc đang tạm ẩn (lib/features.js) thì không hiện các việc của nó.
   if (FEATURES.resignation && d.resignationsPending) list.push({ to: resTodo, icon: DoorOpen, count: d.resignationsPending, title: 'đơn nghỉ việc chờ duyệt' })
   if (FEATURES.resignation && d.exitToSchedule) list.push({ to: resTodo, icon: DoorOpen, count: d.exitToSchedule, title: 'người nghỉ việc chưa hẹn phỏng vấn' })

@@ -1,5 +1,5 @@
 <script setup>
-// Chi tiết đề nghị tuyển dụng. Ban Giám đốc duyệt, tạm hoãn hoặc từ chối; duyệt xong thì Phòng Nhân sự đăng tin
+// Chi tiết đề nghị tuyển dụng. Ban Giám đốc duyệt hoặc từ chối; duyệt xong thì Phòng Nhân sự đăng tin
 // tuyển dụng từ đây (người dùng chốt 24/12/2026), đăng rồi mới đánh dấu đã tuyển đủ. Thanh dưới mỗi
 // lúc chỉ một việc. Trưởng bộ phận theo dõi và hủy được khi đề nghị chưa xong.
 import { computed, nextTick, ref, watch } from 'vue'
@@ -17,6 +17,7 @@ import { fmtDate } from '@/lib/dates.js'
 import { fmtNumber } from '@/lib/format.js'
 import { markSeen } from '@/lib/seen.js'
 import { reqCanDecide } from '@/lib/manageTodo.js'
+import { REQ_ACTION, reqChip, reqWait } from '@/lib/requisitions.js'
 
 const route = useRoute()
 const { data: r, error, loading, run } = useAsync(() => api.getRequisition(route.params.id))
@@ -35,12 +36,7 @@ watch(canDecide, (v) => v && markSeen('requisition', route.params.id), { immedia
 // Hủy đề nghị không nằm ở thanh dưới (16/12/2026): là thao tác hiếm và phá hủy, đặt cuối nội dung.
 const hasBar = computed(() => canDecide.value || canPost.value || canFill.value)
 
-const chip = computed(() => {
-  const x = r.value
-  if (x?.status === 'approved') return x.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
-  if (x?.status === 'open') return { tone: 'pending', label: 'Chờ Ban Giám đốc duyệt' }
-  return null
-})
+const chip = computed(() => reqChip(r.value))
 const details = computed(() => {
   const x = r.value
   if (!x) return []
@@ -53,29 +49,16 @@ const details = computed(() => {
     !mine.value && ['Người đề nghị', x.requestedBy],
   ].filter(Boolean)
 })
-const ACTION = {
-  submitted: { label: 'Gửi đề nghị', tone: 'info' },
-  approved: { label: 'Đã duyệt', tone: 'approved' },
-  approved_hr: { label: 'Phòng Nhân sự duyệt', tone: 'approved' },
-  approved_director: { label: 'Ban Giám đốc duyệt', tone: 'approved' },
-  rejected: { label: 'Từ chối', tone: 'rejected' },
-  rejected_director: { label: 'Ban Giám đốc từ chối', tone: 'rejected' },
-  cancelled: { label: 'Đã hủy', tone: 'neutral' },
-  on_hold: { label: 'Tạm hoãn', tone: 'hold' },
-  posted: { label: 'Đăng tin tuyển dụng', tone: 'approved' },
-  filled: { label: 'Đã tuyển đủ', tone: 'approved' },
-}
 const timeline = computed(() => {
   const x = r.value
   if (!x) return []
-  const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
-  if (x.status === 'open') items.push({ pending: true, label: 'Chờ Ban Giám đốc duyệt' })
-  if (x.status === 'on_hold') items.push({ pending: true, label: 'Chờ Ban Giám đốc duyệt' })
-  if (x.status === 'approved' && !x.jobId) items.push({ pending: true, label: 'Chờ đăng tin tuyển dụng' })
+  const items = x.history.map((h) => ({ ...h, ...REQ_ACTION[h.action] }))
+  const wait = reqWait(x)
+  if (wait) items.push({ pending: true, label: wait })
   return items
 })
 
-// ----- Duyệt / từ chối (Phòng Nhân sự) -----
+// ----- Duyệt / từ chối (Ban Giám đốc) -----
 const decideSheet = ref(null)
 const decision = ref('approved')
 const note = ref('')
@@ -188,7 +171,7 @@ async function confirmCancel() {
       <section class="section" aria-labelledby="t-title">
         <h2 id="t-title" class="section__title">Quá trình xử lý</h2>
         <ProcessTimeline :steps="timeline" />
-        <RouterLink v-if="r.jobId" :to="{ name: 'job', params: { id: r.jobId } }" class="btn btn--secondary btn--block job-link">Xem tin đã đăng</RouterLink>
+        <RouterLink v-if="r.jobId" :to="{ name: 'job', params: { id: r.jobId } }" class="btn btn--secondary btn--block job-link">Xem tin tuyển dụng</RouterLink>
       </section>
 
       <button v-if="canCancel" type="button" class="btn btn--danger btn--block cancel" @click="cancelSheet.open()">Hủy đề nghị</button>
@@ -244,7 +227,7 @@ async function confirmCancel() {
   </BottomSheet>
 
   <BottomSheet ref="cancelSheet" title="Hủy đề nghị này?">
-    <p class="lead">Phòng Nhân sự sẽ không xử lý đề nghị này nữa. Muốn tuyển lại thì gửi đề nghị mới.</p>
+    <p class="lead">Ban Giám đốc sẽ không xét đề nghị này nữa. Muốn tuyển lại thì gửi đề nghị mới.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--secondary" autofocus @click="cancelSheet.close()">Giữ đề nghị</button>

@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { FEATURES } from '@/lib/features.js'
-import { session, allowed, attendanceTracked, filesRequests } from '@/stores/session.js'
+import { session, allowed, attendanceTracked, canRequestHiring, filesRequests } from '@/stores/session.js'
 import { MANAGE_ACCESS } from '@/lib/permissions.js'
 // Mục Tuyển dụng: trưởng bộ phận, Ban Giám đốc (duyệt cuối đề nghị) và người có quyền tuyển dụng.
 import { HIRING_ACCESS } from '@/lib/manageTodo.js'
@@ -54,7 +54,7 @@ const routes = [
   // Danh sách hồ sơ nằm ở Quản lý → Tuyển dụng → Hồ sơ ứng tuyển; đường dẫn này giữ lại cho link cũ và lối tắt.
   { path: '/quan-ly/ung-vien', name: 'applicants', redirect: (to) => ({ name: 'manage-hiring', query: { ...to.query, xem: 'ho-so' } }) },
   { path: '/quan-ly/ung-vien/moi', name: 'applicant-new', component: () => import('@/views/ApplicantFormView.vue'), meta: { role: 'applicants.manage' } },
-  { path: '/quan-ly/ung-vien/:id', name: 'applicant', component: () => import('@/views/ApplicantDetailView.vue'), meta: { role: ['manager', 'applicants.manage'] } },
+  { path: '/quan-ly/ung-vien/:id', name: 'applicant', component: () => import('@/views/ApplicantDetailView.vue'), meta: { role: ['manager', 'applicants.manage', 'applicants.decide'] } },
   // Ban Giám đốc quản lý nhân viên: vai trò, người quản lý, bộ phận, quyền theo tính năng (14/12/2026).
   { path: '/quan-ly/nhan-vien', name: 'manage-employees', component: () => import('@/views/EmployeeAdminListView.vue'), meta: { role: 'employees.manage' } },
   { path: '/quan-ly/nhan-vien/:id', name: 'employee-admin', component: () => import('@/views/EmployeeAdminView.vue'), meta: { role: 'employees.manage' } },
@@ -105,6 +105,7 @@ router.beforeEach((to) => {
   if (!to.meta.public && !session.me) return { name: 'login', query: { next: to.fullPath } }
   if (to.name === 'login' && session.me) return { name: 'home' }
   if (to.meta.role && !allowed(to.meta.role)) return { name: 'home' }
+  if (to.name === 'requisition-new' && !canRequestHiring()) return { name: 'home' }
   // Chức năng đang tắt (lib/features.js): mở link trực tiếp hoặc từ thông báo cũ thì về Trang chủ.
   if (to.meta.feature && !FEATURES[to.meta.feature]) return { name: 'home' }
   // Ban Giám đốc không bị chấm công: không có bảng công cá nhân.

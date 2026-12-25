@@ -15,13 +15,14 @@ import AttendanceBoard from '@/components/AttendanceBoard.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { isTodo } from '@/lib/applicants.js'
 import { api } from '@/api/index.js'
-import { hasRole, can, toast } from '@/stores/session.js'
+import { hasRole, can, canRequestHiring, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
 import { relativeTime, fmtDate } from '@/lib/dates.js'
 import { fmtNumber, fmtScore, initials } from '@/lib/format.js'
 import { isSeen } from '@/lib/seen.js'
 import { reqCanDecide } from '@/lib/manageTodo.js'
+import { reqChip, reqWait } from '@/lib/requisitions.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,7 +31,7 @@ const router = useRouter()
 const isManager = hasRole('manager')
 // Ai duyệt đề nghị tuyển dụng: người có quyền requisitions.decide (Ban Giám đốc, 24/12/2026).
 const reqDecider = can('requisitions.decide')
-const showApplicants = isManager || can('applicants.manage')
+const showApplicants = isManager || can('applicants.manage') || can('applicants.decide')
 const SECTION_TITLES = { approvals: isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
 const tab = computed(() => route.meta.section)
 // Chấm công toàn công ty: nút tải Excel nằm ở thanh trên, trạng thái lấy từ bảng chấm công (tháng, bộ phận đang lọc).
@@ -64,7 +65,7 @@ const appraisalSummary = computed(() => {
   return `${self}/${m.length} người đã tự đánh giá · bạn đã nhận xét ${fb}/${m.length}`
 })
 const hiring = useAsync(() => (is('hiring') ? api.listRequisitions() : null))
-// Hồ sơ ứng tuyển: Phòng Nhân sự sàng lọc hồ sơ mới, trưởng bộ phận cho ý kiến hồ sơ đã đạt.
+// Hồ sơ ứng tuyển: Phòng Nhân sự sàng lọc và mời phỏng vấn, trưởng bộ phận cho ý kiến, Ban Giám đốc duyệt.
 const applicants = useAsync(() => (is('hiring') && showApplicants ? api.listApplicants() : null))
 const applicantTodo = computed(() => (applicants.data.value ?? []).filter(isTodo).length)
 // Tin tuyển dụng đang đăng (16/12/2026, chuyển từ Tin tức sang đây): Phòng Nhân sự, trưởng bộ phận, Ban Giám đốc xem;
@@ -88,7 +89,7 @@ const barAction = computed(() => {
     return can('applicants.manage') ? { to: { name: 'applicant-new', query: jobFilter.value ? { tin: jobFilter.value } : {} }, aria: 'Thêm hồ sơ ứng tuyển' } : null
   }
   if (hiringView.value === 'jobs') return canPostJobs ? { to: { name: 'job-new' }, aria: 'Tạo tin tuyển dụng' } : null
-  return isManager ? { to: { name: 'requisition-new' }, aria: 'Đề nghị tuyển dụng mới' } : null
+  return canRequestHiring() ? { to: { name: 'requisition-new' }, aria: 'Đề nghị tuyển dụng mới' } : null
 })
 const jobFilter = computed(() => (typeof route.query.tin === 'string' ? route.query.tin : ''))
 
@@ -121,7 +122,7 @@ const reqTasks = computed(() => {
   if (!d) return []
   return [
     { key: 'decide', title: 'Chờ bạn duyệt', items: d.open.filter(myDecide) },
-    { key: 'post', title: 'Đã duyệt, chờ đăng tin', items: d.processed.filter(myPost) },
+    { key: 'post', title: 'Chờ bạn đăng tin', items: d.processed.filter(myPost) },
   ].filter((g) => g.items.length)
 })
 const reqTodoCount = computed(() => reqTasks.value.reduce((n, g) => n + g.items.length, 0))
@@ -133,12 +134,14 @@ const unseenReq = (r) => myDecide(r) && !isSeen('requisition', r.id)
 const reqOptions = computed(() => [
   ...(reqHasTasks ? [{ value: 'mine', label: 'Việc của bạn', alert: reqTodoCount.value ? 'có việc cần bạn làm' : undefined }] : []),
   // Đề nghị ở bước của người khác hoặc tạm hoãn.
-  { value: 'open', label: 'Đang xét duyệt' },
+  { value: 'open', label: 'Đang xét' },
   // Đã xử lý (16/12/2026): nhóm lưu trữ, mở bằng link "Đã xử lý" ở dòng đếm thay vì một chip.
 ])
 // Đang xét duyệt và Đã xử lý không lặp lại đề nghị đã nằm trong Việc của bạn.
-const openOthers = computed(() => (hiring.data.value?.open ?? []).filter((r) => !myDecide(r)))
-const processedOthers = computed(() => (hiring.data.value?.processed ?? []).filter((r) => !myPost(r)))
+// Đề nghị đã duyệt mà chưa đăng tin vẫn còn người phải làm nên nằm ở Đang xét, như hồ sơ đã duyệt chờ mời phỏng vấn (25/12/2026).
+const openOthers = computed(() => [...(hiring.data.value?.open ?? []), ...(hiring.data.value?.processed ?? [])]
+  .filter((r) => reqWait(r) && !myDecide(r) && !myPost(r)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+const processedOthers = computed(() => (hiring.data.value?.processed ?? []).filter((r) => !reqWait(r)))
 // Nhãn ngắn để ba phần vừa một hàng ở 360px; tên mục "Tuyển dụng" ở thanh trên đã nói đủ ngữ cảnh.
 const hiringOptions = computed(() => [
   { value: 'requisitions', label: 'Đề nghị', alert: hiringTodo.value ? 'có việc cần bạn làm' : undefined },
@@ -206,10 +209,6 @@ async function confirmBulk() {
   }
 }
 const reqLine = (r) => `${r.department} · cần ${r.positions} người`
-const reqChip = (r) => {
-  if (r.status === 'approved') return r.jobId ? { tone: 'approved', label: 'Đã đăng tin' } : { tone: 'approved', label: 'Đã duyệt, chưa đăng tin' }
-  return null
-}
 
 </script>
 
@@ -392,7 +391,7 @@ const reqChip = (r) => {
         <div v-if="reqView !== 'mine' || !reqTasks.length" class="section__head">
           <h2 :class="reqTitleIsChip ? 'grp__title' : 'section__title'">{{ reqView === 'processed' ? 'Đề nghị đã xử lý' : 'Nhu cầu tuyển dụng' }}</h2>
           <RouterLink v-if="reqView !== 'processed' && processedOthers.length" :to="{ query: { ...$route.query, nhom: 'processed' } }" class="section__link">Đã xử lý<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
-          <RouterLink v-else-if="reqView === 'processed' && reqOptions.length < 2" :to="{ query: { ...$route.query, nhom: 'open' } }" class="section__link">Đang xét duyệt<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
+          <RouterLink v-else-if="reqView === 'processed' && reqOptions.length < 2" :to="{ query: { ...$route.query, nhom: 'open' } }" class="section__link">Đang xét<ChevronRight :size="16" aria-hidden="true" /></RouterLink>
         </div>
         <!-- Việc của bạn: một nhóm cho mỗi việc, tiêu đề nhóm đã nói việc gì nên dòng không cần chip. -->
         <section v-if="reqView === 'mine'" aria-labelledby="h-mine">
@@ -432,12 +431,11 @@ const reqChip = (r) => {
           <div v-else class="group">
             <RouterLink v-for="r in openOthers" :key="r.id" :to="{ name: 'requisition', params: { id: r.id } }" class="item">
               <span class="item__title">{{ r.designation }}</span>
-              <!-- Chip nói đề nghị đang ở đâu. -->
-              <StatusChip v-if="r.status === 'open'" tone="pending" label="Chờ Ban Giám đốc" />
-              <StatusChip v-else :status="r.status" />
+              <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line num">{{ reqLine(r) }}</span>
                 <span v-if="r.reason" class="item__line reason">Lý do: {{ r.reason }}</span>
-              <span class="item__meta">{{ r.requestedBy }} · gửi {{ relativeTime(r.createdAt) }}</span>
+              <!-- Bước đang chờ, cùng chữ với màn chi tiết; cách ghi giống danh sách hồ sơ ứng tuyển. -->
+              <span class="item__meta">{{ reqChip(r).label }} · gửi {{ relativeTime(r.createdAt) }}</span>
             </RouterLink>
           </div>
         </section>

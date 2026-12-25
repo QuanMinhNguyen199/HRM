@@ -10,6 +10,7 @@ export const jobs = [
     department: 'AI & ML Engineering',
     location: 'Giảng Võ, Hà Nội',
     summary: 'Phát triển AI Agents, Copilot, Tool Calling, Workflow và RAG.',
+    reviewerId: 'GEO-DEMO-01', // minh họa: Phòng Nhân sự chọn trưởng bộ phận cho ý kiến
     postedDaysAgo: 2,
     sourceFile: 'JD_AI_Engineer.pdf',
     parse: 'text',

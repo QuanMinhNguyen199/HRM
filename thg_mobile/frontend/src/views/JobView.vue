@@ -2,7 +2,7 @@
 // Trang đọc một tin tuyển dụng. Nhân viên chỉ xem; Phòng Nhân sự sửa hoặc gỡ tin bằng hai nút trên thanh tiêu đề.
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Pencil, Trash2, LoaderCircle, UserList, ChevronRight } from '@/lib/icons.js'
+import { Pencil, Trash2, LoaderCircle, UserList, ChevronRight, UserPlus } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -16,9 +16,11 @@ const route = useRoute()
 const router = useRouter()
 const { data: job, error, loading, run } = useAsync(() => api.getJob(route.params.id))
 const isHr = computed(() => can('jobs.manage')) // sửa, gỡ tin
-// Lối tắt tới hồ sơ ứng tuyển của tin này: Phòng Nhân sự, và trưởng bộ phận được nhờ cho ý kiến.
+// Lối tắt tới hồ sơ ứng tuyển của tin này: Phòng Nhân sự, Ban Giám đốc, và trưởng bộ phận được nhờ cho ý kiến.
+// Đề nghị → tin → hồ sơ nối với nhau hai chiều (25/12/2026): tin có link về đề nghị tuyển dụng đã duyệt.
 const isReviewer = computed(() => !!job.value?.reviewer && job.value.reviewer === session.me?.name)
-const showApplicants = computed(() => can('applicants.manage') || isReviewer.value)
+const showApplicants = computed(() => can('applicants.manage') || can('applicants.decide') || isReviewer.value)
+const showRequisition = computed(() => !!job.value?.requisitionId && !!job.value.canOpenRequisition)
 const postedAt = computed(() => job.value && (job.value.postedAt ?? `${job.value.postedOn}T02:00:00Z`))
 // Màn tin khớp từng ô của form đăng tin (người dùng chốt 23/12/2026): cùng tên, cùng thứ tự, không thêm chữ tự đặt.
 // Thông tin: Bộ phận, Địa điểm, Số lượng, Hạn nhận hồ sơ, và (Phòng Nhân sự) Trưởng bộ phận cho ý kiến hồ sơ.
@@ -30,7 +32,7 @@ const details = computed(() => {
     ['Địa điểm', j.location],
     j.positions && ['Số lượng', `${j.positions} người`],
     j.deadline && ['Hạn nhận hồ sơ', fmtDate(j.deadline)],
-    isHr.value && ['Trưởng bộ phận cho ý kiến hồ sơ', j.reviewer || 'Phòng Nhân sự'],
+    isHr.value && ['Trưởng bộ phận cho ý kiến hồ sơ', j.reviewer || 'Chưa chọn'],
   ].filter((x) => x && x[1])
 })
 // Nội dung theo thứ tự các ô của form; tên mục cũ (Trọng tâm công việc, Kỹ năng chính) hiện theo tên ô tương ứng.
@@ -86,8 +88,15 @@ async function confirmRemove() {
         <p v-if="job.summary" class="job__sum">{{ job.summary }}</p>
       </header>
 
-      <div v-if="showApplicants" class="group job__applicants">
-        <RouterLink :to="{ name: 'applicants', query: { tin: job.id } }" class="row row--has-icon">
+      <div v-if="showApplicants || showRequisition" class="group job__applicants">
+        <RouterLink v-if="showRequisition" :to="{ name: 'requisition', params: { id: job.requisitionId } }" class="row row--has-icon">
+          <span class="row__icon" aria-hidden="true"><UserPlus :size="22" /></span>
+          <span class="row__body">
+            <span class="row__title">Đề nghị tuyển dụng</span>
+          </span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </RouterLink>
+        <RouterLink v-if="showApplicants" :to="{ name: 'applicants', query: { tin: job.id } }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><UserList :size="22" /></span>
           <span class="row__body">
             <span class="row__title">Hồ sơ ứng tuyển</span>

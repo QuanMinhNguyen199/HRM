@@ -193,7 +193,7 @@ export const listApplicants = ({ job } = {}) => call('list_applicants', job ? { 
 export const getApplicant = (id) => call('get_applicant', { name: id })
 export const createApplicant = (fields) => call('create_applicant', { fields })
 // Mời phỏng vấn kèm `interview = { at: 'YYYY-MM-DDTHH:MM', place }`. Server gửi email cho ứng viên và báo trưởng bộ phận.
-export const decideApplicant = (id, decision, note, interview = null) => call('decide_applicant', { name: id, decision, note, interview })
+export const decideApplicant = (id, decision, note, interview = null, reviewer = null) => call('decide_applicant', { name: id, decision, note, interview, reviewer })
 export const previewApplicantEmail = (id, decision, interview = null) => call('preview_applicant_email', { name: id, decision, interview })
 
 export const listNotifications = (start = 0) => call('list_notifications', { start })

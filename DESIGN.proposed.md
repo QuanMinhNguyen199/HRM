@@ -162,7 +162,7 @@ Nhãn dùng trong file:
 - **Lý do không bắt buộc với Nghỉ có giấy chứng nhận bệnh viện và Nghỉ thai sản (người dùng chốt 24/12/2026).** Ô Lý do vẫn hiện, không có dấu *, để trống vẫn gửi được; chi tiết đơn không hiện dòng Lý do khi trống. Giấy chứng nhận đã là bằng chứng, tên loại nghỉ đã nói lý do; tránh buộc nhân viên ghi bệnh tình mà người duyệt đều đọc được. Các loại khác (có phép, bù, tạm ứng, không lương, việc riêng có lương) vẫn bắt buộc.
 - **Loại nghỉ chỉ nghỉ cả ngày (người dùng chốt 24/12/2026):** Nghỉ có giấy chứng nhận bệnh viện, Nghỉ thai sản, Nghỉ việc riêng có lương (hiếu, hỉ). Form ẩn ô Hình thức nghỉ và chỉ có Từ ngày → Đến hết ngày; đang chọn Nửa ngày mà đổi sang các loại này thì tự về Cả ngày. Server chặn đơn nửa ngày của ba loại này.
 - **Nút trong popup xác nhận ghi "Xác nhận" (người dùng chốt 24/12/2026).** Popup mở từ một nút đã nói thao tác (Duyệt, Từ chối, Hủy đơn, Gỡ tin, Bỏ đơn đang soạn…) thì tiêu đề nói thao tác, nút chính hoặc nút đỏ chỉ ghi "Xác nhận"; có tác động ra ngoài thì ghi thêm ("Xác nhận và gửi email"). Nút phụ nói rõ lựa chọn còn lại (Giữ đơn, Soạn tiếp, Xem lại). Popup biểu mẫu mở từ một dòng (Sửa giờ chấm công, Báo sai ngày công, Bàn giao, Hẹn phỏng vấn, Sửa mục tiêu) giữ Lưu/Gửi; "Chuyển cho [người]" giữ vì nói người nhận. Popup duyệt nhiều đơn có tiêu đề "Duyệt n đơn"/"Từ chối n đơn".
-- **Phiếu ngày công bị báo sai (người dùng chốt 24/12/2026):** dưới đầu phiếu là Nội dung báo sai, rồi Chi tiết ngày nghỉ, cuối là Tổng hợp, để người đọc thấy ngay báo sai gì và đối chiếu với ngày nghỉ trước khi xem số tổng. Áp dụng cho cả Phòng Nhân sự và người báo sai. Phiếu chờ xác nhận và đã xác nhận cũng xếp Chi tiết ngày nghỉ trước Tổng hợp (người dùng chốt cùng ngày); khối Đã xác nhận ở cuối, Phòng Nhân sự phản hồi (nếu có) ở đầu phiếu gửi lại.
+- **Phiếu ngày công bị báo sai (người dùng chốt 24/12/2026):** dưới đầu phiếu là Nội dung báo sai, rồi Chi tiết ngày nghỉ, cuối là Tổng hợp, để người đọc thấy ngay báo sai gì và đối chiếu với ngày nghỉ trước khi xem số tổng. Áp dụng cho cả Phòng Nhân sự và người báo sai. Phiếu chờ xác nhận và đã xác nhận cũng xếp Chi tiết ngày nghỉ trước Tổng hợp (người dùng chốt cùng ngày); trong Chi tiết ngày nghỉ, ngày mới nhất lên đầu (người dùng chốt 25/12/2026); khối Đã xác nhận ở cuối, Phòng Nhân sự phản hồi (nếu có) ở đầu phiếu gửi lại.
 - **Bỏ khối "Việc của bạn" / "Tiếp theo" đầu màn chi tiết (người dùng chốt 23/12/2026).** Khối lặp lại chip trạng thái và thanh nút cuối màn nên không thêm thông tin. Đã gỡ ở chi tiết đề nghị tuyển dụng và chi tiết đơn nghỉ việc; component `NextStep` bị xóa. Bước vừa xong vẫn xem ở Quá trình xử lý. Không thêm lại khối tóm tắt việc cần làm ở đầu màn chi tiết.
 - **Form tin tuyển dụng: mục nội dung cố định (người dùng chốt 23/12/2026).** Theo trang careers của THG: Giới thiệu, Mô tả công việc *, Yêu cầu *, Điểm cộng, Quyền lợi, Cách ứng tuyển; Địa điểm làm việc lấy từ ô Địa điểm. Không thêm, xóa hay đổi tên mục. Không có dòng gợi ý dưới ô (người dùng bỏ 23/12/2026); xuống dòng thành gạch đầu dòng. Cách ứng tuyển điền sẵn theo tin gần nhất. Tin cũ có tên mục khác: "Trọng tâm công việc" vào Mô tả công việc, "Kỹ năng chính" vào Yêu cầu, mục lạ giữ nguyên khi lưu.
 - **Thêm hồ sơ ứng tuyển gọn cho điện thoại (23/12/2026).** Hiện sẵn bốn mục bắt buộc: Vị trí ứng tuyển, CV (nút "Chọn CV"; có file thì hiện tên, Đổi, Bỏ), Họ và tên, Email. Số điện thoại, Nguồn hồ sơ, Ghi chú nằm trong mục thu gọn "Thêm thông tin (không bắt buộc)" (details/summary). Nguồn không mặc định Email: "Chọn nguồn (không bắt buộc)", bỏ qua thì lưu Khác; chọn Người giới thiệu thì tên người giới thiệu bắt buộc. Lỗi trong mục thu gọn tự mở mục rồi focus ô lỗi. Nút gửi "Đang thêm…" trong lúc gửi.
@@ -277,7 +277,8 @@ Form chấm sao (Tự đánh giá, Phiếu nhận xét):
 
 ### Tuyển dụng: người cho ý kiến hồ sơ
 
-- Form tin có ô "Trưởng bộ phận cho ý kiến hồ sơ". Để trống: tin từ đề nghị thì người gửi đề nghị cho ý kiến; tin Phòng Nhân sự tự tạo thì Phòng Nhân sự tự sàng lọc.
+- Form tin có ô "Trưởng bộ phận cho ý kiến hồ sơ". **Bắt buộc từ 25/12/2026**, không còn lựa chọn "Không cần ý kiến". Tin từ đề nghị chọn sẵn người gửi đề nghị; tin Phòng Nhân sự tự tạo thì phải chọn.
+- Tin cũ hoặc hồ sơ không gắn tin chưa có ai: popup "Đạt vòng hồ sơ" có thêm ô chọn "Trưởng bộ phận cho ý kiến" (bắt buộc). Nút luôn ghi vai trò, "Chuyển cho trưởng bộ phận", không ghi tên người (người dùng chốt 25/12/2026); tên người nhận xem ở mục Thông tin và Quá trình xử lý.
 - Trang tin hiện người cho ý kiến cho Phòng Nhân sự; trưởng bộ phận được chọn thấy dòng "Hồ sơ ứng tuyển · n hồ sơ chờ ý kiến của bạn".
 
 ### Ô nhập có gợi ý (`SuggestInput.vue`)
@@ -290,7 +291,7 @@ Form chấm sao (Tự đánh giá, Phiếu nhận xét):
 
 - **[BC, người dùng 11/12/2026]** Danh sách chọn tin bị tràn màn hình. Ô đổi thành "Vị trí": gõ tự do hoặc chọn gợi ý.
 - Gợi ý (tối đa 6 tin đang đăng, lọc theo chữ đã gõ) nằm ngay dưới ô, trong luồng trang, không nổi đè. Tên dài xuống dòng; mỗi dòng cao tối thiểu 48px. Gợi ý chỉ hiện khi con trỏ ở trong ô hoặc trong danh sách, và ẩn khi chữ đã trùng một tin.
-- Dòng gợi ý dưới ô nói hệ quả: trùng tin thì "Gắn với tin đang đăng. Trưởng bộ phận của tin sẽ cho ý kiến hồ sơ."; không trùng thì "Không có tin đang đăng cho vị trí này. Phòng Nhân sự tự sàng lọc hồ sơ."
+- Dòng gợi ý dưới ô nói hệ quả: trùng tin thì "Gắn với tin đang đăng. Trưởng bộ phận của tin sẽ cho ý kiến hồ sơ."; không trùng thì "Không có tin đang đăng cho vị trí này. Phòng Nhân sự tự sàng lọc hồ sơ." (Đổi ngày 25/12/2026: không trùng thì Phòng Nhân sự chọn trưởng bộ phận khi sàng lọc; form hiện không còn dòng gợi ý này.)
 - Không còn trạng thái rỗng "Chưa có tin nào đang đăng" chặn form; khi không có tin, form vẫn mở và chỉ không có gợi ý.
 
 ### Không để một chữ một dòng (11/12/2026)
@@ -401,6 +402,13 @@ Góp ý của người dùng: hàng chip xếp nhiều hàng và màn chia nhóm
   - Đường nối 2px `hairline` từ chấm xuống bước sau. Danh sách có `role="list"` (Safari bỏ ngữ nghĩa của `<ol>` khi `list-style: none`).
   - Chế độ tương phản cao: chấm đặc và đường nối màu `CanvasText`, vòng rỗng vẽ bằng `border` (không dùng `box-shadow`, vốn bị xóa ở chế độ này).
   - Figma: component **Timeline step** (plugin `figma/code.js`) có cùng 7 trạng thái.
+- **Một cách ghi cho mọi quá trình xử lý (người dùng chốt 25/12/2026).** Áp cho đề nghị tuyển dụng, hồ sơ ứng tuyển, đơn nghỉ việc và đơn từ:
+  - Bước đã xong: "<Vai trò> <việc>" rồi tên người, ví dụ "Ban Giám đốc duyệt · [tên]", "Phòng Nhân sự đăng tin · [tên]". Bước đang chờ: "Chờ <vai trò> <việc>", ví dụ "Chờ Ban Giám đốc duyệt".
+  - Đơn từ chỉ một cấp duyệt và người duyệt có thể ở vai trò nào cũng được, nên không ghi vai trò: "Gửi đơn", "Duyệt đơn", "Từ chối đơn", "Chờ duyệt", theo sau là tên người.
+  - Chip đầu màn và bước đang chờ dùng cùng một câu, lấy từ một nơi trong code (`lib/requisitions.js`, `lib/applicants.js`, `lib/resignation.js`). Không gõ lại nhãn trong màn.
+  - Danh sách Đề nghị và Hồ sơ chia nhóm giống nhau cho mọi vai trò: Việc của bạn, Đang xét (việc ở người khác, dòng phụ ghi bước đang chờ), nhóm lưu trữ mở bằng link. Việc còn người phải làm không nằm ở Đã xử lý.
+  - Nút của Ban Giám đốc luôn là Từ chối / Duyệt, cho cả đề nghị và hồ sơ. Sau quyết định đó, Phòng Nhân sự chỉ thấy một nút: Mời phỏng vấn nếu được duyệt, Từ chối nếu bị từ chối. Trong danh sách, hai loại này có nhãn theo kết quả: "Đã duyệt" (xanh lá), "Từ chối" (đỏ); dòng phụ ghi việc cần làm ("Chờ mời phỏng vấn", "Chờ gửi thư từ chối"). Hồ sơ chờ sàng lọc giữ nhãn xanh dương. Popup Mời phỏng vấn và Từ chối của Phòng Nhân sự không có ô ghi chú, vì lý do đã có ở các bước trước (người dùng chốt 25/12/2026); popup Từ chối mở sẵn thư để đọc trước khi gửi.
+  - Đề nghị, tin, hồ sơ nối nhau hai chiều: đề nghị và hồ sơ có nút "Xem tin tuyển dụng", tin có dòng "Đề nghị tuyển dụng" và "Hồ sơ ứng tuyển".
 - Hồ sơ ứng tuyển: bỏ dòng Vị trí và Ngày nộp ở khối Thông tin vì thẻ đầu trang đã có.
 - Danh sách đơn: đơn nghỉ nửa ngày ghi "Buổi sáng · 18/12/2026 · 0,5 ngày", không lặp khung giờ của buổi; khung giờ vẫn có ở chi tiết đơn.
 - Chấm công cá nhân, "Ngày cần để ý": một dòng nói đúng vấn đề và giờ liên quan ("Ra 12:05, sớm 5 giờ 45 phút"), không lặp đủ giờ vào – ra đã có ở chi tiết ngày. Thời lượng ghi giờ và phút.
@@ -419,7 +427,7 @@ Góp ý của người dùng về phần đầu màn Tuyển dụng: một màn 
 - Nút icon xám ở thanh trên giữ nguyên vì không phải thao tác tạo: chuông thông báo (Trang chủ), đọc hết (Thông báo), sửa và gỡ tin (chi tiết tin tuyển dụng). Tô đỏ các nút này sẽ có hai nút chính trên một màn, và nút gỡ tin đỏ dễ đọc như cảnh báo.
 - Giữ nút trong trang: "Tạo đơn mới" ở Đơn từ và "Tạo đơn nghỉ phép" ở Trang chủ (việc chính hằng ngày), cùng các nút quyết định ở chi tiết đơn (Duyệt, Gửi ý kiến, Lưu).
 - Thanh chọn và chip không hiện chấm cảnh báo trên phần đang mở, vì nội dung cần xử lý đã nằm ngay bên dưới. Chấm vẫn hiện trên phần chưa mở (`Segmented`, `FilterChips`).
-- Hồ sơ ứng tuyển của Phòng Nhân sự gộp từ 4 nhóm còn 3 để vừa một hàng ở 360px: **Cần xử lý** (hồ sơ mới, tạm giữ, hồ sơ trưởng bộ phận đã cho ý kiến; ý kiến xếp trước, chip ghi ý kiến), **Chờ ý kiến**, **Đã xử lý**.
+- **(Thay ngày 25/12/2026 bằng Việc của bạn / Đang xét / Lịch PV.)** Hồ sơ ứng tuyển của Phòng Nhân sự gộp từ 4 nhóm còn 3 để vừa một hàng ở 360px: **Cần xử lý** (hồ sơ mới, tạm giữ, hồ sơ trưởng bộ phận đã cho ý kiến; ý kiến xếp trước, chip ghi ý kiến), **Chờ ý kiến**, **Đã xử lý**.
 
 ### Thẻ phép năm ở Trang chủ bấm được cả thẻ (14/12/2026)
 

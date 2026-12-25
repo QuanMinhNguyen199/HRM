@@ -415,7 +415,7 @@ export function buildDemo() {
     { id: 'n5', recipient: me.name, kind: 'result', title: 'Đơn sửa giờ vào – ra bị từ chối', body: 'Xem lý do từ người duyệt', at: instantAgo({ days: 8, hours: 18 }), read: true, to: { name: 'request', params: { id: myRequests[3].id } } },
   ]
 
-  // Đề nghị tuyển dụng (Job Requisition trong Frappe HR): trưởng bộ phận gửi, Phòng Nhân sự duyệt.
+  // Đề nghị tuyển dụng (Job Requisition trong Frappe HR): trưởng bộ phận gửi, Ban Giám đốc duyệt, Phòng Nhân sự đăng tin.
   const departments = ['AI & ML Engineering', 'Data Platform', 'Địa kỹ thuật', 'Kinh doanh', 'Hành chính – Nhân sự', 'Tài chính – Kế toán']
   const designations = ['AI Engineer', 'MLOps Engineer', 'Data Engineer', 'Fullstack Engineer', 'Business Analyst', 'Kỹ sư địa kỹ thuật', 'Chuyên viên kinh doanh', 'Kế toán viên']
   const locations = ['Giảng Võ, Hà Nội', 'Làm việc từ xa']
@@ -446,7 +446,7 @@ export function buildDemo() {
       expectedBy: W(10), compensation: null, requestedBy: me.name, createdAt: instantAgo({ days: 12 }), status: 'approved', jobId: 'mlops-engineer',
       reason: 'Vận hành nền tảng model serving cho các dự án AI đã nghiệm thu.',
       description: 'Kubernetes, CI/CD cho mô hình, giám sát model.',
-      history: reqHistory(instantAgo({ days: 12 }), me.name, [{ at: instantAgo({ days: 11 }), by: personas.director.name, action: 'approved_director' }]),
+      history: reqHistory(instantAgo({ days: 12 }), me.name, [{ at: instantAgo({ days: 11 }), by: personas.director.name, action: 'approved_director' }, { at: instantAgo({ days: 10 }), by: personas.hr.name, action: 'posted' }]),
     },
     {
       id: 'DEMO-JR-0003', designation: 'Chuyên viên kinh doanh', department: 'Kinh doanh', positions: 3,
@@ -476,7 +476,8 @@ export function buildDemo() {
 
   // Hồ sơ ứng tuyển của người ngoài công ty (Job Applicant). Tên, email, số điện thoại là giả lập.
   // Vị trí MLOps gắn đề nghị DEMO-JR-0004 của trưởng bộ phận minh họa, nên hồ sơ đạt vòng HR được chuyển cho người đó.
-  // AI Engineer và Business Analyst không gắn đề nghị: Phòng Nhân sự tự quyết đến bước mời phỏng vấn.
+  // AI Engineer đã chọn trưởng bộ phận trên tin (data/jobs.js). Business Analyst là tin cũ chưa chọn ai: Phòng Nhân sự chọn khi
+  // sàng lọc.
   const hrName = personas.hr.name
   const APPLICANT_JOBS = {
     'mlops-engineer': { jobTitle: 'MLOps Engineer (AI Platform)', requisitionId: 'DEMO-JR-0004' },
@@ -511,6 +512,7 @@ export function buildDemo() {
       steps: [
         { at: instantAgo({ days: 7 }), by: hrName, action: 'shortlisted' },
         { at: instantAgo({ days: 6 }), by: me.name, action: 'fit', note: 'Nên phỏng vấn kỹ thuật, ưu tiên trong tuần.' },
+        { at: instantAgo({ days: 5, hours: 4 }), by: personas.director.name, action: 'approved_director' },
         { at: instantAgo({ days: 5 }), by: hrName, action: 'interview', note: 'Phỏng vấn kỹ thuật cùng trưởng bộ phận.' },
         { at: instantAgo({ days: 5 }), by: hrName, action: 'emailed', note: 'Thư mời phỏng vấn vị trí MLOps Engineer (AI Platform)' },
       ],
@@ -521,6 +523,26 @@ export function buildDemo() {
       steps: [
         { at: instantAgo({ days: 6 }), by: hrName, action: 'shortlisted' },
         { at: instantAgo({ hours: 20 }), by: me.name, action: 'unfit', note: 'Kinh nghiệm Kubernetes còn ít so với yêu cầu, chưa làm model serving.' },
+      ],
+    }),
+    // Ban Giám đốc đã duyệt, chờ Phòng Nhân sự mời phỏng vấn (25/12/2026).
+    applicant(9, 'Cao Bảo Châu', 'mlops-engineer', 'website', { days: 7 }, {
+      stage: 'approved', opinion: 'fit', email: 'baochau.cao@example.com',
+      coverLetter: 'Bốn năm làm hạ tầng dữ liệu, hai năm gần đây phụ trách CI/CD cho mô hình.',
+      steps: [
+        { at: instantAgo({ days: 5 }), by: hrName, action: 'shortlisted' },
+        { at: instantAgo({ days: 3 }), by: me.name, action: 'fit', note: 'Đúng phần CI/CD nhóm đang thiếu.' },
+        { at: instantAgo({ hours: 5 }), by: personas.director.name, action: 'approved_director' },
+      ],
+    }),
+    // Ban Giám đốc từ chối, chờ Phòng Nhân sự gửi thư từ chối (25/12/2026).
+    applicant(10, 'Võ Hải Đăng', 'mlops-engineer', 'website', { days: 7, hours: 2 }, {
+      stage: 'declined', opinion: 'unfit', email: 'haidang.vo@example.com',
+      coverLetter: 'Vừa tốt nghiệp, đã làm đồ án về phân loại ảnh.',
+      steps: [
+        { at: instantAgo({ days: 5 }), by: hrName, action: 'shortlisted' },
+        { at: instantAgo({ days: 3 }), by: me.name, action: 'unfit', note: 'Chưa có kinh nghiệm vận hành.' },
+        { at: instantAgo({ hours: 4 }), by: personas.director.name, action: 'rejected_director', note: 'Vị trí này cần người làm được ngay.' },
       ],
     }),
     applicant(5, 'Hồ Gia Khánh', 'ai-engineer', 'email', { hours: 3 }, { email: 'giakhanh.ho@example.com', addedBy: hrName }),

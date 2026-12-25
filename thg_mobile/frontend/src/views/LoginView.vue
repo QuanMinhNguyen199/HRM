@@ -20,8 +20,8 @@ const next = typeof route.query.next === 'string' && route.query.next.startsWith
 // Bản minh họa: chọn một tài khoản thử để xem phân quyền khác nhau. Nhóm theo cấp (người dùng 14/12/2026).
 const ROLE_NOTE = {
   staff: { role: 'Nhân viên', does: 'Gửi đơn, xem bảng công và bản tin' },
-  manager: { role: 'Trưởng bộ phận', does: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng' },
-  director: { role: 'Ban Giám đốc', does: FEATURES.resignation ? 'Quản lý nhân viên và quyền, duyệt cuối nghỉ việc và tuyển dụng' : 'Quản lý nhân viên và quyền, duyệt cuối tuyển dụng' },
+  manager: { role: 'Trưởng bộ phận', does: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng, cho ý kiến hồ sơ' },
+  director: { role: 'Ban Giám đốc', does: FEATURES.resignation ? 'Duyệt đề nghị tuyển dụng, hồ sơ ứng tuyển và đơn nghỉ việc, quản lý nhân viên' : 'Duyệt đề nghị tuyển dụng và hồ sơ ứng tuyển, quản lý nhân viên' },
   hr: { role: 'Phòng Nhân sự', does: FEATURES.resignation ? 'Chấm công công ty, tuyển dụng, bản tin, bàn giao khi nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
 }
 const DEMO_GROUPS = [

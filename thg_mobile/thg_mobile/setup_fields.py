@@ -2,14 +2,16 @@
 
 Job Applicant chuẩn gắn với Job Opening, còn tin tuyển dụng của app là THG Job Post. Các trường dưới đây
 gắn hồ sơ với tin trên app và lưu vòng xử lý theo quy trình THG (chốt ngày 11/12/2026):
-Phòng Nhân sự sàng lọc, người gửi đề nghị tuyển dụng gửi ý kiến (phù hợp / chưa phù hợp),
-rồi Phòng Nhân sự quyết định mời phỏng vấn hay loại. Khi mời hoặc loại, app gửi email cho ứng viên theo hai
+Phòng Nhân sự sàng lọc, trưởng bộ phận của vị trí gửi ý kiến (phù hợp / chưa phù hợp), Ban Giám đốc duyệt hoặc từ chối,
+rồi Phòng Nhân sự mời phỏng vấn hoặc gửi thư từ chối (sửa ngày 25/12/2026). Khi mời hoặc loại, app gửi email cho ứng viên theo hai
 Email Template bên dưới (Phòng Nhân sự sửa được trong Desk; setup() không ghi đè bản đã sửa).
 """
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-STAGES = "new\nhold\nrejected\nshortlisted\nreviewed\ninterview"
+# reviewed: chờ Ban Giám đốc duyệt; approved: đã duyệt, chờ Phòng Nhân sự mời phỏng vấn;
+# declined: Ban Giám đốc từ chối, chờ Phòng Nhân sự gửi thư từ chối (25/12/2026).
+STAGES = "new\nhold\nrejected\nshortlisted\nreviewed\napproved\ndeclined\ninterview"
 OPINIONS = "\nfit\nunfit"
 SOURCES = "website\nemail\nreferral\nother"
 
@@ -62,8 +64,11 @@ CUSTOM_FIELDS = {
          "label": "Vòng xử lý (app)", "insert_after": "thg_position", "in_list_view": 1, "in_standard_filter": 1},
         {"fieldname": "thg_opinion", "fieldtype": "Select", "options": OPINIONS,
          "label": "Ý kiến trưởng bộ phận (app)", "insert_after": "thg_stage", "read_only": 1},
+        # Phòng Nhân sự chọn khi sàng lọc hồ sơ chưa có ai cho ý kiến (tin cũ, hồ sơ không gắn tin; 25/12/2026).
+        {"fieldname": "thg_reviewer", "fieldtype": "Link", "options": "Employee",
+         "label": "Trưởng bộ phận cho ý kiến (app)", "insert_after": "thg_opinion", "read_only": 1},
         {"fieldname": "thg_source", "fieldtype": "Select", "options": SOURCES, "default": "website",
-         "label": "Nguồn hồ sơ (app)", "insert_after": "thg_opinion"},
+         "label": "Nguồn hồ sơ (app)", "insert_after": "thg_reviewer"},
         {"fieldname": "thg_referrer", "fieldtype": "Data", "label": "Người giới thiệu", "insert_after": "thg_source",
          "depends_on": "eval:doc.thg_source=='referral'"},
         {"fieldname": "thg_interview_at", "fieldtype": "Datetime", "label": "Lịch phỏng vấn (app)",

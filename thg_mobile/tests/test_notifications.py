@@ -56,7 +56,7 @@ class NotificationTests(unittest.TestCase):
         api.DOCTYPE_KIND = {v: k for k, v in api.KINDS.items()}
         api._manager_user = lambda e: "manager"
         api._role_users = lambda roles: ["director1", "director2"] if "THG Director" in roles else ["hr"]
-        api._perm_users = lambda key: ["hr"]
+        api._perm_users = lambda key: ["director1", "director2"] if key.endswith(".decide") else ["hr"]
         api._approver_user = lambda kind, doc: doc.leave_approver if kind == "leave" else doc.approver
         api._employee = lambda user, required=False: {"staff": "E1", "manager": "E2", "hr": "E3"}.get(user)
         api._roles = lambda user: ["manager"] if user.endswith("manager") else ["hr"] if user == "hr" else []
@@ -219,16 +219,16 @@ class NotificationTests(unittest.TestCase):
         self.notify.on_request_update(self.request(before=Row(doctype="Leave Application", status="Open", docstatus=0)))
         self.assertFalse(self.logs)
 
-    def test_requisition_each_step_notifies_hr_all_directors_and_author(self):
-        for state in ("pending_director", "approved", "rejected"):
+    def test_requisition_result_notifies_hr_and_author(self):
+        for state in ("approved", "rejected"):
             self.logs.clear()
             d = self.request("Job Requisition", state, Row(status="open"), requested_by="E1")
             self.notify.on_requisition_update(d)
-            self.assertEqual({n.for_user for n in self.logs.values()}, {"hr", "staff", "director1", "director2"})
+            self.assertEqual({n.for_user for n in self.logs.values()}, {"hr", "staff"})
 
-    def test_new_requisition_only_notifies_hr(self):
+    def test_new_requisition_only_notifies_directors(self):
         self.notify.on_requisition_update(self.request("Job Requisition", "open"))
-        self.assertEqual({n.for_user for n in self.logs.values()}, {"hr"})
+        self.assertEqual({n.for_user for n in self.logs.values()}, {"director1", "director2"})
 
     def test_newsletter_publish_notifies_all_enabled_users_once(self):
         d = self.request("THG Newsletter Issue", published=1, title="Weekly")

@@ -17,7 +17,7 @@ import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDate, fmtDateTime, fmtPlainDateTime, isFutureLocal } from '@/lib/dates.js'
 import {
-  RES_STATUS, RES_STEPS, RES_ACTION, CLEARANCE_OWNER, CLEARANCE_STATUS, noticeValue, contractText, unitText,
+  RES_STATUS, RES_STEPS, RES_ACTION, resRejectedBy, CLEARANCE_OWNER, CLEARANCE_STATUS, noticeValue, contractText, unitText,
   EXIT_STATUS,
 } from '@/lib/resignation.js'
 
@@ -44,12 +44,12 @@ const TONE = { submitted: 'info', approved_manager: 'approved', approved_hr: 'ap
 const timeline = computed(() => {
   const x = r.value
   if (!x) return []
-  const items = x.history.map((h) => ({ ...h, label: RES_ACTION[h.action], tone: TONE[h.action] }))
+  const items = x.history.map((h) => ({ ...h, label: h.action === 'rejected' ? `${resRejectedBy(x.history, !!x.approver)} từ chối` : RES_ACTION[h.action], tone: TONE[h.action] }))
   const at = RES_STEPS.findIndex((s) => s.status === x.status)
   if (at >= 0) {
     RES_STEPS.slice(at).forEach((s, i) => items.push({
       pending: i === 0, later: i > 0,
-      label: i === 0 ? `${RES_STATUS[s.status].label} duyệt` : `Sau đó: ${s.who}`,
+      label: i === 0 ? RES_STATUS[s.status].label : `Sau đó: ${s.who}`,
       by: s.status === 'pending_manager' ? x.approver : '',
     }))
   }

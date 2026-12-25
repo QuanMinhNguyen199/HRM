@@ -9,10 +9,11 @@ File này bổ sung cho `c:\Users\admin\Desktop\CLAUDE.md` (quy trình UX/UI và
 | Sản phẩm | App nội bộ di động **mới** cho THG. App trong moodboard chỉ là app tham chiếu của đơn vị khác |
 | Phạm vi bản đầu | Các tính năng như app tham chiếu (thông tin nhân viên, nghỉ phép, chấm công, duyệt đơn, quản lý bộ phận…), cộng tin tuyển dụng và bản tin hàng tuần |
 | Tin tuyển dụng | **Đổi ngày 10/12/2026:** Phòng Nhân sự tạo và sửa tin bằng form ngay trong app, không đăng từ PDF. Trưởng bộ phận gửi đề nghị tuyển dụng (Job Requisition), Phòng Nhân sự tạo tin từ đề nghị đã duyệt. **Đổi ngày 24/12/2026:** Ban Giám đốc duyệt hoặc từ chối đề nghị (không tạm hoãn); Phòng Nhân sự không duyệt, chờ Ban Giám đốc duyệt rồi mới đăng tin. **Đổi ngày 11/12/2026:** nhân viên không xem tin tuyển dụng; chỉ Phòng Nhân sự và trưởng bộ phận thấy |
+| Hồ sơ ứng tuyển | **Đổi ngày 25/12/2026:** Phòng Nhân sự sàng lọc → trưởng bộ phận cho ý kiến → Ban Giám đốc duyệt hoặc từ chối → Phòng Nhân sự mời phỏng vấn (đã duyệt) hoặc gửi thư từ chối (bị từ chối) |
 | PDF | Chỉ dùng cho bản tin hằng ngày. Phòng Nhân sự tải PDF lên, server tách mỗi mục thành một bài. Nhân viên đọc trong app, không tải hay mở file PDF |
 | Icon | Phosphor (`@phosphor-icons/vue`), qua `src/lib/icons.js`. Tab đang chọn dùng bản `fill` (đổi từ Lucide ngày 10/12/2026) |
 | Đánh giá theo cấp bậc | Mỗi cấp (Nhân viên, Team Lead, Quản lý, Giám đốc, Ban Giám đốc…) một Appraisal Template, HR gán cho từng người trong kỳ. Trưởng bộ phận xem nhóm ở Quản lý → Đánh giá |
-| Quyền đăng | Chỉ tài khoản có vai trò HR User hoặc HR Manager trong Frappe HR được đăng bản tin, tạo, sửa, gỡ tin tuyển dụng. Duyệt đề nghị tuyển dụng là quyền của Ban Giám đốc (đổi ngày 24/12/2026) |
+| Quyền đăng | Chỉ tài khoản có vai trò HR User hoặc HR Manager trong Frappe HR được đăng bản tin, tạo, sửa, gỡ tin tuyển dụng. Duyệt đề nghị tuyển dụng và hồ sơ ứng tuyển là quyền của Ban Giám đốc (đổi ngày 24 và 25/12/2026) |
 | Backend | Frappe HR mà THG đang chạy với dữ liệu thật |
 | Stack client | PWA trên Frappe |
 | Nền tảng | Android và iOS, cài vào màn hình chính từ trình duyệt |

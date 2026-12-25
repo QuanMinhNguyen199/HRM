@@ -92,17 +92,19 @@ const details = computed(() => {
   }
 })
 
+// Một cấp duyệt và người duyệt có thể ở vai trò nào cũng được, nên nhãn chỉ ghi việc, tên người (hoặc phòng) đứng sau dấu "·".
+// Bước đang chờ trùng chữ với chip "Chờ duyệt" ở đầu màn (25/12/2026).
 const ACTION = {
   submitted: { label: 'Gửi đơn', tone: 'info' },
-  approved: { label: 'Đã duyệt', tone: 'approved' },
-  rejected: { label: 'Từ chối', tone: 'rejected' },
+  approved: { label: 'Duyệt đơn', tone: 'approved' },
+  rejected: { label: 'Từ chối đơn', tone: 'rejected' },
   cancelled: { label: 'Hủy đơn', tone: 'neutral' },
 }
 const timeline = computed(() => {
   const x = r.value
   if (!x) return []
   const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
-  if (x.status === 'open') items.push({ pending: true, label: `Chờ ${x.approver} duyệt` })
+  if (x.status === 'open') items.push({ pending: true, label: STATUS.open.label, by: x.approver })
   return items
 })
 
@@ -216,7 +218,7 @@ async function confirmDecide() {
               <dt>Lý do</dt>
               <dd class="pre">{{ r.fields.reason }}</dd>
             </template>
-            <!-- Không có dòng Người duyệt: Quá trình xử lý đã ghi "Chờ … duyệt" hoặc "Đã duyệt · …", như các màn chi tiết khác (16/12/2026). -->
+            <!-- Không có dòng Người duyệt: Quá trình xử lý đã ghi "Chờ duyệt · …" hoặc "Duyệt đơn · …", như các màn chi tiết khác (16/12/2026). -->
             <template v-if="r.fields.pairId">
               <dt>Đi cùng đơn</dt>
               <dd>

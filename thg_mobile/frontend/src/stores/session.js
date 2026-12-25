@@ -22,6 +22,8 @@ export const attendanceTracked = () => session.me?.attendanceTracked ?? !hasRole
 // Có gửi đơn không. Tạm thời Ban Giám đốc không gửi đơn, chỉ làm việc quản lý (người dùng 14/12/2026):
 // không có tab Đơn từ, thẻ phép và đơn của mình ở Trang chủ.
 export const filesRequests = () => !hasRole('director')
+// Gửi đề nghị tuyển dụng: trưởng bộ phận. Ban Giám đốc chỉ duyệt, kể cả khi có người báo cáo trực tiếp (người dùng 25/12/2026).
+export const canRequestHiring = () => hasRole('manager') && !hasRole('director') && !can('requisitions.decide')
 // Danh sách vai trò hoặc quyền: chuỗi có dấu chấm là quyền. Dùng cho route.meta.role và chỗ mở cho nhiều nhóm.
 export const allowed = (list) => [].concat(list).some((x) => (x.includes('.') ? can(x) : hasRole(x)))
 

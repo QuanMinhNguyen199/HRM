@@ -113,7 +113,10 @@ PERMS = {
     "jobs.manage": ("Tạo, sửa, gỡ tin tuyển dụng", ("hr",)),
     # Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin sau khi duyệt (người dùng chốt 24/12/2026).
     "requisitions.decide": ("Duyệt đề nghị tuyển dụng", ("director",)),
-    "applicants.manage": ("Sàng lọc hồ sơ ứng tuyển, gửi email ứng viên", ("hr",)),
+    # Hồ sơ ứng tuyển (người dùng chốt 25/12/2026): Phòng Nhân sự sàng lọc và mời phỏng vấn, trưởng bộ phận cho ý kiến,
+    # Ban Giám đốc duyệt hoặc từ chối.
+    "applicants.manage": ("Sàng lọc hồ sơ ứng tuyển, mời phỏng vấn", ("hr",)),
+    "applicants.decide": ("Duyệt hồ sơ ứng tuyển", ("director",)),
     "employees.manage": ("Quản lý nhân viên, vai trò và quyền", ("director",)),
 }
 # Vai trò trên app ↔ role Frappe. Gắn vai trò thì thêm role đầu tiên; gỡ thì gỡ mọi role trong nhóm
@@ -2348,8 +2351,11 @@ def get_home():
         "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles or "attendance.company" in _perms() else 0,
         # Đề nghị chờ người có quyền requisitions.decide (Ban Giám đốc, 24/12/2026) duyệt.
         "requisitionsPending": frappe.db.count("Job Requisition", {"status": ["in", ["Pending", "On Hold"]]}) if "requisitions.decide" in _perms() else 0,
-        "applicantsNew": len(frappe.get_all("Job Applicant", filters={"thg_stage": ["in", ["new", "reviewed"]]},
+        # Phòng Nhân sự: hồ sơ chờ sàng lọc, chờ mời phỏng vấn, chờ gửi thư từ chối. Ban Giám đốc: hồ sơ chờ duyệt (25/12/2026).
+        "applicantsNew": len(frappe.get_all("Job Applicant", filters={"thg_stage": ["in", ["new", "approved", "declined"]]},
                                             or_filters=APP_OR_FILTERS, pluck="name")) if "applicants.manage" in _perms() else 0,
+        "applicantsToDecide": len(frappe.get_all("Job Applicant", filters={"thg_stage": "reviewed"},
+                                                 or_filters=APP_OR_FILTERS, pluck="name")) if "applicants.decide" in _perms() else 0,
         "applicantsToReview": sum(1 for a in list_applicants() if a["canReview"]) if "manager" in roles else 0,
         "feedbackPending": len(appraisal["tasks"]),
         "resignationsPending": sum(1 for r in res_todo if r["canDecide"]),
@@ -2874,6 +2880,7 @@ def _job(d, full=False):
         reviewer = _job_reviewer(d.reviewer, d.job_requisition)
         out["reviewerId"] = d.reviewer or None
         out["reviewer"] = frappe.db.get_value("Employee", reviewer, "employee_name") if reviewer else None
+        out["canOpenRequisition"] = _can_open_requisition(d.job_requisition)
     if full:
         out["sections"] = frappe.parse_json(d.sections_json) or []
     return out
@@ -2884,11 +2891,19 @@ JOB_FIELDS = ["name", "title", "department", "location", "summary", "positions",
 
 
 def _job_reviewer(reviewer, requisition):
-    """Employee cho ý kiến hồ sơ của một tin, hoặc None khi Phòng Nhân sự tự sàng lọc. Người chọn trên tin được ưu
-    tiên; tin từ đề nghị chưa chọn (tin cũ) thì là người gửi đề nghị. App chọn sẵn người gửi đề nghị (23/12/2026)."""
-    if reviewer:
+    """Employee cho ý kiến hồ sơ của một tin. Người chọn trên tin được ưu tiên; tin từ đề nghị chưa chọn (tin cũ) thì là
+    người gửi đề nghị. Người duyệt hồ sơ (Ban Giám đốc) không cho ý kiến nên bỏ qua, kể cả khi là người gửi đề nghị cũ.
+    None: chưa có ai, Phòng Nhân sự chọn khi sàng lọc hồ sơ (25/12/2026)."""
+    if reviewer and not _decides_applicants(reviewer):
         return reviewer
-    return frappe.db.get_value("Job Requisition", requisition, "requested_by") if requisition else None
+    requester = frappe.db.get_value("Job Requisition", requisition, "requested_by") if requisition else None
+    return requester if requester and not _decides_applicants(requester) else None
+
+
+def _decides_applicants(employee):
+    if getattr(frappe.local, "thg_deciders", None) is None:  # một lần mỗi request, vì danh sách hồ sơ gọi cho từng dòng
+        frappe.local.thg_deciders = _perm_users("applicants.decide")
+    return frappe.db.get_value("Employee", employee, "user_id") in frappe.local.thg_deciders
 
 
 def _can_see_jobs(roles=None):
@@ -2945,21 +2960,24 @@ def _last_apply_text():
 
 def _reviewer_options():
     """Người Phòng Nhân sự chọn được để cho ý kiến hồ sơ: nhân viên đang làm việc có người báo cáo trực tiếp,
-    hoặc có vai trò duyệt (MANAGER_ROLES). Cùng điều kiện "manager" của _roles()."""
+    hoặc có vai trò duyệt (MANAGER_ROLES). Cùng điều kiện "manager" của _roles(). Bỏ người chưa có tài khoản (không gửi ý
+    kiến được) và người duyệt hồ sơ (Ban Giám đốc quyết định ở bước sau)."""
     heads = set(frappe.get_all("Employee", filters={"status": "Active", "reports_to": ["is", "set"]}, pluck="reports_to"))
     users = set(frappe.get_all("Has Role", filters={"role": ["in", list(MANAGER_ROLES)], "parenttype": "User"},
                                pluck="parent"))
     rows = frappe.get_all("Employee", filters={"status": "Active"},
                           or_filters={"name": ["in", list(heads) or [""]], "user_id": ["in", list(users) or [""]]},
-                          fields=["name", "employee_name", "department", "designation"], order_by="employee_name")
+                          fields=["name", "employee_name", "department", "designation", "user_id"], order_by="employee_name")
     strip = lambda n: (n or "").rsplit(" - ", 1)[0]
+    deciders = _perm_users("applicants.decide")
     return [{"id": r.name, "name": r.employee_name, "department": strip(r.department), "designation": r.designation or ""}
-            for r in rows]
+            for r in rows if r.user_id and r.user_id not in deciders]
 
 
 def _check_reviewer(employee):
+    """Luôn phải có trưởng bộ phận cho ý kiến (người dùng chốt 25/12/2026)."""
     if not employee:
-        return None
+        frappe.throw(_("Chọn trưởng bộ phận cho ý kiến hồ sơ"))
     if employee not in {r["id"] for r in _reviewer_options()}:
         frappe.throw(_("Không tìm thấy trưởng bộ phận đã chọn. Chọn lại người cho ý kiến."))
     return employee
@@ -3041,7 +3059,7 @@ REQ_STATUS = {"Pending": "open", "Open & Approved": "approved", "Rejected": "rej
 # vẫn tính là đang chờ Ban Giám đốc quyết định.
 REQ_DECISION = {"approved": "Open & Approved", "rejected": "Rejected"}
 # Luồng (người dùng chốt 24/12/2026, thay luồng 23/12): trưởng bộ phận gửi → Ban Giám đốc (quyền requisitions.decide)
-# duyệt (sang Open & Approved), tạm hoãn hoặc từ chối → Phòng Nhân sự (jobs.manage) đăng tin. Một bước duyệt; cờ
+# duyệt (sang Open & Approved) hoặc từ chối → Phòng Nhân sự (jobs.manage) đăng tin. Một bước duyệt; cờ
 # thg_director_pending (luồng hai bước 14/12/2026) chỉ còn để đọc lịch sử cũ, patch retire_requisition_director_step bỏ cờ.
 
 
@@ -3113,6 +3131,20 @@ def _req_can_decide(status, roles=None):
     return status in ("open", "on_hold") and "requisitions.decide" in _perms()
 
 
+def _can_open_requisition(name):
+    """Người xem tin có mở được đề nghị tuyển dụng của tin không (cùng phạm vi với _visible_requisitions)."""
+    if not name:
+        return False
+    roles, perms = _roles(), _perms()
+    if "requisitions.decide" in perms or "jobs.manage" in perms or "director" in roles:
+        return True
+    me = _employee(required=False)
+    if "manager" not in roles or not me:
+        return False
+    r = frappe.db.get_value("Job Requisition", name, ["requested_by", "department"], as_dict=True)
+    return bool(r) and (r.requested_by == me or r.department == frappe.db.get_value("Employee", me, "department"))
+
+
 def _visible_requisitions(limit=100):
     """Ban Giám đốc (duyệt) và Phòng Nhân sự (đăng tin) thấy mọi đề nghị; trưởng bộ phận thấy đề nghị mình gửi và
     của bộ phận mình."""
@@ -3147,6 +3179,10 @@ def get_requisition(name):
 @frappe.whitelist()
 def create_requisition(fields):
     _require("manager")
+    # Ban Giám đốc chỉ duyệt; người gửi đề nghị là trưởng bộ phận (người dùng chốt 25/12/2026). Giám đốc có người báo cáo
+    # trực tiếp nên cũng có vai trò manager, phải chặn riêng.
+    if "director" in _roles() or "requisitions.decide" in _perms():
+        frappe.throw(_("Ban Giám đốc duyệt đề nghị tuyển dụng, không gửi đề nghị"), frappe.PermissionError)
     f = frappe.parse_json(fields)
     if not f.get("designation") or not cint(f.get("positions")) or not (f.get("reason") or "").strip():
         frappe.throw(_("Còn thiếu vị trí, số lượng hoặc lý do"))
@@ -3214,39 +3250,44 @@ def mark_requisition_filled(name, unpublish=1):
 
 
 # ---------------------------------------------------------------- hồ sơ ứng tuyển
-# Doctype chuẩn Job Applicant + trường tùy chỉnh thg_* (setup_fields.py). Quy trình chốt ngày 11/12/2026:
-# - Phòng Nhân sự sàng lọc: Đạt vòng hồ sơ (shortlisted), Tạm giữ (hold), Loại (rejected, bắt buộc lý do).
-# - Hồ sơ đạt chuyển cho người gửi đề nghị tuyển dụng của tin đó. Người này chỉ xem và gửi ý kiến về Phòng Nhân sự:
-#   phù hợp (fit) hoặc chưa phù hợp (unfit, bắt buộc ghi chú); hồ sơ sang vòng reviewed, ý kiến lưu ở thg_opinion.
-# - Chỉ Phòng Nhân sự quyết định mời phỏng vấn (interview) hay loại. Tin không gắn đề nghị thì không qua trưởng bộ phận.
-# - Khi Phòng Nhân sự mời phỏng vấn hoặc loại, app gửi email cho ứng viên theo Email Template (setup_fields.py)
-#   và báo trưởng bộ phận trên app. Lý do loại chỉ lưu nội bộ, không đưa vào email. Phỏng vấn, nhận việc làm ngoài app.
+# Doctype chuẩn Job Applicant + trường tùy chỉnh thg_* (setup_fields.py). Quy trình người dùng chốt 25/12/2026, cùng
+# nguyên tắc với đề nghị tuyển dụng (Ban Giám đốc duyệt, Phòng Nhân sự thực hiện):
+# - Phòng Nhân sự (applicants.manage) sàng lọc: Đạt vòng hồ sơ (shortlisted), Tạm giữ (hold), Loại (rejected, bắt buộc lý do).
+# - Trưởng bộ phận của vị trí cho ý kiến: phù hợp (fit) hoặc chưa phù hợp (unfit, bắt buộc ghi chú); ý kiến lưu ở thg_opinion,
+#   hồ sơ sang vòng reviewed (chờ Ban Giám đốc duyệt). Bước này không bỏ qua được: tin cũ hoặc hồ sơ không gắn tin chưa có
+#   người cho ý kiến thì Phòng Nhân sự chọn khi bấm Đạt vòng hồ sơ (thg_reviewer). Ban Giám đốc chỉ duyệt, không cho ý kiến.
+# - Ban Giám đốc (applicants.decide) duyệt (approved) hoặc từ chối (rejected, bắt buộc lý do), kể cả khi ý kiến là chưa phù hợp.
+#   Ban Giám đốc không gửi thư cho ứng viên: hồ sơ bị từ chối sang vòng declined, chờ Phòng Nhân sự gửi thư.
+# - Phòng Nhân sự chỉ còn một việc theo quyết định đó: đã duyệt thì mời phỏng vấn (interview), bị từ chối thì gửi thư từ
+#   chối (rejected). Không đổi được quyết định của Ban Giám đốc.
+# - Mọi email cho ứng viên đều do Phòng Nhân sự bấm gửi, theo Email Template (setup_fields.py). Lý do chỉ lưu nội bộ, không
+#   đưa vào email. Phỏng vấn, nhận việc làm ngoài app.
 # Website thehegeo.com gửi hồ sơ vào bằng create_applicant, đăng nhập API key của một tài khoản có vai trò HR User.
 APP_STAGE_STATUS = {"new": "Open", "hold": "Hold", "rejected": "Rejected", "shortlisted": "Open",
-                    "reviewed": "Open", "interview": "Open"}
+                    "reviewed": "Open", "approved": "Open", "declined": "Open", "interview": "Open"}
 APP_SOURCES = ("website", "email", "referral", "other")
-APP_FIELDS = ["name", "applicant_name", "email_id", "phone_number", "thg_job_post", "thg_position", "thg_stage", "thg_opinion", "thg_source",
+APP_FIELDS = ["name", "applicant_name", "email_id", "phone_number", "thg_job_post", "thg_position", "thg_stage", "thg_opinion", "thg_reviewer", "thg_source",
               "thg_referrer", "thg_interview_at", "thg_interview_place", "cover_letter", "resume_attachment",
               "creation", "owner"]
 # Hồ sơ của app: gắn với tin, hoặc có tên vị trí gõ tự do. Hồ sơ Job Applicant khác (từ Job Opening) không hiện.
 APP_OR_FILTERS = {"thg_job_post": ["is", "set"], "thg_position": ["is", "set"]}
-APP_NOTE_RE = re.compile(r"^\[(shortlisted|hold|rejected|fit|unfit|interview|emailed)\]\s*(.*)$", re.S)
+APP_NOTE_RE = re.compile(r"^\[(shortlisted|hold|rejected|fit|unfit|approved_director|rejected_director|declined|interview|emailed)\]\s*(.*)$", re.S)
 WEEKDAY_VI = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
-# Thông báo trên app cho trưởng bộ phận khi hồ sơ của vị trí họ đề nghị đổi vòng.
+# Thông báo trên app cho người làm bước kế tiếp, và kết quả cho người đã tham gia. Người nhận: xem _applicant_recipients.
 APP_NOTIFY = {
     "shortlisted": "Hồ sơ ứng tuyển cần ý kiến của bạn",
+    "reviewed": "Hồ sơ ứng tuyển chờ Ban Giám đốc duyệt",
+    "approved_director": "Ban Giám đốc đã duyệt hồ sơ ứng tuyển",
+    "rejected_director": "Ban Giám đốc từ chối hồ sơ ứng tuyển",
     "interview": "Phòng Nhân sự đã mời phỏng vấn",
-    "rejected": "Phòng Nhân sự đã loại hồ sơ",
 }
 
 
-def _applicant_reviewer(job_post):
-    """Employee cho ý kiến hồ sơ của tin: người Phòng Nhân sự chọn trên tin, nếu không thì người gửi đề nghị
-    tuyển dụng. None khi Phòng Nhân sự tự sàng lọc."""
-    if not job_post:
-        return None
-    row = frappe.db.get_value("THG Job Post", job_post, ["reviewer", "job_requisition"], as_dict=True)
-    return _job_reviewer(row.reviewer, row.job_requisition) if row else None
+def _applicant_reviewer(a):
+    """Employee cho ý kiến hồ sơ: người chọn trên tin, người gửi đề nghị tuyển dụng, rồi tới người Phòng Nhân sự chọn
+    khi sàng lọc (thg_reviewer). None: chưa có ai, phải chọn mới chuyển hồ sơ được."""
+    row = frappe.db.get_value("THG Job Post", a.thg_job_post, ["reviewer", "job_requisition"], as_dict=True) if a.thg_job_post else None
+    return (_job_reviewer(row.reviewer, row.job_requisition) if row else None) or a.get("thg_reviewer") or None
 
 
 def _app_job_title(a):
@@ -3261,16 +3302,33 @@ def _norm_title(t):
 
 
 def _applicant_access(a, roles=None, me=None):
-    """Trả (hr, reviewer_employee). Không có quyền xem thì ném lỗi như không tồn tại."""
+    """Trả (hr, reviewer_employee). Không có quyền xem thì ném lỗi như không tồn tại. Phòng Nhân sự và Ban Giám đốc xem
+    mọi hồ sơ, như với đề nghị tuyển dụng."""
     roles = roles or _roles()
-    reviewer = _applicant_reviewer(a.thg_job_post)
+    reviewer = _applicant_reviewer(a)
     if "applicants.manage" in _perms():
         return True, reviewer
+    if "applicants.decide" in _perms():
+        return False, reviewer
     me = me or _employee(required=False)
     # Trưởng bộ phận thấy hồ sơ đang chờ mình và hồ sơ mình đã gửi ý kiến.
     if "manager" in roles and reviewer and reviewer == me and (a.thg_stage == "shortlisted" or a.thg_opinion):
         return False, reviewer
     frappe.throw(_("Không tìm thấy hồ sơ, hoặc bạn không có quyền xem"), frappe.DoesNotExistError)
+
+
+def _applicant_recipients(event, a, reviewer):
+    """Tài khoản nhận thông báo của một bước, trừ người vừa bấm. Trưởng bộ phận chỉ nhận kết quả hồ sơ mình đã cho ý kiến."""
+    reviewer_user = frappe.db.get_value("Employee", reviewer, "user_id") if reviewer else None
+    if event == "shortlisted":
+        users = {reviewer_user}
+    elif event == "reviewed":
+        users = set(_perm_users("applicants.decide"))
+    else:
+        users = {reviewer_user} if a.thg_opinion else set()
+        if event != "interview":
+            users |= set(_perm_users("applicants.manage"))
+    return sorted(u for u in users if u and u != frappe.session.user)
 
 
 def _applicant_history(a):
@@ -3297,7 +3355,10 @@ def _applicant(a, roles=None, me=None, full=False):
         "stage": stage, "source": a.thg_source or "other", "appliedAt": _iso(a.creation),
         "reviewer": frappe.db.get_value("Employee", reviewer, "employee_name") if reviewer else None,
         "opinion": a.thg_opinion or None,
-        "canScreen": hr and stage in ("new", "hold", "reviewed"),
+        "canScreen": hr and stage in ("new", "hold"),
+        "canApprove": stage == "reviewed" and "applicants.decide" in _perms(),
+        "canInvite": hr and stage == "approved",
+        "canSendRejection": hr and stage == "declined",
         "canReview": bool(reviewer) and reviewer == me and stage == "shortlisted",
         # Lịch phỏng vấn có cả trong danh sách (15/12/2026) để nhóm Lịch phỏng vấn hiện giờ và địa điểm.
         # Giờ hệ thống của Frappe (THG đặt Asia/Ho_Chi_Minh), dạng "YYYY-MM-DDTHH:MM".
@@ -3311,17 +3372,23 @@ def _applicant(a, roles=None, me=None, full=False):
         "cv": {"name": (a.resume_attachment or "").rsplit("/", 1)[-1],
                "url": f"/api/method/thg_mobile.api.applicant_cv?name={a.name}"} if a.resume_attachment else None,
         "history": _applicant_history(a),
+        # Chưa có ai cho ý kiến: Phòng Nhân sự chọn trong popup Đạt vòng hồ sơ.
+        "reviewers": _reviewer_options() if out["canScreen"] and not reviewer else [],
+        # Tin còn đăng thì hồ sơ có link về tin, từ tin về đề nghị tuyển dụng.
+        "jobOpen": bool(a.thg_job_post) and frappe.db.get_value("THG Job Post", a.thg_job_post, "status") == "Published"
+                   and _can_see_jobs(),
     })
-    if hr:  # trưởng bộ phận không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên
+    # Trưởng bộ phận và Ban Giám đốc không thấy email, số điện thoại: Phòng Nhân sự là đầu mối liên hệ ứng viên.
+    if hr:
         out.update({"email": a.email_id, "phone": a.phone_number or ""})
     return out
 
 
 @frappe.whitelist()
 def list_applicants(job=None):
-    roles = _roles()
-    if "applicants.manage" in _perms():
-        filters = {}
+    roles, filters = _roles(), {}
+    if {"applicants.manage", "applicants.decide"} & _perms():
+        or_filters = APP_OR_FILTERS  # Phòng Nhân sự, Ban Giám đốc: hồ sơ có tin và hồ sơ chỉ có tên vị trí
     elif "manager" in roles:
         me = _employee()
         reqs = frappe.get_all("Job Requisition", filters={"requested_by": me}, pluck="name")
@@ -3329,15 +3396,12 @@ def list_applicants(job=None):
         posts = set(frappe.get_all("THG Job Post", filters={"reviewer": me}, pluck="name"))
         posts |= set(frappe.get_all("THG Job Post", filters={"job_requisition": ["in", reqs or [""]],
                                                             "reviewer": ["is", "not set"]}, pluck="name"))
-        posts = list(posts)
-        filters = {"thg_job_post": ["in", posts or [""]]}  # _applicant() lọc tiếp theo vòng xử lý
+        # Kèm hồ sơ Phòng Nhân sự giao thẳng cho mình khi sàng lọc. _applicant() lọc tiếp theo vòng xử lý.
+        or_filters = {"thg_job_post": ["in", list(posts) or [""]], "thg_reviewer": me}
     else:
         return []
-    or_filters = None
     if job:
         filters["thg_job_post"] = job
-    elif "thg_job_post" not in filters:
-        or_filters = APP_OR_FILTERS  # Phòng Nhân sự: hồ sơ có tin và hồ sơ chỉ có tên vị trí
     me = _employee(required=False)
     rows = frappe.get_all("Job Applicant", filters=filters, or_filters=or_filters, fields=APP_FIELDS,
                           order_by="creation desc", limit=200)
@@ -3490,45 +3554,64 @@ def preview_applicant_email(name, decision, interview=None):
 
 
 @frappe.whitelist()
-def decide_applicant(name, decision, note="", interview=None):
+def decide_applicant(name, decision, note="", interview=None, reviewer=None):
+    """reviewer: Employee cho ý kiến, chỉ dùng khi Đạt vòng hồ sơ mà tin chưa có ai (xem _applicant_reviewer)."""
     a = frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True)
     if not a:
         frappe.throw(_("Không tìm thấy hồ sơ"), frappe.DoesNotExistError)
     v = _applicant(a)
-    reviewer = _applicant_reviewer(a.thg_job_post)
+    assigned = _applicant_reviewer(a)
     stage = a.thg_stage or "new"
     if v["canScreen"]:
-        # Chưa qua trưởng bộ phận thì "đạt" là chuyển cho trưởng bộ phận; đã có ý kiến hoặc không có ai xem thì mời phỏng vấn.
-        passed = "shortlisted" if reviewer and stage != "reviewed" else "interview"
-        ok = decision == "rejected" or (decision == "hold" and stage == "new") or decision == passed
+        ok = decision in ("shortlisted", "rejected") or (decision == "hold" and stage == "new")
     elif v["canReview"]:
         ok = decision in ("fit", "unfit")
+    elif v["canApprove"]:
+        ok = decision in ("approved", "rejected")
+    elif v["canInvite"]:
+        ok = decision == "interview"
+    elif v["canSendRejection"]:
+        ok = decision == "rejected"
     else:
         ok = False
     if not ok:
         frappe.throw(_("Hồ sơ này đã được xử lý, hoặc bạn không có quyền với bước này"))
     note = (note or "").strip()
-    if decision == "rejected" and not note:
-        frappe.throw(_("Nhập lý do loại hồ sơ"))
+    if decision == "rejected" and not note and not v["canSendRejection"]:  # gửi thư từ chối: lý do Ban Giám đốc đã ghi
+        frappe.throw(_("Nhập lý do từ chối hồ sơ") if v["canApprove"] else _("Nhập lý do loại hồ sơ"))
     if decision == "unfit" and not note:
-        frappe.throw(_("Ghi lý do chưa phù hợp cho Phòng Nhân sự"))
+        frappe.throw(_("Ghi lý do chưa phù hợp cho Ban Giám đốc"))
+    picked = _check_reviewer(reviewer) if decision == "shortlisted" and not assigned else None
+    reviewer = assigned or picked
     slot = _parse_interview(interview) if decision == "interview" else None
-    if decision in ("interview", "rejected") and not a.email_id:
+    # Ban Giám đốc từ chối chưa gửi thư; Phòng Nhân sự gửi ở bước sau.
+    sends_mail = decision in ("interview", "rejected") and not v["canApprove"]
+    if sends_mail and not a.email_id:
         frappe.throw(_("Hồ sơ chưa có email, không gửi được thư cho ứng viên"))
+    # Vòng mới: có ý kiến rồi thì chờ Ban Giám đốc duyệt.
+    new_stage = decision
     if decision in ("fit", "unfit"):
-        values = {"thg_stage": "reviewed", "thg_opinion": decision, "status": APP_STAGE_STATUS["reviewed"]}
-    else:
-        values = {"thg_stage": decision, "status": APP_STAGE_STATUS[decision]}
+        new_stage = "reviewed"
+    elif v["canApprove"] and decision == "rejected":
+        new_stage = "declined"
+    values = {"thg_stage": new_stage, "status": APP_STAGE_STATUS[new_stage]}
+    if decision in ("fit", "unfit"):
+        values["thg_opinion"] = decision
+    if picked:
+        values["thg_reviewer"] = picked
     if slot:
         values.update({"thg_interview_at": slot[0], "thg_interview_place": slot[1]})
-    # Trưởng bộ phận không có quyền ghi Job Applicant trong Desk; quyền đã kiểm tra theo quy trình ở trên.
+    # Bước trong lịch sử: quyết định của Ban Giám đốc ghi riêng, cùng tên với đề nghị tuyển dụng.
+    # "declined": Phòng Nhân sự gửi thư từ chối theo quyết định đó, khác với "rejected" là loại ở vòng sàng lọc.
+    action = f"{decision}_director" if v["canApprove"] else "declined" if v["canSendRejection"] else decision
+    # Trưởng bộ phận, Ban Giám đốc không có quyền ghi Job Applicant trong Desk; quyền đã kiểm tra theo quy trình ở trên.
     frappe.db.set_value("Job Applicant", name, values)
     _comment = lambda text: frappe.get_doc({  # noqa: E731
         "doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Job Applicant",
         "reference_name": name, "content": text}).insert(ignore_permissions=True)
-    _comment(f"[{decision}] {note}".strip())
+    _comment(f"[{action}] {note}".strip())
 
-    mail = _applicant_email(a, decision, slot)
+    mail = _applicant_email(a, decision, slot) if sends_mail else None
     if mail:
         try:
             frappe.sendmail(recipients=[mail["to"]], subject=mail["subject"], message=mail["html"],
@@ -3541,16 +3624,15 @@ def decide_applicant(name, decision, note="", interview=None):
                            "tài khoản email gửi đi rồi thử lại."))
         _comment(f"[emailed] {mail['subject']}")
 
-    reviewer_user = frappe.db.get_value("Employee", reviewer, "user_id") if reviewer else None
-    # Chỉ báo hồ sơ trưởng bộ phận được xem: vừa chuyển cho họ, hoặc đã có ý kiến của họ.
-    # Hồ sơ bị loại ngay ở vòng sàng lọc chưa qua tay trưởng bộ phận nên không báo.
-    seen = decision == "shortlisted" or bool(a.thg_opinion)
-    if reviewer_user and seen and decision in APP_NOTIFY and reviewer_user != frappe.session.user:
+    # Hồ sơ bị loại hoặc tạm giữ ngay ở vòng sàng lọc chưa qua tay ai khác nên không báo.
+    event = "reviewed" if new_stage == "reviewed" else action
+    users = _applicant_recipients(event, a, reviewer) if event in APP_NOTIFY else []
+    if users:
         from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 
-        enqueue_create_notification(reviewer_user, {
+        enqueue_create_notification(users, {
             "type": "Alert", "document_type": "Job Applicant", "document_name": name,
-            "subject": f"{APP_NOTIFY[decision]}: {a.applicant_name}", "from_user": frappe.session.user,
+            "subject": f"{APP_NOTIFY[event]}: {a.applicant_name}", "from_user": frappe.session.user,
         })
     return _applicant(frappe.db.get_value("Job Applicant", name, APP_FIELDS, as_dict=True), full=True)
 

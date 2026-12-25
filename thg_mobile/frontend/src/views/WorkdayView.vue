@@ -56,6 +56,8 @@ const rows = computed(() => {
     ['Suất ăn trưa', x.lunchCount ?? 0],
   ]
 })
+// Ngày mới nhất lên đầu (người dùng 25/12/2026). Xếp ở đây để phiếu đã phát hành cũng theo thứ tự này.
+const details = computed(() => [...(w.value?.details ?? [])].sort((a, b) => b.date.localeCompare(a.date)))
 const detailText = (d) => [WD_KIND[d.kind], d.type && d.kind !== 'absent' && d.type !== WD_KIND[d.kind] ? d.type : ''].filter(Boolean).join(' · ')
 
 // ----- Xác nhận / báo sai (nhân viên) -----
@@ -160,9 +162,9 @@ async function recompute() {
         <template v-if="key === 'det'">
         <section class="section" aria-labelledby="det-title">
           <h2 id="det-title" class="section__title">Chi tiết ngày nghỉ</h2>
-          <p v-if="!w.details.length" class="text-card is-empty">Không có</p>
+          <p v-if="!details.length" class="text-card is-empty">Không có</p>
           <ul v-else class="group days">
-            <li v-for="d in w.details" :key="d.date" class="row">
+            <li v-for="d in details" :key="d.date" class="row">
               <span class="row__body">
                 <span class="row__title num">{{ fmtDateShort(d.date) }}</span>
                 <span class="row__sub">{{ detailText(d) }}</span>

@@ -4,22 +4,22 @@
 import { hasRole, allowed, can } from '@/stores/session.js'
 import { FEATURES } from '@/lib/features.js'
 
-export const HIRING_ACCESS = ['manager', 'director', 'requisitions.decide', 'applicants.manage', 'jobs.manage']
+export const HIRING_ACCESS = ['manager', 'director', 'requisitions.decide', 'applicants.manage', 'applicants.decide', 'jobs.manage']
 
 export function manageTodo(d) {
   const manager = hasRole('manager')
   return {
     approvals: manager || can('attendance.company') ? d.approvalsPending ?? 0 : 0,
     appraisal: manager ? d.feedbackPending ?? 0 : 0,
-    hiring: allowed(HIRING_ACCESS) ? (d.requisitionsPending ?? 0) + (d.requisitionsUnposted ?? 0) + (d.applicantsNew ?? 0) + (d.applicantsToReview ?? 0) : 0,
+    hiring: allowed(HIRING_ACCESS) ? (d.requisitionsPending ?? 0) + (d.requisitionsUnposted ?? 0) + (d.applicantsNew ?? 0) + (d.applicantsToReview ?? 0) + (d.applicantsToDecide ?? 0) : 0,
     // Đơn chờ duyệt, người nghỉ chưa được hẹn phỏng vấn, mục bàn giao người này phải kiểm (Kế toán cũng có).
     // Phiếu ngày công bị báo sai: việc của người phát hành.
     workdays: allowed(['attendance.company', 'accounts']) ? d.workdaysDisputed ?? 0 : 0,
     resignations: FEATURES.resignation && allowed(['manager', 'hr', 'director', 'accounts']) ? (d.resignationsPending ?? 0) + (d.exitToSchedule ?? 0) + (d.clearanceMine ?? 0) : 0,
   }
 }
-// Người xem có duyệt được đề nghị tuyển dụng không. Server trả `canDecide`; không có thì suy theo quyền: Phòng Nhân sự
-// duyệt đề nghị đang mở hoặc tạm hoãn (quyền này của Ban Giám đốc từ 24/12/2026).
+// Người xem có duyệt được đề nghị tuyển dụng không. Server trả `canDecide`; không có thì suy theo quyền của Ban Giám đốc
+// (24/12/2026) với đề nghị đang mở hoặc tạm hoãn.
 export const reqCanDecide = (r) => r?.canDecide ?? (['open', 'on_hold'].includes(r?.status) && can('requisitions.decide'))
 
 export const manageTodoTotal = (d) => Object.values(manageTodo(d)).reduce((a, b) => a + b, 0)
