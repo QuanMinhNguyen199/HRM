@@ -5,6 +5,8 @@
 // - Mỗi kỳ lương (25 tháng trước – 24 tháng này) có quỹ 2 giờ cho phần thiếu do vào muộn hoặc về sớm khi chưa đủ 8 tiếng. Dùng hết thì phần thiếu
 //   sau đó bị phạt theo quy định công ty (app chỉ báo, không tính tiền phạt).
 // Server tính lại đúng quy tắc này trong api.py (_work_day).
+import { pd } from './dates.js'
+
 export const LATE_ALLOWANCE_MIN = 120
 export const DAY_START = 8 * 60
 export const LATE_AFTER = 9 * 60
@@ -81,5 +83,14 @@ export function classifyDay(a, leave = {}, today = '') {
   const status = w.late ? 'late' : w.early ? 'early' : a.out ? 'present' : a.date === today ? 'working' : 'incomplete'
   return { ...out, status, lateMinutes: w.late, earlyMinutes: w.early, shortMinutes: w.short, requiredOut: w.requiredOut,
     requiredOutDayOffset: w.requiredOutDayOffset }
+}
+// Thứ Bảy, Chủ nhật trên bảng công (người dùng chốt 25/12/2026): thứ Bảy tự ghi làm từ xa, Chủ nhật nghỉ. Có dữ liệu
+// thật thì theo dữ liệu: giờ chấm công ('weekend'), ngày lễ, nghỉ phép thứ Bảy. Không tính muộn, sớm, không trừ quỹ.
+// Server làm giống trong api.py (_weekend_item).
+export function weekendDay(a, leave = {}, holiday = null) {
+  const status = a.in || a.out ? 'weekend' : holiday ? 'holiday' : pd(a.date).dayOfWeek === 7 ? 'off'
+    : leave.approved?.kind === 'full' ? 'leave' : 'wfh'
+  return { ...a, status, holiday, weekend: true, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null,
+    requiredOutDayOffset: 0, half: null, pendingLeave: null, pendingFix: null, halfMark: false, halfGap: null }
 }
 export const isHalfStatus = (s) => s === 'half' || s === 'half_am' || s === 'half_pm'

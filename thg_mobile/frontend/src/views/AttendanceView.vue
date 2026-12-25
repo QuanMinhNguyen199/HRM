@@ -8,7 +8,7 @@ import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd, relativeTime } from '@/lib/dates.js'
-import { fmtDuration } from '@/lib/format.js'
+import { fmtDuration, fmtNumber } from '@/lib/format.js'
 import { isHalfStatus, halfOff, requiredOutLabel } from '@/lib/attendance.js'
 import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
@@ -50,9 +50,13 @@ const STATUS = {
   half: { label: 'Nghỉ nửa ngày', short: 'Nửa ngày', tone: 'neutral' },
   // Ngày lễ trong Holiday List (15/12/2026): không phải ngày công, không tính vào tổng hợp tháng.
   holiday: { label: 'Nghỉ lễ', short: 'Lễ', tone: 'neutral' },
+  // Cuối tuần (25/12/2026): thứ Bảy tự ghi làm từ xa (dùng 'wfh'), Chủ nhật nghỉ; có giờ chấm công thì ghi đi làm.
+  off: { label: 'Nghỉ cuối tuần', short: 'Nghỉ', tone: 'neutral' },
+  weekend: { label: 'Đi làm cuối tuần', short: 'Đi làm', tone: 'approved' },
 }
+const NO_TIMES = new Set(['wfh', 'leave', 'holiday', 'off'])
 // Giờ của ngày nghỉ nửa ngày đã duyệt là giờ thực tế, không đánh giá đúng hay sai giờ nên không tô xanh/đỏ.
-const timeClass = (a, minutes) => (isHalfStatus(a.status) ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
+const timeClass = (a, minutes) => (isHalfStatus(a.status) || a.weekend ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
 
 const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])))
 // Tổng hợp theo kỳ lương đang chạy (người dùng 22/12/2026, thay cho 30 ngày gần nhất): ngày 25 tháng trước tới
@@ -60,10 +64,12 @@ const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])
 const payMonth = currentPayMonth()
 const periodFrom = `${shiftMonth(payMonth, -1)}-25`
 const periodTo = `${payMonth}-24`
+// Thứ Bảy tính nửa công, Chủ nhật và ngày lễ không tính, như công chuẩn trên phiếu ngày công (_wd_summaries).
+const dayWeight = (a) => (!a.weekend ? 1 : pd(a.date).dayOfWeek === 6 ? 0.5 : 0)
 const summary = computed(() => {
-  const list = (data.value ?? []).filter((a) => a.status !== 'holiday' && a.date >= periodFrom && a.date <= periodTo)
+  const list = (data.value ?? []).filter((a) => a.status !== 'holiday' && a.status !== 'off' && a.date >= periodFrom && a.date <= periodTo)
   return {
-    days: list.length,
+    days: list.reduce((n, a) => n + dayWeight(a), 0),
     short: list.filter((a) => a.shortMinutes > 0).length,
     wfh: list.filter((a) => a.status === 'wfh').length,
   }
@@ -87,7 +93,7 @@ function attentionLine(a) {
   return parts.join(' · ')
 }
 
-// Các tháng có dữ liệu, mới nhất trước. Lịch chỉ hiện T2–T6 vì công tính theo ngày làm việc.
+// Các tháng có dữ liệu, mới nhất trước.
 const months = computed(() => [...new Set((data.value ?? []).map((a) => a.date.slice(0, 7)))].sort().reverse())
 const month = ref('')
 const selected = ref('')
@@ -108,16 +114,13 @@ function goMonth(step) {
   if (!selected.value.startsWith(m)) selected.value = step > 0 ? days[0] : days.at(-1)
 }
 
-const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6']
+const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const cells = computed(() => {
   if (!month.value) return []
   const first = pd(`${month.value}-01`)
   const out = []
-  // Ô trống trước ngày làm việc đầu tiên của tháng (tháng bắt đầu bằng T7/CN thì không cần).
-  const lead = first.dayOfWeek >= 6 ? 0 : first.dayOfWeek - 1
-  for (let k = 0; k < lead; k++) out.push({ key: `pad-${k}` })
+  for (let k = 0; k < first.dayOfWeek - 1; k++) out.push({ key: `pad-${k}` })
   for (let d = first; d.month === first.month; d = d.add({ days: 1 })) {
-    if (d.dayOfWeek >= 6) continue
     const date = d.toString()
     out.push({ key: date, date, day: d.day, rec: byDate.value.get(date) })
   }
@@ -154,7 +157,7 @@ const sel = computed(() => byDate.value.get(selected.value))
       <section class="sum" aria-labelledby="sum-title">
         <h2 id="sum-title" class="late__title num">Thông tin {{ fmtMonth(`${payMonth}-01`).toLowerCase() }}</h2>
         <dl class="stats">
-          <div><dt>Ngày công</dt><dd>{{ summary.days }}</dd></div>
+          <div><dt>Ngày công</dt><dd>{{ fmtNumber(summary.days) }}</dd></div>
           <div><dt>Thiếu giờ</dt><dd>{{ summary.short }}</dd></div>
           <div><dt>Làm từ xa</dt><dd>{{ summary.wfh }}</dd></div>
         </dl>
@@ -180,7 +183,7 @@ const sel = computed(() => byDate.value.get(selected.value))
             <label
               v-else-if="c.rec"
               class="cal__day"
-              :class="[`cal__day--${STATUS[c.rec.status].tone}`, { 'is-today': c.date === todayStr() }]"
+              :class="[`cal__day--${c.rec.status === 'off' ? 'off' : STATUS[c.rec.status].tone}`, { 'is-today': c.date === todayStr() }]"
             >
               <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" />
               <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
@@ -201,7 +204,7 @@ const sel = computed(() => byDate.value.get(selected.value))
             <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
           </div>
           <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
-          <dl v-if="sel.status !== 'wfh' && sel.status !== 'leave' && sel.status !== 'holiday'" class="detail__times num">
+          <dl v-if="!NO_TIMES.has(sel.status)" class="detail__times num">
             <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
             <div>
               <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
@@ -264,23 +267,25 @@ const sel = computed(() => byDate.value.get(selected.value))
   .cal__title { grid-column: 1 / -1; grid-row: 1; }
 }
 .cal__grid {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
-  background: var(--surface); border-radius: var(--r-lg); padding: 12px;
-}
-/* Khung hẹp (360px): "Nghỉ chiều" cần 56px ở cỡ 11px. Thu khoảng cách và lề lưới thay vì thu nhỏ chữ hay bẻ nhãn. */
-@container cal (inline-size < 22rem) {
-  .cal__grid { gap: 4px; padding: 8px; }
-  .cal__day { padding-inline: 1px; }
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px;
+  background: var(--surface); border-radius: var(--r-lg); padding: 8px;
 }
 .cal__dow { text-align: center; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); line-height: var(--lh-meta); padding-block-end: 4px; }
 .cal__day {
-  position: relative; display: grid; justify-items: center; align-content: center;
-  min-block-size: 56px; padding: 6px 2px; border-radius: 12px;
+  position: relative; display: grid; justify-items: center; align-content: start;
+  min-block-size: 60px; padding: 8px 1px; border-radius: 12px;
   background: var(--field); color: var(--ink); cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
 .cal__num { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
-.cal__short { font-size: 0.6875rem; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+/* Bảy cột ở 360px: ô rộng khoảng 41px, nhãn hai chữ ("Nghỉ chiều", "Đang làm") xuống hai dòng thay vì thu nhỏ chữ. */
+.cal__short { font-size: 0.6875rem; font-weight: 600; line-height: 1.2; text-align: center; }
+/* Vùng chạm phủ cả khe giữa hai ô. */
+label.cal__day::before { content: ''; position: absolute; inset: -2px; }
+/* Chủ nhật nghỉ: nhẹ hơn ngày nghỉ phép. */
+.cal__day--off { background: transparent; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+.cal__day--off .cal__num { font-weight: 500; }
+.cal__day--off .cal__short { color: var(--text-3); font-weight: 500; }
 .cal__day--approved { background: var(--approved-bg); }
 .cal__day--approved .cal__short { color: var(--approved-text); }
 .cal__day--warning { background: var(--warning-bg); }
@@ -310,7 +315,6 @@ const sel = computed(() => byDate.value.get(selected.value))
 /* Chữ phóng to: bỏ nhãn ngắn trong ô; trạng thái vẫn đọc được ở chú giải, phần chi tiết và nhãn cho trình đọc màn hình. */
 @container page (inline-size < 20em) {
   .cal__short { display: none; }
-  .cal__grid { gap: 4px; padding: 8px; }
 }
 
 .detail__holiday { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; }

@@ -6,7 +6,7 @@ import { jobs as seedJobs } from '@/data/jobs.js'
 import { weightedScore } from '@/data/appraisal.js'
 import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes, isWeekend, compareDates, pd, prevWorkingDay } from '@/lib/dates.js'
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
-import { LATE_ALLOWANCE_MIN, classifyDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
+import { LATE_ALLOWANCE_MIN, classifyDay, weekendDay, isHalfStatus, halfWork } from '@/lib/attendance.js'
 import { REQUEST_KINDS } from '@/lib/requests.js'
 import { POLICY, advanceBlockers, fullDayOnly, seniorityOf } from '@/lib/leavePolicy.js'
 import { isInterviewSlot } from '@/lib/slots.js'
@@ -180,7 +180,8 @@ export async function getHome() {
     .filter((r) => r.kind === 'leave' && r.status === 'approved' && (r.fields.from ?? r.fields.date) >= todayStr())
     .sort((a, b) => (a.fields.from ?? a.fields.date).localeCompare(b.fields.from ?? b.fields.date))[0]
   const todayRow = state.attendance.find((a) => a.date === todayStr())
-  const today = todayRow && tracked() ? dayOut(withAdjustment(state.me.id, todayRow)) : null
+  const today = !tracked() ? null : isWeekend(todayStr()) ? weekendRow(state.me.id, todayStr())
+    : todayRow ? dayOut(withAdjustment(state.me.id, todayRow)) : null
   const { days, ...late } = lateAllowance()
   return clone({
     attendanceTracked: tracked(),
@@ -490,6 +491,11 @@ function leaveOn(id, date) {
 function dayOut(a, id = state.me.id) {
   return classifyDay(a, leaveOn(id, a.date), todayStr())
 }
+// Một thứ Bảy hoặc Chủ nhật trên bảng công (lib/attendance.js, weekendDay).
+function weekendRow(id, date) {
+  const raw = logsOf(id).find((a) => a.date === date) ?? { date, in: null, out: null }
+  return weekendDay(withAdjustment(id, raw), leaveOn(id, date), DEMO_HOLIDAYS.includes(date) ? DEMO_HOLIDAY_NAMES[date] ?? 'Ngày lễ' : null)
+}
 // Quỹ đi muộn reset theo kỳ lương (25 tháng trước – 24 tháng này; month = tháng kết thúc kỳ), giống api.py.
 function lateAllowance() {
   const month = currentPayMonth()
@@ -520,20 +526,22 @@ export async function getHolidays(year) {
 export async function getAttendance() {
   await delay()
   if (!tracked()) return []
-  // Như api.py: ngày lễ T2–T6 trong 30 ngày (luôn gồm cả kỳ lương đang chạy từ ngày 25 tháng trước) thêm một dòng
-  // "holiday" kèm tên.
+  // Như api.py: 30 ngày (luôn gồm cả kỳ lương đang chạy từ ngày 25 tháng trước), thêm ngày lễ kèm tên và cuối tuần
+  // (thứ Bảy tự ghi làm từ xa, Chủ nhật nghỉ).
   const back = addDays(todayStr(), -29)
   const periodStart = `${shiftMonth(currentPayMonth(), -1)}-25`
-  const start = back < periodStart ? back : periodStart
+  const start = [back, periodStart, ...state.attendance.map((a) => a.date)].sort()[0]
   const hol = DEMO_HOLIDAYS.filter((d) => d >= start && d <= todayStr() && pd(d).dayOfWeek <= 5)
     .map((d) => ({ date: d, status: 'holiday', holiday: DEMO_HOLIDAY_NAMES[d] ?? 'Ngày lễ', in: null, out: null, machine: { in: null, out: null },
       adjusted: null, pendingFix: null, lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0, requiredOut: null }))
-  const rows = state.attendance.map((a) => dayOut(withAdjustment(state.me.id, a)))
-  return clone([...rows, ...hol].sort((a, b) => (a.date < b.date ? 1 : -1)))
+  const rows = state.attendance.filter((a) => !isWeekend(a.date)).map((a) => dayOut(withAdjustment(state.me.id, a)))
+  const weekends = []
+  for (let d = start; d <= todayStr(); d = addDays(d, 1)) if (isWeekend(d)) weekends.push(weekendRow(state.me.id, d))
+  return clone([...rows, ...hol, ...weekends].sort((a, b) => (a.date < b.date ? 1 : -1)))
 }
 
 // ---------- Cơm trưa ----------
-// Như api.py (get_lunch, set_lunch_days…): mặc định có ăn thứ Hai – thứ Sáu; tự tính không ăn ngày lễ, ngày nghỉ cả ngày
+// Như api.py (get_lunch, set_lunch_days…): mặc định có ăn thứ Hai – thứ Sáu, cuối tuần không ăn trừ khi tự đăng ký; tự tính không ăn ngày lễ, ngày nghỉ cả ngày
 // đã duyệt, ngày làm từ xa hoặc công tác đã duyệt; đổi tới 10:20 cùng ngày. Bản minh họa tính tiền từ 25/10/2026 (đủ hai kỳ)
 // (trên server là "thg_lunch_start" trong site_config).
 const LUNCH = { meal: 50000, company: 35000, employee: 15000, cutoff: '10:20', start: '2026-10-25' }
@@ -553,16 +561,16 @@ function lunchReason(id, d) {
 function lunchDays(id, start, end) {
   const out = []
   for (let d = start; d <= end; d = addDays(d, 1)) {
-    if (pd(d).dayOfWeek > 5) continue
     const reason = lunchReason(id, d)
-    out.push({ date: d, eat: reason ? false : lunchChoice()[id]?.[d] ?? true, reason, locked: lunchLocked(d) })
+    const weekend = pd(d).dayOfWeek > 5
+    out.push({ date: d, eat: reason ? false : lunchChoice()[id]?.[d] ?? !weekend, reason, locked: lunchLocked(d), weekend })
   }
   return out
 }
-// Như _lunch_today trong api.py: hôm nay (T2–T6) kèm giờ chốt.
+// Như _lunch_today trong api.py: hôm nay kèm giờ chốt; cuối tuần chỉ có khi đã đăng ký ăn.
 function lunchToday() {
   const r = lunchDays(state.me.id, todayStr(), todayStr())[0]
-  return r ? { ...r, cutoff: LUNCH.cutoff } : null
+  return r && (r.eat || !r.weekend) ? { ...r, cutoff: LUNCH.cutoff } : null
 }
 // Demo: generate when opened/refreshed during the reminder window. Frappe runs this on its scheduler.
 function maybeLunchReminder() {
@@ -604,8 +612,8 @@ export async function setLunchDays(dates, eat, month) {
     const r = rows[d]
     if (!r || r.locked || r.reason) { skipped.push(d); continue }
     const mine = (lunchChoice()[state.me.id] ??= {})
-    if (eat) delete mine[d]
-    else mine[d] = false
+    if (!!eat !== r.weekend) delete mine[d] // về mặc định
+    else mine[d] = !!eat
     changed.push(d)
   }
   save()
@@ -622,7 +630,7 @@ export async function getLunchDay(date = todayStr()) {
     if (!r) continue
     const person = { id: p.id, name: p.name, department: p.department ?? '', edited: state.lunchEdits?.[p.id]?.[date] ?? null }
     if (r.eat) eaters.push(person)
-    else skippers.push({ ...person, reason: r.reason ?? 'skip' })
+    else skippers.push({ ...person, reason: r.reason ?? (r.weekend ? 'off' : 'skip') })
   }
   const byDept = (a, b) => a.department.localeCompare(b.department, 'vi') || a.name.localeCompare(b.name, 'vi')
   eaters.sort(byDept)
@@ -635,7 +643,6 @@ export async function setLunchFor(employee, date, eat) {
   await delay(150, 300)
   if (!lunchCanView()) throw new Error('Bạn không có quyền làm việc này')
   const r = lunchDays(employee, date, date)[0]
-  if (!r) throw new Error('Chỉ sửa được ngày làm việc (thứ Hai – thứ Sáu)')
   if (r.reason) throw new Error('Ngày này tự tính không ăn (lễ, nghỉ, làm từ xa, công tác). Muốn đổi thì sửa đơn hoặc lịch nghỉ lễ.')
   ;(lunchChoice()[employee] ??= {})[date] = !!eat
   ;((state.lunchEdits ??= {})[employee] ??= {})[date] = { by: state.me.name, on: nowIso() }
@@ -652,8 +659,9 @@ export async function getLunchPeriod(month) {
   await delay()
   if (!lunchCanView()) throw new Error('Bạn không có quyền làm việc này')
   const [from, to] = month ? wdPeriod(month) : currentPeriod()
-  // Như api.py: dấu từng ngày T2–T6 cho file Excel: 1 = có ăn, 0 = không ăn (mọi lý do), trống = chưa tới giờ chốt.
-  const mark = (r) => (r.reason ? 0 : r.locked ? (r.eat ? 1 : 0) : '')
+  // Như api.py: dấu từng ngày cho file Excel: 1 = có ăn, 0 = không ăn (mọi lý do), trống = chưa tới giờ chốt hoặc
+  // cuối tuần không đăng ký.
+  const mark = (r) => (r.weekend && !r.eat ? '' : r.reason ? 0 : r.locked ? (r.eat ? 1 : 0) : '')
   const holidays = new Set()
   const rows = (state.roster ?? []).map((p) => {
     const count = lunchCount(p.id, from, to)
@@ -953,7 +961,7 @@ export async function getAttendanceMonth({ month = currentPayMonth(), scope = 't
   return clone({ month, allowance: LATE_ALLOWANCE_MIN, rows })
 }
 // Có giờ vào, thiếu giờ ra ở ngày làm việc đã qua. Giống _missing_out trong api.py.
-const missingOut = (d) => !!d.in && !d.out && d.date < todayStr() && d.excused !== 'duty' && !['leave', 'wfh', 'holiday', 'weekend'].includes(d.status)
+const missingOut = (d) => !!d.in && !d.out && d.date < todayStr() && d.excused !== 'duty' && !['leave', 'wfh', 'holiday', 'weekend', 'off'].includes(d.status)
 // Giờ vào – ra của mọi nhân viên từ đầu kỳ lương tới hôm nay (hoặc hết kỳ). Giống get_attendance_export trong api.py.
 export async function getAttendanceExport({ month = currentPayMonth(), department = '' } = {}) {
   requirePerm('attendance.company', 'Chỉ Phòng Nhân sự xuất được file chấm công')
@@ -965,9 +973,9 @@ export async function getAttendanceExport({ month = currentPayMonth(), departmen
     const days = []
     for (let date = from; date <= until; date = addDays(date, 1)) {
       const raw = withAdjustment(p.id, logs.get(date) ?? { date, in: null, out: null })
-      if (offDay(date)) {
-        if (!isWeekend(date) || raw.in || raw.out) days.push({ ...raw, status: isWeekend(date) ? 'weekend' : 'holiday', lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0 })
-      } else days.push({ ...dayOut(raw, p.id), pendingFix: pendingFixOf(p.id, date) })
+      if (isWeekend(date)) days.push(weekendRow(p.id, date))
+      else if (offDay(date)) days.push({ ...raw, status: 'holiday', lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0 })
+      else days.push({ ...dayOut(raw, p.id), pendingFix: pendingFixOf(p.id, date) })
     }
     const total = days.reduce((n, d) => n + d.shortMinutes, 0)
     return {

@@ -4,7 +4,7 @@
  "module": "THG Mobile",
  "custom": 0,
  "engine": "InnoDB",
- "description": "Đăng ký cơm trưa (15/12/2026). Mặc định mọi ngày làm việc (thứ Hai – thứ Sáu, trừ ngày lễ, ngày nghỉ cả ngày đã duyệt, ngày làm từ xa hoặc công tác) là có ăn; bản ghi này lưu khi nhân viên bỏ tích (eat = 0) hoặc tích lại. Hạn đổi 10:20 cùng ngày. Mỗi suất 50.000 đ, công ty hỗ trợ 35.000 đ, nhân viên trả 15.000 đ, trừ vào lương cuối kỳ (Additional Salary).",
+ "description": "Đăng ký cơm trưa (15/12/2026). Mặc định mọi ngày làm việc (thứ Hai – thứ Sáu, trừ ngày lễ, ngày nghỉ cả ngày đã duyệt, ngày làm từ xa hoặc công tác) là có ăn; thứ Bảy và Chủ nhật là không ăn (ngày làm bù thì nhân viên tự đăng ký); bản ghi này lưu khi nhân viên chọn khác mặc định. Hạn đổi 10:20 cùng ngày. Mỗi suất 50.000 đ, công ty hỗ trợ 35.000 đ, nhân viên trả 15.000 đ, trừ vào lương cuối kỳ (Additional Salary).",
  "autoname": "hash",
  "is_submittable": 0,
  "track_changes": 1,

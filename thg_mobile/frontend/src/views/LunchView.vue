@@ -1,5 +1,6 @@
 <script setup>
-// Cơm trưa (15/12/2026): mặc định có ăn mọi ngày làm việc; chạm ngày để đổi, được tới giờ chốt cùng ngày.
+// Cơm trưa (15/12/2026): mặc định có ăn thứ Hai – thứ Sáu; chạm ngày để đổi, được tới giờ chốt cùng ngày.
+// Thứ Bảy, Chủ nhật mặc định tắt, chạm để đăng ký khi có ngày làm bù (người dùng chốt 25/12/2026).
 // Mỗi suất 50.000 đ, công ty hỗ trợ 35.000 đ, bạn trả 15.000 đ, trừ vào lương cuối kỳ.
 // Xem theo kỳ lương (25 tháng trước – 24 tháng này, gọi theo tháng kết thúc) để số trên lịch khớp số tiền bị trừ
 // (người dùng chốt 15/12/2026). Ngày lễ, nghỉ cả ngày, làm từ xa, công tác tự tính là không ăn.
@@ -17,7 +18,7 @@ import { shiftMonth } from '@/lib/workdays.js'
 import { LUNCH_MARK, lunchMark, reasonLabel, saveLunchDays } from '@/lib/lunch.js'
 import { ChevronLeft, ChevronRight, Clock } from '@/lib/icons.js'
 
-const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6']
+const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const HISTORY = 12 // số kỳ cũ xem lại được khi chưa có ngày bắt đầu áp dụng
 
 // ?ky=YYYY-MM: mở đúng kỳ (từ phiếu ngày công "Xem từng ngày"); không có thì kỳ đang chạy.
@@ -52,14 +53,14 @@ const cells = computed(() => {
       const p = pd(d.date)
       return {
         ...d, key: d.date, open: !d.locked && !d.reason, mark: lunchMark(d), today: d.date === l.value.today,
-        label: i === 0 || p.day === 1 ? `${p.day}/${p.month}` : String(p.day),
+        withMonth: i === 0 || p.day === 1, label: i === 0 || p.day === 1 ? `${p.day}/${p.month}` : String(p.day),
       }
     }),
   ]
 })
-// Chú giải chỉ gồm các dấu có trong kỳ đang xem.
+// Chú giải chỉ gồm các dấu có trong kỳ đang xem. Cuối tuần đã qua mà không đăng ký thì ô chỉ có số ngày, không cần chú giải.
 const legend = computed(() => {
-  const seen = new Set(cells.value.filter((c) => c.date).map((c) => c.mark))
+  const seen = new Set(cells.value.filter((c) => c.date && (c.open || c.mark !== 'off')).map((c) => c.mark))
   return Object.entries(LUNCH_MARK).filter(([k]) => seen.has(k))
 })
 const hasAuto = computed(() => legend.value.some(([, m]) => m.auto))
@@ -67,7 +68,7 @@ const srText = (c) => {
   const when = `${fmtDateShort(c.date)}${c.today ? ', hôm nay' : ''}`
   if (c.open) return `${when}: ăn trưa`
   if (c.reason) return `${when}: ${reasonLabel(c.reason)}`
-  return `${when}: ${c.eat ? 'có ăn' : 'không ăn'}, đã chốt`
+  return `${when}: ${c.eat ? 'có ăn' : c.mark === 'off' ? 'không đăng ký' : 'không ăn'}, đã chốt`
 }
 // Ô đã khóa: chạm vào thì nói vì sao không đổi được (ô là nút aria-disabled, nên trình đọc màn hình vẫn tới được).
 function explain(c) {
@@ -79,11 +80,14 @@ function explain(c) {
 }
 
 // Tổng cả kỳ: ngày đã chốt có ăn + ngày sắp tới đang để có ăn. Đây là số sẽ trừ lương ngày 25 nếu không đổi gì.
-// Không ăn: ngày bỏ tích và ngày tự tính không ăn (lễ, nghỉ, từ xa, công tác); ngày trước khi áp dụng không tính.
+// Không ăn: ngày bỏ tích và ngày tự tính không ăn (lễ, nghỉ, từ xa, công tác); ngày trước khi áp dụng và
+// cuối tuần không đăng ký thì không tính.
 const total = computed(() => (l.value ? l.value.done + l.value.planned : 0))
-const skipped = computed(() => (l.value?.days ?? []).filter((d) => !d.eat && d.reason !== 'before').length)
+const skipped = computed(() => (l.value?.days ?? []).filter((d) => !d.eat && !d.weekend && d.reason !== 'before').length)
 const openDays = computed(() => cells.value.filter((c) => c.open))
-const allOn = computed(() => openDays.value.length > 0 && openDays.value.every((c) => c.eat))
+// Nút hàng loạt nói về ngày thường: "Ăn tất cả" không bật cuối tuần, "Bỏ ăn" thì tắt luôn cuối tuần đã đăng ký.
+const openWeekdays = computed(() => openDays.value.filter((c) => !c.weekend))
+const allOn = computed(() => openWeekdays.value.length > 0 && openWeekdays.value.every((c) => c.eat))
 const bulkBusy = ref(false)
 
 // Lưu ngay khi chạm. Trả về các ngày đã đổi, hoặc null nếu không lưu được (lỗi đã báo bằng toast).
@@ -107,7 +111,7 @@ async function toggle(c, el) {
 async function toggleAll() {
   bulkBusy.value = true
   const eat = !allOn.value
-  const changed = await save(openDays.value.filter((c) => c.eat !== eat).map((c) => c.date), eat)
+  const changed = await save((eat ? openWeekdays : openDays).value.filter((c) => c.eat !== eat).map((c) => c.date), eat)
   bulkBusy.value = false
   if (!changed?.length) return
   toast(eat ? `Đã đăng ký ăn ${changed.length} ngày` : `Đã bỏ ăn ${changed.length} ngày`, 'info',
@@ -161,7 +165,7 @@ async function undo(dates, eat) {
           <div class="cal__head">
             <h2 id="cal-title" class="cal__title">Lịch ăn</h2>
             <p class="meta cal__hint num"><Clock :size="14" aria-hidden="true" />Chốt {{ l.cutoff }}</p>
-            <button v-if="openDays.length" type="button" class="btn btn--secondary btn--sm cal__bulk" :disabled="bulkBusy" @click="toggleAll">
+            <button v-if="openWeekdays.length" type="button" class="btn btn--secondary btn--sm cal__bulk" :disabled="bulkBusy" @click="toggleAll">
               {{ allOn ? 'Bỏ ăn các ngày tới' : 'Ăn tất cả ngày tới' }}
             </button>
           </div>
@@ -172,13 +176,14 @@ async function undo(dates, eat) {
               <span v-if="!c.date" aria-hidden="true" />
               <label v-else-if="c.open" class="cal__day is-open" :class="[`is-${c.mark}`, { 'is-today': c.today, 'is-busy': busy.has(c.date) }]">
                 <input type="checkbox" class="visually-hidden" :checked="c.eat" :disabled="busy.has(c.date)" @change="toggle(c, $event.target)" />
-                <span class="cal__num num" aria-hidden="true">{{ c.label }}</span>
+                <span class="cal__num num" :class="{ 'cal__num--month': c.withMonth }" aria-hidden="true">{{ c.label }}</span>
                 <component :is="LUNCH_MARK[c.mark].icon" :size="20" :weight="c.eat ? 'fill' : 'regular'" class="cal__icon" aria-hidden="true" />
                 <span class="visually-hidden">{{ srText(c) }}</span>
               </label>
               <button v-else type="button" class="cal__day is-closed" :class="[`is-${c.mark}`, { 'is-today': c.today }]" aria-disabled="true" @click="explain(c)">
-                <span class="cal__num num" aria-hidden="true">{{ c.label }}</span>
-                <component :is="LUNCH_MARK[c.mark].icon" :size="20" class="cal__icon" aria-hidden="true" />
+                <span class="cal__num num" :class="{ 'cal__num--month': c.withMonth }" aria-hidden="true">{{ c.label }}</span>
+                <component v-if="c.mark !== 'off'" :is="LUNCH_MARK[c.mark].icon" :size="20" class="cal__icon" aria-hidden="true" />
+                <span v-else class="cal__blank" aria-hidden="true" />
                 <span class="visually-hidden">{{ srText(c) }}</span>
               </button>
             </template>
@@ -197,7 +202,7 @@ async function undo(dates, eat) {
 </template>
 
 <style scoped>
-.sum { background: var(--surface); border-radius: var(--r-lg); padding: 8px 20px 20px; display: grid; gap: 16px; }
+.sum { background: var(--surface); border-radius: var(--r-lg); padding: 8px 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .sum__head { margin-inline: -12px; }
 .sum__title { text-align: center; min-inline-size: 0; }
 .sum .notice { margin: 0; }
@@ -206,27 +211,30 @@ async function undo(dates, eat) {
 /* Nằm thẳng trong khối tổng hợp, không thêm nền: không lồng thẻ trong thẻ. Lề 4px như hàng số liệu bên dưới. */
 .hero { display: grid; gap: 2px; padding-inline: 4px; }
 .hero__label { font-size: var(--fs-meta); font-weight: 500; line-height: var(--lh-meta); color: var(--text-2); }
-.hero__value { font-size: 2rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.hero__value { font-size: min(2rem, 13vw); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .hero__calc { font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--text-2); margin-block-start: 2px; }
 .tally { padding-inline: 4px; }
 
 .cal__card {
-  background: var(--surface); border-radius: var(--r-lg); padding: 16px 12px 12px;
+  background: var(--surface); border-radius: var(--r-lg); padding: 16px 8px 12px;
   transition: opacity 150ms ease;
 }
 .cal__card.is-loading { opacity: 0.6; }
 /* Tiêu đề và dòng giờ chốt bên trái, nút chọn tất cả bên phải, căn giữa theo cả hai dòng. */
 .cal__head {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title bulk' 'hint bulk';
-  align-items: center; column-gap: 12px; padding-inline: 4px; margin-block-end: 12px;
+  align-items: center; column-gap: 12px; padding-inline: 8px; margin-block-end: 12px;
 }
 .cal__title { grid-area: title; font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); }
 .cal__hint { grid-area: hint; display: flex; align-items: center; gap: 4px; margin: 2px 0 0; white-space: nowrap; }
 .cal__bulk { grid-area: bulk; }
+/* Chữ hệ thống phóng to: nút xuống dòng riêng, không ép tiêu đề. */
+@container cal (inline-size < 15rem) {
+  .cal__head { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'hint' 'bulk'; row-gap: 8px; }
+}
 
 .cal { container: cal / inline-size; }
-.cal__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-@container cal (inline-size < 22rem) { .cal__grid { gap: 4px; } }
+.cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal__dow { text-align: center; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); line-height: var(--lh-meta); padding-block-end: 2px; }
 
 /* Ô còn đổi được: ô trắng (có ăn: icon đỏ đặc) hoặc viền nét đứt (không ăn), chạm để đổi.
@@ -238,11 +246,20 @@ async function undo(dates, eat) {
   transition: background-color 150ms ease, opacity 150ms ease, border-color 150ms ease;
 }
 .cal__num { font-size: var(--fs-label); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+/* Bảy cột: nhãn kèm tháng ("25/11") không được rộng hơn ô khi phóng to chữ; số ngày thường vẫn phóng to theo máy. */
+.cal__num--month { font-size: min(var(--fs-label), 3.6cqi); }
 .cal__icon { flex: none; }
+.cal__blank { block-size: 20px; }
+/* Vùng chạm phủ cả khe giữa hai ô, vì ở máy 360px ô chỉ rộng khoảng 41px. */
+.cal__day::after { content: ''; position: absolute; inset: -3.5px; }
 .cal__day.is-open { cursor: pointer; background: var(--surface-2); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
 .cal__day.is-open.is-eat .cal__icon { color: var(--brand-red-ui); }
 .cal__day.is-open.is-skip { border: 1.5px dashed var(--text-3); background: transparent; box-shadow: none; }
 .cal__day.is-open.is-skip .cal__icon { color: var(--text-2); }
+/* Cuối tuần chưa đăng ký: nhẹ hơn ô "Không ăn", dấu cộng cho biết chạm để đăng ký. */
+.cal__day.is-open.is-off { border: 1.5px dashed color-mix(in srgb, var(--text-3) 50%, transparent); background: transparent; box-shadow: none; }
+.cal__day.is-open.is-off .cal__num { color: var(--text-2); font-weight: 500; }
+.cal__day.is-open.is-off .cal__icon { color: var(--text-2); }
 @media (hover: hover) { .cal__day.is-open:hover { background: var(--interactive-hover); } }
 .cal__day.is-open:active { background: var(--interactive-pressed); }
 .cal__day.is-busy { opacity: 0.55; cursor: progress; }
@@ -257,7 +274,7 @@ async function undo(dates, eat) {
 }
 @media (prefers-reduced-motion: reduce) { .cal__day, .cal__card { transition: none; } }
 
-.legend { margin-block-start: 12px; padding: 12px 4px 0; border-block-start: 1px solid var(--hairline); display: grid; gap: 8px; }
+.legend { margin-block-start: 12px; margin-inline: 8px; padding: 12px 0 0; border-block-start: 1px solid var(--hairline); display: grid; gap: 8px; }
 .legend__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .legend__note { margin: 0; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-2); }

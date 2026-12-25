@@ -1,6 +1,7 @@
 <script setup>
 // Quản lý → Cơm trưa (15/12/2026): Phòng Nhân sự, Kế toán.
 // - Theo ngày: số suất để đặt cơm (chốt lúc 10:20), người ăn theo bộ phận; chip "Không ăn" xem người không ăn kèm lý do.
+//   Cuối tuần chỉ tính người đã đăng ký (ngày làm bù); chip "Chưa đăng ký" để bật giúp người quên.
 // - Theo kỳ lương: số suất và tiền trừ lương từng người (25 tháng trước – 24 tháng này), nút Excel trên thanh tiêu đề.
 //   Ngày 25 server tự ghi thành Additional Salary cùng lúc phát hành phiếu ngày công.
 import { computed, ref, watch } from 'vue'
@@ -28,7 +29,7 @@ const { data: dayData, error: dayError, loading: dayLoading, run: loadDay } = us
 watch([view, dayDate], ([v]) => v === 'day' && loadDay(), { immediate: true })
 // Xem người ăn (để đặt cơm) hoặc người không ăn (tự bỏ ăn, hay tự tính không ăn vì nghỉ, làm từ xa…).
 const who = useQueryState('ai', ['eat', 'skip'], 'eat')
-const whoOptions = [{ value: 'eat', label: 'Có ăn' }, { value: 'skip', label: 'Không ăn' }]
+const whoOptions = computed(() => [{ value: 'eat', label: 'Có ăn' }, { value: 'skip', label: dayData.value?.workday === false ? 'Chưa đăng ký' : 'Không ăn' }])
 const people = computed(() => (who.value === 'eat' ? dayData.value?.eaters : dayData.value?.skippers) ?? [])
 const groups = computed(() => {
   const map = {}
@@ -40,7 +41,7 @@ const skipWhy = (p) => (p.reason === 'skip' ? 'Tự bỏ ăn' : reasonLabel(p.re
 // Sửa sai trước khi trả lương (16/12/2026): Phòng Nhân sự / Kế toán đổi có ăn / không ăn của một người, kể cả ngày đã
 // chốt. Ngày tự tính không ăn (lễ, nghỉ, làm từ xa, công tác) không sửa ở đây. Server ghi người sửa, báo cho nhân viên,
 // và nếu kỳ đã phát hành phiếu ngày công thì cập nhật luôn số suất và khoản trừ lương.
-const editable = (p) => !p.reason || p.reason === 'skip'
+const editable = (p) => !p.reason || p.reason === 'skip' || p.reason === 'off'
 // Nhiều lần sửa chạy cùng lúc (bấm nhanh nhiều người) có thể trả về lệch thứ tự: chỉ cập nhật màn khi lần cuối xong,
 // và nếu đã có lần chạy song song thì tải lại dữ liệu ngày một lần cho chắc.
 const saving = ref(new Set())
@@ -129,37 +130,34 @@ async function exportPeriod() {
       <States v-if="dayLoading && !dayData" kind="loading" :rows="3" />
       <States v-else-if="dayError && !dayData" kind="error" :error="dayError" @retry="loadDay" />
       <template v-else-if="dayData">
-        <States v-if="!dayData.workday" :icon="ForkKnife" title="Ngày nghỉ cuối tuần" text="Cơm trưa chỉ đăng ký thứ Hai – thứ Sáu." />
-        <template v-else>
-          <!-- Ngày đã có ở ô chọn ngày phía trên nên thẻ không ghi lại; tên thẻ chỉ cho trình đọc màn hình. -->
-          <section class="card sum" aria-labelledby="day-title">
-            <h2 id="day-title" class="visually-hidden">Số suất ngày {{ fmtDateLong(dayData.date) }}</h2>
-            <p class="sum__value num"><strong>{{ dayData.count }}</strong> suất</p>
-            <p class="meta num">
-              <strong v-if="dayData.locked">Đã chốt lúc {{ dayData.cutoff }}.</strong>
-              <template v-else>Chốt lúc {{ dayData.cutoff }}.</template>
-              {{ dayData.skip }} người không ăn.
-            </p>
-          </section>
-          <FilterChips v-model="who" :options="whoOptions" legend="Xem danh sách" />
+        <!-- Ngày đã có ở ô chọn ngày phía trên nên thẻ không ghi lại; tên thẻ chỉ cho trình đọc màn hình. -->
+        <section class="card sum" aria-labelledby="day-title">
+          <h2 id="day-title" class="visually-hidden">Số suất ngày {{ fmtDateLong(dayData.date) }}</h2>
+          <p class="sum__value num"><strong>{{ dayData.count }}</strong> suất</p>
+          <p class="meta num">
+            <strong v-if="dayData.locked">Đã chốt lúc {{ dayData.cutoff }}.</strong>
+            <template v-else>Chốt lúc {{ dayData.cutoff }}.</template>
+            {{ dayData.workday ? `${dayData.skip} người không ăn.` : 'Cuối tuần chỉ tính người đã đăng ký.' }}
+          </p>
+        </section>
+        <FilterChips v-model="who" :options="whoOptions" legend="Xem danh sách" />
 
-          <!-- Danh sách trống thì để trống (người dùng 16/12/2026); số người không ăn đã có ở thẻ tổng phía trên. -->
-          <section v-for="g in groups" :key="g.name" class="grp" :aria-label="g.name">
-            <h2 class="grp__title grp__title--count">{{ g.name }} <span class="meta num">{{ g.people.length }} {{ who === 'eat' ? 'suất' : 'người' }}</span></h2>
-            <ul class="group people">
-              <li v-for="p in g.people" :key="p.id" class="row">
-                <span class="avatar" aria-hidden="true">{{ initials(p.name) }}</span>
-                <label class="row__body" :for="editable(p) ? `eat-${p.id}` : undefined">
-                  <span class="row__title">{{ p.name }}</span>
-                  <span v-if="who === 'skip'" class="row__sub">{{ skipWhy(p) }}</span>
-                  <span v-if="p.edited" class="meta num">Sửa bởi {{ p.edited.by }}<template v-if="p.edited.on"> · {{ fmtDateTime(p.edited.on) }}</template></span>
-                </label>
-                <input v-if="editable(p)" :id="`eat-${p.id}`" type="checkbox" switch role="switch" class="toggle-switch"
-                       :checked="who === 'eat'" :disabled="saving.has(p.id)" :aria-label="`${p.name}: có ăn`" @change="setEat(p, $event.target)" />
-              </li>
-            </ul>
-          </section>
-        </template>
+        <!-- Danh sách trống thì để trống (người dùng 16/12/2026); số người không ăn đã có ở thẻ tổng phía trên. -->
+        <section v-for="g in groups" :key="g.name" class="grp" :aria-label="g.name">
+          <h2 class="grp__title grp__title--count">{{ g.name }} <span class="meta num">{{ g.people.length }} {{ who === 'eat' ? 'suất' : 'người' }}</span></h2>
+          <ul class="group people">
+            <li v-for="p in g.people" :key="p.id" class="row">
+              <span class="avatar" aria-hidden="true">{{ initials(p.name) }}</span>
+              <label class="row__body" :for="editable(p) ? `eat-${p.id}` : undefined">
+                <span class="row__title">{{ p.name }}</span>
+                <span v-if="who === 'skip' && p.reason !== 'off'" class="row__sub">{{ skipWhy(p) }}</span>
+                <span v-if="p.edited" class="meta num">Sửa bởi {{ p.edited.by }}<template v-if="p.edited.on"> · {{ fmtDateTime(p.edited.on) }}</template></span>
+              </label>
+              <input v-if="editable(p)" :id="`eat-${p.id}`" type="checkbox" switch role="switch" class="toggle-switch"
+                     :checked="who === 'eat'" :disabled="saving.has(p.id)" :aria-label="`${p.name}: có ăn`" @change="setEat(p, $event.target)" />
+            </li>
+          </ul>
+        </section>
       </template>
     </template>
 

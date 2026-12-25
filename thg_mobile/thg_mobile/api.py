@@ -1157,7 +1157,8 @@ def _rows_by_employee(employees, start, end, with_off=False):
     """{employee: [mỗi ngày làm việc T2–T6 từ start tới end, mới nhất trước]} cho nhiều người.
     Mỗi ngày: giờ vào – ra (đã áp bản sửa giờ nếu có), log máy, trạng thái, phút vào muộn, về sớm và phần thiếu
     trừ vào quỹ. Ngày nghỉ theo lịch công ty không có dòng. Số truy vấn không tăng theo số người.
-    with_off (file Excel): thêm dòng ngày lễ (status "holiday") và cuối tuần có chấm công ("weekend"), chỉ để hiện giờ."""
+    with_off (bảng công cá nhân, file Excel): thêm dòng ngày lễ (status "holiday") và mọi thứ Bảy, Chủ nhật
+    (_weekend_item), chỉ để hiện, không tính muộn, sớm, không trừ quỹ."""
     employees = list(employees)
     if not employees:
         return {}
@@ -1202,6 +1203,7 @@ def _rows_by_employee(employees, start, end, with_off=False):
                              fields=["employee", "from_date", "to_date", "reason"], limit_page_length=0):
         mark_range(ar.employee, ar.from_date, ar.to_date, "wfh" if ar.reason == "Work From Home" else "duty")
     holidays = _holidays(employees, start, end)
+    public = _public_holidays(employees, start, end) if with_off else {}
     adjustments = _latest_adjustments(employees, start, end)
     # Đơn sửa giờ vào – ra đang chờ: ghi chú trên bảng công để Phòng Nhân sự duyệt đơn thay vì sửa tay lần nữa.
     pending_fix = {(c.employee, str(c.date)): c.name for c in frappe.get_all(
@@ -1227,12 +1229,34 @@ def _rows_by_employee(employees, start, end, with_off=False):
                 rows.append(item)
             elif with_off:
                 item = _day_item(ds, days.get((emp, ds)), None, None, adjustments.get((emp, ds)), today)
-                if d.weekday() < 5 or item["in"] or item["out"]:
-                    item.update({"status": "holiday" if d.weekday() < 5 else "weekend", "lateMinutes": 0,
-                                 "earlyMinutes": 0, "shortMinutes": 0, "pendingFix": None})
-                    rows.append(item)
+                item.update({"status": "holiday", "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0,
+                             "requiredOut": None, "requiredOutDayOffset": 0, "pendingFix": None})
+                if d.weekday() >= 5:
+                    _weekend_item(item, d.weekday() == 6, ds in public.get(emp, set()), excused.get((emp, ds)),
+                                  leaves.get((emp, ds)))
+                rows.append(item)
             d = getdate(add_days(d, -1))
     return out
+
+
+def _weekend_item(item, sunday, public, excused, leave):
+    """Trạng thái thứ Bảy, Chủ nhật trên bảng công (người dùng chốt 25/12/2026): thứ Bảy tự ghi làm từ xa, Chủ nhật nghỉ.
+    Có dữ liệu thật thì theo dữ liệu: giờ chấm công ("weekend"), công tác đã duyệt, ngày lễ, nghỉ phép thứ Bảy.
+    Giống weekendDay trong frontend/src/lib/attendance.js."""
+    approved = (leave or {}).get("approved")
+    item["weekend"] = True
+    if item["in"] or item["out"]:
+        item["status"] = "weekend"
+    elif excused == "duty":
+        item.update({"status": "present", "excused": "duty"})
+    elif public:
+        item["status"] = "holiday"
+    elif sunday:
+        item["status"] = "off"
+    elif approved and approved["kind"] == "full":
+        item.update({"status": "leave", "excused": "leave", "leaveType": approved.get("leaveType")})
+    else:
+        item["status"] = "wfh"
 
 
 def _day_item(ds, raw, mark, excused, adj, today, leave=None, outings=None):
@@ -1337,21 +1361,22 @@ def get_holidays(year=None):
 @frappe.whitelist()
 def get_attendance():
     """Bảng công 30 ngày của tôi, luôn gồm cả kỳ lương đang chạy từ ngày 25 tháng trước (màn Chấm công tổng hợp theo
-    kỳ lương). Ngày lễ rơi vào T2–T6 (Holiday List) trả thêm một dòng status "holiday" kèm tên, để lịch ghi "Lễ" thay
-    vì ô trống; dòng này không phải ngày công (các tổng hợp khác không dùng hàm này)."""
+    kỳ lương). Trả cả ngày lễ (status "holiday" kèm tên trong Holiday List) và cuối tuần (thứ Bảy tự ghi làm từ xa, Chủ
+    nhật nghỉ, _weekend_item) để lịch đủ bảy cột; các tổng hợp khác không dùng hàm này."""
     me = _employee()
     if me in _untracked([me]):
         return []
     end = nowdate()
     start = str(min(getdate(add_days(end, -29)), _pay_bounds(_pay_month(end))[0]))
-    rows = _attendance_rows(me, start, end)
-    have = {r["date"] for r in rows}
-    for ds, name in _holiday_names(me, start, end).items():
-        if ds not in have and getdate(ds).weekday() < 5:
-            rows.append({"date": ds, "status": "holiday", "holiday": name, "in": None, "out": None,
-                         "machine": {"in": None, "out": None}, "adjusted": None, "pendingFix": None,
-                         "lateMinutes": 0, "earlyMinutes": 0, "shortMinutes": 0, "requiredOut": None})
-    return sorted(rows, key=lambda r: r["date"], reverse=True)
+    names = _holiday_names(me, start, end)
+    rows = []
+    for r in _rows_by_employee([me], start, end, with_off=True).get(me, []):  # mới nhất trước
+        if r["status"] == "holiday":
+            if r["date"] not in names:  # dòng nghỉ hằng tuần đặt vào T2–T6: để trống như trước
+                continue
+            r["holiday"] = names[r["date"]]
+        rows.append(r)
+    return rows
 
 
 @frappe.whitelist()
@@ -1487,7 +1512,7 @@ def get_attendance_month(month=None, scope="team", department=""):
 def _missing_out(d, today):
     """Có giờ vào, thiếu giờ ra ở ngày làm việc đã qua. Hôm nay chưa chấm ra là đang làm. Giống missingOut trong mock.js."""
     return bool(d.get("in") and not d.get("out") and d["date"] < today and d.get("excused") != "duty"
-                and d.get("status") not in ("leave", "wfh", "holiday", "weekend"))
+                and d.get("status") not in ("leave", "wfh", "holiday", "weekend", "off"))
 
 
 @frappe.whitelist()
@@ -1748,6 +1773,7 @@ def get_payslip(name):
 # ---------------------------------------------------------------- cơm trưa
 # Đăng ký cơm trưa (người dùng chốt 15/12/2026): mỗi suất 50.000 đ, công ty hỗ trợ 35.000 đ, nhân viên trả 15.000 đ.
 # Mặc định có ăn mọi ngày làm việc (thứ Hai – thứ Sáu); nhân viên bỏ tích ngày không ăn, đổi được tới 10:20 cùng ngày.
+# Thứ Bảy, Chủ nhật mặc định không ăn (25/12/2026): chỉ tính suất khi nhân viên tự đăng ký, dành cho ngày làm bù.
 # Tự tính là không ăn: ngày lễ, ngày nghỉ cả ngày đã duyệt, ngày làm từ xa hoặc công tác đã duyệt. Cuối kỳ lương
 # (ngày 25, cùng phiếu ngày công) số suất × 15.000 đ ghi thành Additional Salary (khấu trừ) trên Frappe Payroll.
 # GIẢ ĐỊNH, chờ Kế toán xác nhận: ngày vắng không có đơn vẫn tính suất (cơm đã đặt lúc 10:20); tên thành phần lương.
@@ -1775,7 +1801,8 @@ def _lunch_locked(ds):
 
 
 def _lunch_days(employees, start, end):
-    """{employee: [{date, eat, reason, locked}]} cho các ngày thứ Hai – thứ Sáu từ start tới end.
+    """{employee: [{date, eat, reason, locked, weekend}]} cho mọi ngày từ start tới end.
+    Chưa chọn gì thì thứ Hai – thứ Sáu là có ăn, thứ Bảy và Chủ nhật là không ăn.
     reason: holiday, leave, wfh, duty (tự tính không ăn) hoặc None."""
     employees = list(employees)
     if not employees:
@@ -1802,16 +1829,15 @@ def _lunch_days(employees, start, end):
         LUNCH_DOCTYPE, fields=["employee", "date", "eat"], limit_page_length=0,
         filters={"employee": ["in", employees], "date": ["between", [start, end]]})} if frappe.db.table_exists(LUNCH_DOCTYPE) else {}
     out = {}
+    start_on = _lunch_start()
     for emp in employees:
         rows = out.setdefault(emp, [])
         d = getdate(start)
         while d <= getdate(end):
-            ds = str(d)
-            if d.weekday() < 5:
-                start_on = _lunch_start()
-                reason = ("before" if start_on and d < start_on else "holiday" if ds in public.get(emp, set()) else off.get((emp, ds)))
-                eat = False if reason else choice.get((emp, ds), True)
-                rows.append({"date": ds, "eat": eat, "reason": reason, "locked": _lunch_locked(ds)})
+            ds, weekend = str(d), d.weekday() >= 5
+            reason = ("before" if start_on and d < start_on else "holiday" if ds in public.get(emp, set()) else off.get((emp, ds)))
+            eat = False if reason else choice.get((emp, ds), not weekend)
+            rows.append({"date": ds, "eat": eat, "reason": reason, "locked": _lunch_locked(ds), "weekend": weekend})
             d = getdate(add_days(d, 1))
     return out
 
@@ -1825,9 +1851,11 @@ def _lunch_count(employees, start, end):
 
 
 def _lunch_today(emp):
-    """Cơm trưa hôm nay cho Trang chủ (T2–T6; cuối tuần None), kèm giờ chốt để app không phải ghi cứng."""
+    """Cơm trưa hôm nay cho Trang chủ, kèm giờ chốt để app không phải ghi cứng. Cuối tuần chỉ có khi đã đăng ký ăn."""
     row = (_lunch_days([emp], nowdate(), nowdate()).get(emp) or [None])[0]
-    return {**row, "cutoff": LUNCH_CUTOFF.strftime("%H:%M")} if row else None
+    if not row or (row["weekend"] and not row["eat"]):
+        return None
+    return {**row, "cutoff": LUNCH_CUTOFF.strftime("%H:%M")}
 
 
 def _current_period():
@@ -1843,7 +1871,7 @@ def _next_month(month):
 @frappe.whitelist()
 def get_lunch(month=None):
     """Cơm trưa của tôi theo kỳ lương (25 tháng trước – 24 tháng này; month = "YYYY-MM" là tháng kết thúc kỳ).
-    Mặc định kỳ đang chạy; xem được các kỳ trước và kỳ kế tiếp. Trả từng ngày thứ Hai – thứ Sáu cùng số suất, tiền trừ lương."""
+    Mặc định kỳ đang chạy; xem được các kỳ trước và kỳ kế tiếp. Trả từng ngày (cả cuối tuần) cùng số suất, tiền trừ lương."""
     me = _employee()
     current = str(_current_period()[1])[:7]
     month = month or current
@@ -1882,12 +1910,14 @@ def set_lunch_days(dates, eat, month=None):
             skipped.append(ds)
             continue
         name = frappe.db.get_value(LUNCH_DOCTYPE, {"employee": me, "date": ds})
-        if eat:  # về mặc định (có ăn): xóa bản ghi bỏ tích
+        values = {"eat": eat, "set_by": frappe.session.user, "set_on": now_datetime()}
+        if bool(eat) != r["weekend"]:  # về mặc định (ngày thường có ăn, cuối tuần không ăn): xóa bản ghi
             if name:
                 frappe.delete_doc(LUNCH_DOCTYPE, name, ignore_permissions=True)
-        elif not name:
-            frappe.get_doc({"doctype": LUNCH_DOCTYPE, "employee": me, "date": ds, "eat": 0, "set_by": frappe.session.user,
-                            "set_on": now_datetime()}).insert(ignore_permissions=True)
+        elif name:  # Phòng Nhân sự đã sửa ngày này trước đó
+            frappe.db.set_value(LUNCH_DOCTYPE, name, values)
+        else:
+            frappe.get_doc({"doctype": LUNCH_DOCTYPE, "employee": me, "date": ds, **values}).insert(ignore_permissions=True)
         changed.append(ds)
     return {"changed": changed, "skipped": skipped, **get_lunch(month)}
 
@@ -1899,7 +1929,7 @@ def _lunch_can_view():
 @frappe.whitelist()
 def get_lunch_day(date=None):
     """Phòng Nhân sự, Kế toán: số suất một ngày (để đặt cơm), người ăn và người không ăn theo bộ phận, đã chốt chưa.
-    Người không ăn kèm lý do: "skip" là tự bỏ ăn, còn lại là lý do tự tính (holiday, leave, wfh, duty, before)."""
+    Người không ăn kèm lý do: "skip" là tự bỏ ăn, "off" là cuối tuần chưa đăng ký, còn lại là lý do tự tính (holiday, leave, wfh, duty, before)."""
     if not _lunch_can_view():
         frappe.throw(_("Bạn không có quyền làm việc này"), frappe.PermissionError)
     ds = str(getdate(date or nowdate()))
@@ -1916,7 +1946,7 @@ def get_lunch_day(date=None):
         if r["eat"]:
             eaters.append(person)
         else:
-            skippers.append({**person, "reason": r["reason"] or "skip"})
+            skippers.append({**person, "reason": r["reason"] or ("off" if r["weekend"] else "skip")})
     eaters.sort(key=lambda x: (x["department"], x["name"]))
     skippers.sort(key=lambda x: (x["department"], x["name"]))
     return {"date": ds, "workday": getdate(ds).weekday() < 5, "locked": _lunch_locked(ds), "cutoff": LUNCH_CUTOFF.strftime("%H:%M"),
@@ -1945,7 +1975,7 @@ def set_lunch_for(employee, date, eat):
     ds, eat = str(getdate(date)), 1 if cint(eat) else 0
     row = (_lunch_days([employee], ds, ds).get(employee) or [None])[0]
     if not row:
-        frappe.throw(_("Chỉ sửa được ngày làm việc (thứ Hai – thứ Sáu)"))
+        frappe.throw(_("Không tìm thấy nhân viên này"))
     if row["reason"]:
         frappe.throw(_("Ngày này tự tính không ăn (lễ, nghỉ, làm từ xa, công tác). Muốn đổi thì sửa đơn hoặc lịch nghỉ lễ."))
     name = frappe.db.get_value(LUNCH_DOCTYPE, {"employee": employee, "date": ds})
@@ -1988,11 +2018,11 @@ def get_lunch_period(month=None):
     emps = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], limit_page_length=0)
     counts = _lunch_count([e.name for e in emps], start, end)
     billing = bool(_lunch_start())
-    # Dấu từng ngày (T2–T6) cho file Excel Quỹ cơm (người dùng chốt 16/12/2026): 1 = có ăn, 0 = không ăn với mọi lý do
+    # Dấu từng ngày cho file Excel Quỹ cơm (người dùng chốt 16/12/2026): 1 = có ăn, 0 = không ăn với mọi lý do
     # (tự bỏ, làm từ xa, nghỉ, lễ, công tác, trước ngày áp dụng); trống = chưa tới giờ chốt nên chưa biết. Cộng các ô
-    # 1 ra đúng số suất đã tính. Chưa áp dụng tính tiền (không có thg_lunch_start) thì để trống hết.
+    # 1 ra đúng số suất đã tính. Cuối tuần để trống, chỉ ghi 1 khi đã đăng ký ăn. Chưa áp dụng tính tiền (không có thg_lunch_start) thì để trống hết.
     def mark(r):
-        if not billing:
+        if not billing or (r["weekend"] and not r["eat"]):
             return ""
         if r["reason"]:
             return 0
@@ -2397,7 +2427,7 @@ def get_home():
         "workdaysDisputed": frappe.db.count(WD_DOCTYPE, {"status": WD_STATUS_VALUE["disputed"]})
                             if frappe.db.table_exists(WD_DOCTYPE) and _wd_can_publish() else 0,
         # Cơm trưa hôm nay của tôi (Trang chủ): có ăn không, đã chốt chưa, vì sao không ăn.
-        # Cơm trưa hôm nay (T2–T6). Qua 10:20 vẫn hiện hôm nay ở trạng thái đã chốt; không chuyển sang ngày mai.
+        # Cơm trưa hôm nay (cuối tuần chỉ khi đã đăng ký). Qua 10:20 vẫn hiện hôm nay ở trạng thái đã chốt; không chuyển sang ngày mai.
         "lunchToday": _lunch_today(_employee()) if frappe.db.table_exists(LUNCH_DOCTYPE) and _employee() else None,
         "latestIssue": issues[0] if issues else None,
         "latestJobs": list_jobs()[:2] if _can_see_jobs(roles) else [],

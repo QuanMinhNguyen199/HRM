@@ -5,7 +5,7 @@
 //   Tiêu đề trên các cột ngày: tên chương trình, dòng dưới "(Từ ngày … đến ngày …)"; ô ngày chỉ ghi số ngày
 //   (25, 26, …, 1, 2, …) vì khoảng thời gian đã có ở tiêu đề.
 //   Cột: STT, Mã nhân viên, Tên nhân viên, mỗi ngày một cột (1 = có ăn, 0 = không ăn với mọi lý do: tự bỏ, làm từ
-//   xa, nghỉ, lễ, công tác; trống = cuối tuần hoặc chưa tới giờ chốt), TỔNG, Đơn giá thu hồi (đồng/người/suất), Thành tiền.
+//   xa, nghỉ, lễ, công tác; trống = cuối tuần không đăng ký, hoặc chưa tới giờ chốt), TỔNG, Đơn giá thu hồi (đồng/người/suất), Thành tiền.
 //   Dòng 4 cộng số suất từng ngày. Cuối tuần, ngày lễ tô xám. Không có tổng trừ lương (người dùng chốt 16/12/2026).
 // Ô tổng dùng công thức như mẫu; số chuẩn để trả lương vẫn là số trong app (sửa sai làm trong app, không sửa file).
 // Dữ liệu là api.getLunchPeriod, giống nhau ở bản minh họa và Frappe.

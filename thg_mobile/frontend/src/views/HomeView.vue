@@ -58,9 +58,10 @@ const upcoming = computed(() => {
   return upcomingLeaveParts(u.fields)
 })
 
+const WEEKEND_TODAY = { wfh: 'làm từ xa', off: 'nghỉ', holiday: 'nghỉ lễ', leave: 'nghỉ phép', present: 'công tác' }
 // Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước giờ chốt bật/tắt được;
 // qua giờ chốt hiện "Đã chốt lúc …", công tắc khóa. Ngày nghỉ, làm từ xa, công tác, lễ: ghi lý do, không có công tắc.
-// Cuối tuần không có khối này. Cả kỳ ở màn Cơm trưa. Giờ chốt lấy từ server (lunchToday.cutoff).
+// Cuối tuần chỉ có khối này khi đã đăng ký ăn (ngày làm bù). Cả kỳ ở màn Cơm trưa. Giờ chốt lấy từ server (lunchToday.cutoff).
 const lunch = computed(() => data.value?.lunchToday ?? null)
 const setLunch = (patch) => { data.value = { ...data.value, lunchToday: { ...lunch.value, ...patch } } }
 const lunchBusy = ref(false)
@@ -186,6 +187,10 @@ async function toggleLunch(e) {
         </div>
         <div v-if="!data.today" class="att att--empty">
           <p class="lead">Hôm nay chưa chấm công vào</p>
+        </div>
+        <!-- Cuối tuần không có giờ chấm công: ghi trạng thái, không ghi "Chưa chấm". -->
+        <div v-else-if="data.today.weekend && !data.today.in && !data.today.out" class="att att--empty">
+          <p class="lead">Hôm nay {{ WEEKEND_TODAY[data.today.status] ?? 'nghỉ' }}</p>
         </div>
         <div v-else class="att num">
           <dl class="att__cells">

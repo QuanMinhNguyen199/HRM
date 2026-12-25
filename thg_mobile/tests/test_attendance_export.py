@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from test_attendance_outings import module as clock
 
 SOURCE = (Path(__file__).parents[1] / "thg_mobile" / "api.py").read_text(encoding="utf-8")
-FUNCS = {"_hhmm", "_work_day", "_mins", "_rows_by_employee", "_day_item", "_missing_out", "get_attendance_export", "_person"}
+FUNCS = {"_hhmm", "_work_day", "_mins", "_rows_by_employee", "_weekend_item", "_day_item", "_missing_out", "get_attendance_export", "_person"}
 CONSTS = {"LATE_ALLOWANCE_MIN", "DAY_START_MIN", "LATE_AFTER_MIN", "LUNCH_MIN", "WORK_MIN"}
 
 
@@ -27,7 +27,7 @@ class AttendanceExportTests(unittest.TestCase):
         self.today = "2026-12-09"
         self.perm = []
         self.people = [Row(name="E1", employee_name="Demo A", department="X"), Row(name="E2", employee_name="Demo B", department="Y")]
-        tables = {
+        self.tables = tables = {
             # E1: 25/11 đi muộn 90 phút, 26/11 về sớm 60 phút, 27/11 thiếu giờ ra, thứ Bảy 28/11 có chấm công.
             "Employee Checkin": log("E1", "2026-11-25", "10:30", "18:30") + log("E1", "2026-11-26", "09:00", "17:30")
             + log("E1", "2026-11-27", "08:10") + log("E1", "2026-11-28", "09:30", "12:00") + log("E1", "2026-12-09", "08:00"),
@@ -43,7 +43,7 @@ class AttendanceExportTests(unittest.TestCase):
                "nowdate": lambda: self.today, "_require_perm": lambda key, *a: self.perm.append(key),
                "_board_people": lambda scope, dep="": self.people, "_pay_month": lambda d: "2026-12",
                "_pay_bounds": lambda m: (date(2026, 11, 25), min(date(2026, 12, 24), as_date(self.today))),
-               "_holidays": lambda *a: {"E1": {"2026-12-01"}}, "_latest_adjustments": lambda *a: {},
+               "_holidays": lambda *a: {"E1": {"2026-12-01"}}, "_public_holidays": lambda *a: {"E1": {"2026-12-01"}}, "_latest_adjustments": lambda *a: {},
                "_has_half_session": lambda: False, "day_clock": clock.day_clock, "_user_name": str, "_iso": str}
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "api.py", "exec"), env)
         self.export = env["get_attendance_export"]
@@ -55,8 +55,9 @@ class AttendanceExportTests(unittest.TestCase):
         self.assertEqual([p["employee"]["id"] for p in data["people"]], ["E1", "E2"])
         a = {d["date"]: d for d in data["people"][0]["days"]}
         self.assertEqual(list(a), sorted(a))
-        # 11 ngày T2–T6, trong đó một ngày lễ, và một thứ Bảy có chấm công. Chủ nhật, thứ Bảy trống không có dòng.
-        self.assertEqual(len(a), 12)
+        self.assertEqual(len(a), 15)  # đủ mọi ngày, cả cuối tuần
+        # Thứ Bảy tự ghi làm từ xa, Chủ nhật nghỉ; thứ Bảy có chấm công thì hiện giờ, không tính muộn.
+        self.assertEqual([a[d]["status"] for d in ("2026-12-05", "2026-11-29", "2026-12-06")], ["wfh", "off", "off"])
         self.assertEqual(a["2026-12-01"]["status"], "holiday")
         self.assertEqual((a["2026-11-28"]["status"], a["2026-11-28"]["in"], a["2026-11-28"]["lateMinutes"]), ("weekend", "09:30", 0))
         self.assertEqual((a["2026-12-02"]["status"], a["2026-12-02"]["in"]), ("absent", None))
@@ -68,6 +69,14 @@ class AttendanceExportTests(unittest.TestCase):
         # Hôm nay chưa chấm ra là đang làm, không tính thiếu giờ ra.
         self.assertEqual([d["date"] for d in r["days"] if d["missingOut"]], ["2026-11-27"])
         self.assertEqual(r["incompleteDays"], 1)
+
+    def test_weekend_follows_real_data_first(self):
+        self.tables["Leave Application"] = [Row(employee="E1", from_date="2026-12-04", to_date="2026-12-06", status="Approved", docstatus=1)]
+        self.tables["Attendance Request"] = [Row(employee="E1", from_date="2026-11-29", to_date="2026-11-29", reason="On Duty")]
+        r = self.export()["people"][0]
+        a = {d["date"]: d for d in r["days"]}
+        self.assertEqual([a[d]["status"] for d in ("2026-12-05", "2026-12-06", "2026-11-29")], ["leave", "off", "present"])
+        self.assertEqual((a["2026-11-29"]["excused"], r["total"]), ("duty", 150))
 
     def test_days_before_joining_are_left_out(self):
         self.assertEqual([d["date"] for d in self.export()["people"][1]["days"]], ["2026-12-07", "2026-12-08", "2026-12-09"])

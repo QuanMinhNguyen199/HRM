@@ -1,6 +1,7 @@
 // File Excel chấm công của một kỳ lương (Phòng Nhân sự, Quản lý → Chấm công công ty). Người dùng chốt 25/12/2026:
 // giờ vào – ra của mọi nhân viên, từ đầu kỳ (ngày 25 tháng trước) tới ngày mới nhất; sang kỳ mới thì bắt đầu lại.
 //   Bảng chấm công: mỗi người một dòng, mỗi ngày một ô (giờ vào ở trên, giờ ra ở dưới), cuối dòng là tổng hợp quỹ.
+//   Thứ Bảy tự ghi làm từ xa, Chủ nhật ghi nghỉ; có người chấm công cuối tuần thì hiện giờ.
 //   Chi tiết: mỗi người mỗi ngày một dòng, giờ là số để lọc và tính, kèm tình trạng và ghi chú bằng chữ.
 // Màu: đỏ nhạt = ngày đi muộn hoặc về sớm; vàng = người vượt quỹ của kỳ; xám = cuối tuần, ngày lễ, trước ngày vào làm.
 // Dữ liệu lấy từ api.getAttendanceExport, giống nhau ở bản minh họa và Frappe.
@@ -29,6 +30,7 @@ function dayLabel(d) {
   if (d.status === 'leave') return 'Nghỉ phép'
   if (d.status === 'wfh') return 'Làm từ xa'
   if (d.status === 'holiday') return 'Nghỉ lễ'
+  if (d.status === 'off') return 'Nghỉ'
   if (d.status === 'weekend') return ''
   if (d.half) return halfOff(d.half.session)
   if (d.excused === 'duty') return 'Công tác'
@@ -94,7 +96,7 @@ export function attendanceSheets(data) {
   ])
   const gridHeader = grid.length
   const heights = { [gridHeader]: 33 }
-  const wide = new Set() // cuối tuần có người chấm công thì cột rộng như ngày thường
+  const wide = new Set() // thứ Bảy, và Chủ nhật có người chấm công, thì cột rộng như ngày thường
   people.forEach((r, i) => {
     const byDate = new Map(r.days.map((d) => [d.date, d]))
     const who = r.over ? STYLE.cellOver : STYLE.cell
@@ -106,8 +108,8 @@ export function attendanceSheets(data) {
         if (!d) return { v: '', s: STYLE.dayOff }
         const text = dayLines(d)
         lines = Math.max(lines, text.length)
-        if (isOff(date) && text.length) wide.add(date)
-        return { v: text.join('\n'), s: flagged(d) ? STYLE.dayLate : ['holiday', 'weekend'].includes(d.status) ? STYLE.dayOff : STYLE.day }
+        if (isOff(date) && text.length && d.status !== 'off') wide.add(date)
+        return { v: text.join('\n'), s: flagged(d) ? STYLE.dayLate : isOff(date) || d.status === 'holiday' ? STYLE.dayOff : STYLE.day }
       }),
       ...[r.lateDays, r.earlyDays, r.incompleteDays].map((n) => ({ v: num(n), s: STYLE.cellNum })),
       { v: num(r.total), t: r.total ? 'duration' : undefined, s: STYLE.cellDur },

@@ -162,6 +162,7 @@ Nhãn dùng trong file:
 - **Lý do không bắt buộc với Nghỉ có giấy chứng nhận bệnh viện và Nghỉ thai sản (người dùng chốt 24/12/2026).** Ô Lý do vẫn hiện, không có dấu *, để trống vẫn gửi được; chi tiết đơn không hiện dòng Lý do khi trống. Giấy chứng nhận đã là bằng chứng, tên loại nghỉ đã nói lý do; tránh buộc nhân viên ghi bệnh tình mà người duyệt đều đọc được. Các loại khác (có phép, bù, tạm ứng, không lương, việc riêng có lương) vẫn bắt buộc.
 - **Loại nghỉ chỉ nghỉ cả ngày (người dùng chốt 24/12/2026):** Nghỉ có giấy chứng nhận bệnh viện, Nghỉ thai sản, Nghỉ việc riêng có lương (hiếu, hỉ). Form ẩn ô Hình thức nghỉ và chỉ có Từ ngày → Đến hết ngày; đang chọn Nửa ngày mà đổi sang các loại này thì tự về Cả ngày. Server chặn đơn nửa ngày của ba loại này.
 - **Nút trong popup xác nhận ghi "Xác nhận" (người dùng chốt 24/12/2026).** Popup mở từ một nút đã nói thao tác (Duyệt, Từ chối, Hủy đơn, Gỡ tin, Bỏ đơn đang soạn…) thì tiêu đề nói thao tác, nút chính hoặc nút đỏ chỉ ghi "Xác nhận"; có tác động ra ngoài thì ghi thêm ("Xác nhận và gửi email"). Nút phụ nói rõ lựa chọn còn lại (Giữ đơn, Soạn tiếp, Xem lại). Popup biểu mẫu mở từ một dòng (Sửa giờ chấm công, Báo sai ngày công, Bàn giao, Hẹn phỏng vấn, Sửa mục tiêu) giữ Lưu/Gửi; "Chuyển cho [người]" giữ vì nói người nhận. Popup duyệt nhiều đơn có tiêu đề "Duyệt n đơn"/"Từ chối n đơn".
+- **Lịch ăn bảy cột (25/12/2026, người dùng chốt):** T2–CN, khe 4px, ô cao tối thiểu 60px. Cuối tuần chưa đăng ký: viền nét đứt nhạt và dấu cộng, chú giải "Đăng ký cuối tuần"; không dùng dấu X vì X là người dùng tự bỏ ăn. Đăng ký rồi thì giống ô Có ăn. Cuối tuần đã qua mà không đăng ký chỉ còn số ngày. Ở máy 360px ô rộng khoảng 41px, vùng chạm phủ thêm khe thành khoảng 44px: thấp hơn mốc 48px của dự án theo chiều ngang, đổi lại không cuộn ngang và giữ đủ bảy cột. Nhãn kèm tháng ("25/12") không phóng to theo chữ hệ thống vì không vừa ô.
 - **Phiếu ngày công bị báo sai (người dùng chốt 24/12/2026):** dưới đầu phiếu là Nội dung báo sai, rồi Chi tiết ngày nghỉ, cuối là Tổng hợp, để người đọc thấy ngay báo sai gì và đối chiếu với ngày nghỉ trước khi xem số tổng. Áp dụng cho cả Phòng Nhân sự và người báo sai. Phiếu chờ xác nhận và đã xác nhận cũng xếp Chi tiết ngày nghỉ trước Tổng hợp (người dùng chốt cùng ngày); trong Chi tiết ngày nghỉ, ngày mới nhất lên đầu (người dùng chốt 25/12/2026); khối Đã xác nhận ở cuối. **Đổi ngày 25/12/2026 (theo mẫu của người dùng):** Phòng Nhân sự có hai nút Từ chối (phụ) và Xác nhận (chính) ở thanh dưới; đầu phiếu của Phòng Nhân sự chỉ còn trạng thái, tên, kỳ lương và bộ phận. Sau khi xử lý, phiếu vẫn giữ Nội dung báo sai, ngay dưới là thẻ "Lý do từ chối" nếu bị từ chối, giống nhau ở cả hai tài khoản; khi nhân viên đã xác nhận thì hai khối này xuống cuối. Popup Báo sai ngày công của nhân viên chỉ có một ô "Nội dung" bắt buộc và nút "Gửi cho Phòng Nhân sự", bỏ nút điền sẵn "Sai số suất ăn"; đầu phiếu của nhân viên chỉ ghi khoảng ngày của kỳ, bỏ ngày phát hành. Sau khi gửi báo sai, phiếu của nhân viên không còn nút ở thanh dưới; Phòng Nhân sự xử lý xong thì chỉ còn một nút Xác nhận đúng rộng hết thanh (mỗi phiếu báo sai một lần); khối "Nội dung báo sai" (cùng tên với màn Phòng Nhân sự) chỉ có nội dung; phiếu lương chưa có thì không hiện khối trống; "Xem từng ngày" nằm dòng riêng dưới tiền ăn trưa. Lỗi "tính lại vẫn ra số cũ" hiện ngay trên hai nút, không dùng thông báo nhanh vì cần đọc kỹ.
 - **Bỏ khối "Việc của bạn" / "Tiếp theo" đầu màn chi tiết (người dùng chốt 23/12/2026).** Khối lặp lại chip trạng thái và thanh nút cuối màn nên không thêm thông tin. Đã gỡ ở chi tiết đề nghị tuyển dụng và chi tiết đơn nghỉ việc; component `NextStep` bị xóa. Bước vừa xong vẫn xem ở Quá trình xử lý. Không thêm lại khối tóm tắt việc cần làm ở đầu màn chi tiết.
 - **Form tin tuyển dụng: mục nội dung cố định (người dùng chốt 23/12/2026).** Theo trang careers của THG: Giới thiệu, Mô tả công việc *, Yêu cầu *, Điểm cộng, Quyền lợi, Cách ứng tuyển; Địa điểm làm việc lấy từ ô Địa điểm. Không thêm, xóa hay đổi tên mục. Không có dòng gợi ý dưới ô (người dùng bỏ 23/12/2026); xuống dòng thành gạch đầu dòng. Cách ứng tuyển điền sẵn theo tin gần nhất. Tin cũ có tên mục khác: "Trọng tâm công việc" vào Mô tả công việc, "Kỹ năng chính" vào Yêu cầu, mục lạ giữ nguyên khi lưu.
@@ -194,7 +195,7 @@ Nhãn dùng trong file:
 
 ### Chấm công
 
-- **Lịch tháng chỉ hiện T2–T6**, vì công tính theo ngày làm việc.
+- **Lịch tháng đủ T2–CN** (đổi ngày 25/12/2026, người dùng chốt; trước đó chỉ T2–T6). Thứ Bảy tự ghi "Từ xa", Chủ nhật ghi "Nghỉ" với ô viền mảnh, nhẹ hơn ngày nghỉ phép. Có giờ chấm công cuối tuần thì ghi "Đi làm" và hiện giờ, không đánh giá muộn, sớm. Bảy cột ở 360px: ô rộng khoảng 41px, vùng chạm phủ thêm khe thành khoảng 45px; nhãn hai chữ ("Nghỉ chiều", "Đang làm") xuống hai dòng, không thu nhỏ chữ.
 - **Ô ngày:**
   - Có nền theo trạng thái và nhãn ngắn ("Đủ", "Muộn", "Sớm", "Thiếu", "WFH", "Vắng", "Nghỉ", "Đang làm").
   - Nhãn ngắn ẩn khi phóng to chữ.
@@ -206,7 +207,7 @@ Nhãn dùng trong file:
 
 - **Nghỉ nửa ngày trên bảng công (11/12/2026):**
   - Ô lịch ghi "Nghỉ sáng", "Nghỉ chiều" hoặc "Nửa ngày" (đơn cũ chưa ghi buổi), nền xám trung tính như ngày nghỉ, vì trạng thái đọc bằng chữ.
-  - Ở khung hẹp (container `cal` < 22rem) lưới thu khoảng cách 6→4px và lề 12→8px để "Nghỉ chiều" vừa một dòng ở cỡ 11px; không thu nhỏ chữ, không bẻ nhãn.
+  - Lưới dùng khe 4px và lề 8px; "Nghỉ chiều" xuống hai dòng ở cỡ 11px (đổi ngày 25/12/2026 khi lịch thêm T7, CN).
   - Giờ vào – ra của ngày nghỉ nửa ngày đã duyệt dùng chữ mực thường, không tô xanh/đỏ, vì app không đánh giá giờ của buổi còn lại.
   - Chi tiết ngày và Trang chủ có khung ghi chú (`DayLeaveNote.vue`):
     - Khung thông tin: nghỉ nửa ngày đã duyệt; Attendance "Half Day" không có đơn.
@@ -466,7 +467,7 @@ Người dùng gửi trang tham chiếu tối (yoin-fragrance.netlify.app) và y
 
 1. **[ĐX]** Xanh than `#172337` cho thanh tab và mọi khối tối. Chỉ đổi thanh tab hay đổi cả các khối khác? Hiện đổi tất cả cho đồng bộ.
 2. **[ĐX]** Chip lọc không ghi số (theo quy tắc không đặt `(n)` cạnh nhãn); số nằm ở dòng meta. Có muốn số trên chip không?
-3. **[ĐX]** Lịch chấm công chỉ hiện T2–T6. THG có ngày làm thứ Bảy không?
+3. ~~Lịch chấm công chỉ hiện T2–T6. THG có ngày làm thứ Bảy không?~~ Đã chốt 25/12/2026: lịch có đủ T7 (làm từ xa) và CN (nghỉ).
 4. **[GĐ]** Câu "Mỗi tháng làm việc chính thức cộng 1 ngày, tối đa 12 ngày/năm" trên Trang chủ lấy từ màn Số dư phép hiện có. Cần Phòng Nhân sự xác nhận câu chữ.
 5. Có gộp file này vào `DESIGN.md` không?
 
