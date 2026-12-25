@@ -33,7 +33,7 @@ const status = computed(() => WD_STATUS[w.value?.status] ?? WD_STATUS.pending)
 // (25/12/2026). Phiếu còn việc thì hai khối này ở đầu; đã xác nhận thì xuống cuối. Khối không có nội dung tự ẩn.
 const sections = computed(() => (w.value?.status === 'confirmed' ? ['det', 'sum', 'slip', 'note', 'reply', 'done'] : ['note', 'reply', 'det', 'sum', 'slip']))
 // Phiếu xử lý trước 25/12/2026 có phản hồi khi tổng hợp lại, không phải lý do từ chối.
-const replyTitle = computed(() => (w.value?.review !== 'rejected' ? 'Phòng Nhân sự phản hồi' : w.value.status === 'disputed' ? 'Lý do từ chối lần trước' : 'Lý do từ chối'))
+const replyTitle = computed(() => (w.value?.review === 'rejected' ? 'Lý do từ chối' : 'Phòng Nhân sự phản hồi'))
 const hasBar = computed(() => w.value?.canRespond || w.value?.canReview)
 
 // Bảng tổng hợp theo bảng chuẩn của Phòng Nhân sự (người dùng gửi 24/12/2026): sáu dòng chuẩn, rồi ba loại nghỉ đặc biệt
@@ -62,14 +62,6 @@ const details = computed(() => [...(w.value?.details ?? [])].sort((a, b) => b.da
 const detailText = (d) => [WD_KIND[d.kind], d.type && d.kind !== 'absent' && d.type !== WD_KIND[d.kind] ? d.type : ''].filter(Boolean).join(' · ')
 
 // ----- Xác nhận / báo sai (nhân viên) -----
-function noteLunch() {
-  const prefix = 'Sai số suất ăn: ngày '
-  if (!note.value.startsWith(prefix)) note.value = prefix + note.value
-  noteError.value = ''
-  const el = document.getElementById('wd-note')
-  el?.focus()
-  el?.setSelectionRange(prefix.length, prefix.length)
-}
 const busy = ref(false)
 async function confirm() {
   busy.value = true
@@ -155,17 +147,16 @@ async function reject() {
         <StatusChip :tone="status.tone" :label="status.label" />
         <h1 id="wd-title" class="head__title">{{ w.mine ? periodTitle(w.to) : w.employee.name }}</h1>
         <p v-if="!w.mine" class="meta">{{ [periodTitle(w.to), w.employee.department].filter(Boolean).join(' · ') }}</p>
-        <p v-if="w.mine" class="meta num">Từ {{ fmtDate(w.from) }} đến hết {{ fmtDate(w.to) }} · phát hành {{ fmtDate(instantToDate(w.publishedOn)) }}</p>
+        <p v-if="w.mine" class="meta num">Từ {{ fmtDate(w.from) }} đến hết {{ fmtDate(w.to) }}</p>
       </section>
 
       <!-- Chi tiết ngày nghỉ trước Tổng hợp ở mọi phiếu (24/12/2026, người dùng chốt). -->
       <template v-for="key in sections" :key="key">
         <section v-if="key === 'note' && w.note" class="section" aria-labelledby="note-title">
-          <h2 id="note-title" class="section__title">{{ w.mine ? 'Bạn đã báo sai' : 'Nội dung báo sai' }}</h2>
+          <h2 id="note-title" class="section__title">Nội dung báo sai</h2>
           <div class="text-card">
             <p class="pre">{{ w.note }}</p>
-            <p v-if="w.mine && w.status === 'disputed'" class="meta num">Gửi lúc {{ fmtDateTime(w.respondedOn) }} · Phòng Nhân sự sẽ kiểm tra và gửi lại phiếu</p>
-            <p v-else-if="w.mine && w.review === 'accepted'" class="meta num">Phòng Nhân sự đã tính lại phiếu lúc {{ fmtDateTime(w.reviewedOn) }}</p>
+            <p v-if="w.mine && w.status !== 'disputed' && w.review === 'accepted'" class="meta num">Phòng Nhân sự đã tính lại phiếu lúc {{ fmtDateTime(w.reviewedOn) }}</p>
           </div>
         </section>
         <section v-if="key === 'reply' && w.reply" class="section" aria-labelledby="reply-title">
@@ -207,12 +198,13 @@ async function reject() {
           </div>
           <p v-if="w.lunchCount" class="meta num chips-meta foot">
             Tiền ăn trưa trừ lương <strong>{{ fmtMoney(w.lunchAmount) }}</strong> ({{ w.lunchCount }} × {{ fmtMoney(w.lunchAmount / w.lunchCount) }})
-            <template v-if="w.mine"> · <RouterLink :to="{ name: 'lunch', query: { ky: w.to.slice(0, 7) } }" class="lunch-link">Xem từng ngày</RouterLink></template>
           </p>
+          <RouterLink v-if="w.lunchCount && w.mine" :to="{ name: 'lunch', query: { ky: w.to.slice(0, 7) } }" class="lunch-link">Xem từng ngày</RouterLink>
         </section>
         </template>
         <template v-if="key === 'slip'">
-        <section v-if="w.mine" class="section" aria-labelledby="slip-title">
+        <!-- Đang báo sai thì chỉ hiện khối này khi đã có phiếu lương (25/12/2026): đây là lối duy nhất vào phiếu lương cùng kỳ. -->
+        <section v-if="w.mine && (slip || w.status !== 'disputed')" class="section" aria-labelledby="slip-title">
           <h2 id="slip-title" class="section__title">Phiếu lương</h2>
           <div v-if="slip" class="group">
             <RouterLink :to="{ name: 'payslip', params: { id: slip.id } }" class="row row--has-icon">
@@ -233,7 +225,8 @@ async function reject() {
 
   <div v-if="w?.canRespond" class="action-bar" v-bar-height="'--action-space'">
     <div class="btn-row">
-      <button type="button" class="btn btn--secondary" :disabled="busy" @click="noteError = ''; disputeSheet.open()">Báo sai</button>
+      <!-- Mỗi phiếu chỉ báo sai một lần (25/12/2026): Phòng Nhân sự xử lý xong thì chỉ còn Xác nhận đúng. -->
+      <button v-if="w.canDispute" type="button" class="btn btn--secondary" :disabled="busy" @click="noteError = ''; disputeSheet.open()">Báo sai</button>
       <button type="button" class="btn btn--primary" :disabled="busy" @click="confirm">
         <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Xác nhận đúng
       </button>
@@ -251,11 +244,8 @@ async function reject() {
 
   <BottomSheet ref="disputeSheet" title="Báo sai ngày công">
     <div class="field">
-      <label class="field__label" for="wd-note">Chỗ chưa đúng <span class="field__req" aria-hidden="true">*</span></label>
-      <textarea id="wd-note" v-model="note" class="textarea" rows="4" maxlength="1000" required :aria-invalid="!!noteError || undefined" aria-describedby="wd-note-err" @input="noteError = ''" />
-
-      <!-- Sai số suất ăn (16/12/2026): điền sẵn đầu câu để Kế toán biết sửa ở Cơm trưa. -->
-      <button v-if="w?.lunchCount != null" type="button" class="btn btn--secondary btn--sm quick" @click="noteLunch">Sai số suất ăn</button>
+      <label class="field__label" for="wd-note">Nội dung <span class="field__req" aria-hidden="true">*</span></label>
+      <textarea id="wd-note" v-model="note" class="textarea" rows="3" maxlength="1000" required :aria-invalid="!!noteError || undefined" :aria-describedby="noteError ? 'wd-note-err' : undefined" @input="noteError = ''" />
       <span v-if="noteError" id="wd-note-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
     <template #footer>
@@ -288,8 +278,7 @@ async function reject() {
 .kv--nums { grid-template-columns: minmax(0, 1fr) auto; }
 @container page (inline-size < 15em) { .kv--nums { grid-template-columns: 1fr; } }
 .review-error { margin-block-end: 12px; }
-.lunch-link { color: var(--brand-red-dark); font-weight: 600; }
-.quick { justify-self: start; margin-block-start: 4px; }
+.lunch-link { display: inline-flex; align-items: center; min-block-size: var(--target-size); padding-inline: 4px; color: var(--brand-red-dark); font-size: var(--fs-meta); font-weight: 600; text-decoration: none; }
 .card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); }
 .head { padding: 16px; margin-block-end: 8px; display: grid; gap: 8px; justify-items: start; }
 .head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; line-height: var(--lh-entity); }

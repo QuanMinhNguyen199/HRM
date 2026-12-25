@@ -76,6 +76,12 @@ class WorkdayReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "đã được xử lý"):
             self.review("W1", "accepted")
 
+    def test_first_report_is_still_allowed(self):
+        self.slip.update(status="Chờ xác nhận", note="")
+        self.me, self.can = "E1", False
+        out = self.respond("W1", "disputed", "Ngày 20/11 sai")
+        self.assertEqual((out["status"], out["canDispute"]), ("disputed", False))
+
     def test_only_hr_and_never_own_slip(self):
         self.can = False
         with self.assertRaises(Refused):
@@ -87,6 +93,8 @@ class WorkdayReviewTests(unittest.TestCase):
     def test_employee_sees_reason_then_confirms(self):
         self.review("W1", "rejected", "Lý do mẫu")
         self.me, self.can = "E1", False
+        with self.assertRaisesRegex(Refused, "báo sai một lần"):
+            self.respond("W1", "disputed", "Vẫn sai")
         out = self.respond("W1", "confirmed")
         self.assertEqual((out["status"], out["reply"], out["note"]), ("confirmed", "Lý do mẫu", "Ngày 20/11 đã có đơn"))
 

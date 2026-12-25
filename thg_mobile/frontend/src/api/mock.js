@@ -725,7 +725,7 @@ function wdOut(w, full = false) {
       const role = d.kind === 'paid' ? roleOf.get(d.type) : null
       if (role in special) special[role] += d.days
     }
-    Object.assign(out, { details, special, mine, canRespond: mine && w.status === 'pending', canReview: wdCanPublish() && !mine && w.status === 'disputed' })
+    Object.assign(out, { details, special, mine, canRespond: mine && w.status === 'pending', canDispute: mine && w.status === 'pending' && !w.review, canReview: wdCanPublish() && !mine && w.status === 'disputed' })
   }
   return out
 }
@@ -780,6 +780,7 @@ export async function respondWorkday(id, decision, note = '') {
   if (w.status !== 'pending') throw new Error('Phiếu này đã được trả lời')
   if (!['confirmed', 'disputed'].includes(decision)) throw new Error('Lựa chọn không hợp lệ')
   if (decision === 'disputed' && !note.trim()) throw new Error('Ghi rõ ngày hoặc số nào chưa đúng để Phòng Nhân sự kiểm tra')
+  if (decision === 'disputed' && w.review) throw new Error('Phiếu này đã báo sai một lần và Phòng Nhân sự đã xử lý. Bạn chỉ còn xác nhận phiếu.')
   Object.assign(w, { status: decision, respondedOn: nowIso(), ...(decision === 'disputed' ? { note: note.trim() } : {}) })
   if (decision === 'disputed') {
     state.notifications.unshift({ id: `n-wd-${w.id}-${Date.now().toString(36)}`, kind: 'workday', title: `${w.employee.name} báo sai phiếu ngày công kỳ ${w.to.slice(5, 7)}/${w.to.slice(0, 4)}`, body: w.note, at: nowIso(), read: false, recipient: state.personas.hr?.name, to: { name: 'workday', params: { id: w.id } } })

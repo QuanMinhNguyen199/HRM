@@ -2157,6 +2157,8 @@ def _wd_out(d, full=False):
         out["special"] = special
         out["mine"] = d.employee == _employee(required=False)
         out["canRespond"] = out["mine"] and out["status"] == "pending"
+        # Mỗi phiếu chỉ báo sai một lần (người dùng chốt 25/12/2026): Phòng Nhân sự đã xử lý thì chỉ còn Xác nhận đúng.
+        out["canDispute"] = out["canRespond"] and not out["review"]
         out["canReview"] = _wd_can_publish() and not out["mine"] and out["status"] == "disputed"
     return out
 
@@ -2203,6 +2205,8 @@ def respond_workday(name, decision, note=""):
         frappe.throw(_("Ghi rõ ngày hoặc số nào chưa đúng để Phòng Nhân sự kiểm tra"))
     if decision not in ("confirmed", "disputed"):
         frappe.throw(_("Lựa chọn không hợp lệ"))
+    if decision == "disputed" and d.get("review"):
+        frappe.throw(_("Phiếu này đã báo sai một lần và Phòng Nhân sự đã xử lý. Bạn chỉ còn xác nhận phiếu."))
     # Xác nhận đúng thì giữ nội dung báo sai trước đó (nếu có), để lý do từ chối bên dưới vẫn có ngữ cảnh.
     d.db_set({"status": WD_STATUS_VALUE[decision], "responded_on": now_datetime(), **({"note": note} if decision == "disputed" else {})})
     if decision == "disputed":
