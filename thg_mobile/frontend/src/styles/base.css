@@ -668,8 +668,10 @@ dd { margin-inline-start: 0; }
     cursor: pointer;
   }
   /* Dòng "Chọn …" chỉ là chữ gợi ý trong ô, không phải một lựa chọn. */
-  .select option[value=''] { display: none; }
-  .select:has(option[value='']:checked) { color: var(--placeholder); }
+  /* Chỉ ẩn dòng nhắc không chọn được (disabled: "Chọn bộ phận"). Dòng rỗng chọn được là một lựa chọn thật ("Tất cả bộ phận",
+     "Không có") nên phải nằm trong danh sách để chọn lại (sửa 25/12/2026). data-placeholder: rỗng nhưng vẫn là chữ nhắc. */
+  .select option[value='']:disabled { display: none; }
+  .select:has(option[value='']:is(:disabled, [data-placeholder]):checked) { color: var(--placeholder); }
   .select option:hover, .select option:focus-visible { background: var(--interactive-hover); outline: 0; }
   .select option:checked { font-weight: 600; }
   .select option::checkmark { order: 1; margin-inline-start: auto; color: var(--brand-red-ui); }

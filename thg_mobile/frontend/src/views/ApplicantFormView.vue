@@ -221,7 +221,7 @@ async function submit() {
           <div class="field">
             <label class="field__label" for="source">Nguồn hồ sơ</label>
             <select id="source" v-model="form.source" class="select" @change="clearErr('referrer')">
-              <option value="">Chọn nguồn (không bắt buộc)</option>
+              <option value="" data-placeholder>Chọn nguồn (không bắt buộc)</option>
               <option v-for="(label, v) in SOURCE" :key="v" :value="v">{{ label }}</option>
             </select>
           </div>

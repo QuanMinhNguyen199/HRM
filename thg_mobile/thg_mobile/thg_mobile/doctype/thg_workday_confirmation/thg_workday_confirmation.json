@@ -37,7 +37,9 @@
   "leave_details",
   "section_response",
   "note",
-  "reply"
+  "review",
+  "reply",
+  "reviewed_on"
  ],
  "fields": [
   {
@@ -103,7 +105,7 @@
    "label": "Người phát hành",
    "options": "User",
    "read_only": 1,
-   "description": "Trống khi phiếu do job tự phát hành; có giá trị khi Kế toán bấm Tổng hợp lại."
+   "description": "Trống khi phiếu do job tự phát hành; có giá trị khi Phòng Nhân sự xác nhận phiếu báo sai và app tính lại."
   },
   {
    "fieldname": "published_on",
@@ -202,11 +204,24 @@
    "read_only": 1
   },
   {
+   "fieldname": "review",
+   "fieldtype": "Select",
+   "label": "Kết quả xử lý báo sai",
+   "options": "\nXác nhận\nTừ chối",
+   "read_only": 1
+  },
+  {
    "fieldname": "reply",
    "fieldtype": "Small Text",
-   "label": "Phản hồi của Phòng Nhân sự",
+   "label": "Lý do từ chối báo sai",
    "read_only": 1,
-   "description": "Ghi khi Tổng hợp lại phiếu bị báo sai (không bắt buộc, thêm 24/12/2026). Hiện trong thông báo và trên phiếu nhân viên nhận lại; Tổng hợp lại lần sau ghi đè."
+   "description": "Phòng Nhân sự bắt buộc ghi khi từ chối phiếu bị báo sai (25/12/2026). Hiện trong thông báo và trên phiếu của nhân viên; lần xử lý sau ghi đè."
+  },
+  {
+   "fieldname": "reviewed_on",
+   "fieldtype": "Datetime",
+   "label": "Lúc Phòng Nhân sự xử lý báo sai",
+   "read_only": 1
   }
  ],
  "permissions": [

@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v41' // v41: bước đầu của hồ sơ ứng tuyển là Phòng Nhân sự thêm hồ sơ. v40: trưởng bộ phận và Ban Giám đốc không ghi chú khi xử lý hồ sơ ứng tuyển. v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v42' // v42: phiếu ngày công báo sai mẫu là của tài khoản nhân viên thử. v41: bước đầu của hồ sơ ứng tuyển là Phòng Nhân sự thêm hồ sơ. v40: trưởng bộ phận và Ban Giám đốc không ghi chú khi xử lý hồ sơ ứng tuyển. v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -725,7 +725,7 @@ function wdOut(w, full = false) {
       const role = d.kind === 'paid' ? roleOf.get(d.type) : null
       if (role in special) special[role] += d.days
     }
-    Object.assign(out, { details, special, mine, canRespond: mine && w.status === 'pending', canRecompute: wdCanPublish() && !mine })
+    Object.assign(out, { details, special, mine, canRespond: mine && w.status === 'pending', canReview: wdCanPublish() && !mine && w.status === 'disputed' })
   }
   return out
 }
@@ -737,14 +737,17 @@ function wdAutoPublish() {
   wdSeedDispute(month)
 }
 // Bản minh họa có sẵn một phiếu báo sai để xem Phòng Nhân sự giải quyết (24/12/2026): phiếu ghi nhầm một ngày nghỉ có đơn
-// đã duyệt thành nghỉ không phép. Dữ liệu gốc (đơn nghỉ) vẫn đúng, nên bấm Tổng hợp lại sẽ ra số đúng và phiếu về Chờ xác nhận.
-// Chọn người không phải tài khoản mẫu, để phiếu của bốn tài khoản đăng nhập vẫn chờ chính họ xác nhận. Chỉ gieo một lần mỗi kỳ.
+// đã duyệt thành nghỉ không phép. Dữ liệu gốc (đơn nghỉ) vẫn đúng, nên bấm Xác nhận sẽ ra số đúng và phiếu về Chờ xác nhận.
+// Phiếu của tài khoản nhân viên thử (25/12/2026): Phòng Nhân sự xử lý xong thì đăng nhập nhân viên là thấy kết quả và lý do từ
+// chối. Người đó không có ngày nghỉ phù hợp thì lấy người khác. Chỉ gieo một lần mỗi kỳ.
 function wdSeedDispute(month) {
   const seeded = (state.wdDisputeSeeded ??= [])
   if (seeded.includes(month)) return
   const to = wdPeriod(month)[1]
-  const personas = new Set(Object.values(state.personas ?? {}).map((p) => p?.id))
+  const staff = state.personas?.staff?.id
+  const personas = new Set(Object.values(state.personas ?? {}).map((p) => p?.id).filter((x) => x !== staff))
   const rows = wdList().filter((w) => w.to === to && w.status === 'pending' && !personas.has(w.employee.id))
+    .sort((a, b) => (b.employee.id === staff) - (a.employee.id === staff))
   const w = rows.find((x) => x.details.some((d) => d.kind === 'paid' && d.days === 1))
   seeded.push(month)
   if (!w) return save()
@@ -752,7 +755,7 @@ function wdSeedDispute(month) {
   Object.assign(d, { kind: 'absent', type: '' })
   Object.assign(w, {
     paidLeave: w.paidLeave - 1, absent: w.absent + 1, status: 'disputed', respondedOn: `${month}-26T08:15:00+07:00`,
-    note: `Ngày ${d.date.slice(8, 10)}/${d.date.slice(5, 7)} đã có đơn nghỉ có phép được duyệt, phiếu đang ghi nghỉ không phép.`,
+    note: `Ngày ${d.date.slice(8, 10)}/${d.date.slice(5, 7)} đã có đơn nghỉ được duyệt, phiếu đang ghi nghỉ không phép.`,
   })
   save()
 }
@@ -777,7 +780,7 @@ export async function respondWorkday(id, decision, note = '') {
   if (w.status !== 'pending') throw new Error('Phiếu này đã được trả lời')
   if (!['confirmed', 'disputed'].includes(decision)) throw new Error('Lựa chọn không hợp lệ')
   if (decision === 'disputed' && !note.trim()) throw new Error('Ghi rõ ngày hoặc số nào chưa đúng để Phòng Nhân sự kiểm tra')
-  Object.assign(w, { status: decision, note: decision === 'disputed' ? note.trim() : '', respondedOn: nowIso() })
+  Object.assign(w, { status: decision, respondedOn: nowIso(), ...(decision === 'disputed' ? { note: note.trim() } : {}) })
   if (decision === 'disputed') {
     state.notifications.unshift({ id: `n-wd-${w.id}-${Date.now().toString(36)}`, kind: 'workday', title: `${w.employee.name} báo sai phiếu ngày công kỳ ${w.to.slice(5, 7)}/${w.to.slice(0, 4)}`, body: w.note, at: nowIso(), read: false, recipient: state.personas.hr?.name, to: { name: 'workday', params: { id: w.id } } })
   }
@@ -806,16 +809,27 @@ export async function getWorkdayPeriod(month) {
     .sort((a, b) => WD_ORDER[a.status] - WD_ORDER[b.status] || a.employee.name.localeCompare(b.employee.name, 'vi'))
   return clone({ month, from, to, rows })
 }
-// Tổng hợp lại phiếu của một người (Kế toán, sau khi sửa dữ liệu cho người báo sai). Phát hành cả kỳ là job tự chạy.
-export async function publishWorkdays(month, employee, reply = '') {
+// Như review_workday trong api.py (25/12/2026): xác nhận báo sai thì tính lại phiếu, từ chối thì giữ số liệu và bắt buộc lý do.
+// Cả hai đưa phiếu về Chờ xác nhận. Phát hành cả kỳ là job tự chạy.
+export async function reviewWorkday(id, decision, reply = '') {
   await delay(500, 900)
-  if (!wdCanPublish()) throw new Error('Bạn không có quyền làm việc này')
-  if (!employee) throw new Error('Chọn phiếu cần tổng hợp lại')
-  const n = wdPublish(month, employee, nowIso(), String(reply ?? '').trim().slice(0, 500))
+  const w = wdFind(id)
+  if (!wdCanPublish() || w.employee.id === state.me.id) throw new Error('Bạn không có quyền làm việc này')
+  if (!['accepted', 'rejected'].includes(decision)) throw new Error('Lựa chọn không hợp lệ')
+  if (w.status !== 'disputed') throw new Error('Phiếu này đã được xử lý')
+  if (decision === 'accepted') wdPublish(w.to.slice(0, 7), w.employee.id, nowIso())
+  else {
+    const reason = String(reply ?? '').trim().slice(0, 500)
+    if (!reason) throw new Error('Nhập lý do từ chối để nhân viên biết vì sao phiếu giữ nguyên')
+    Object.assign(w, { status: 'pending', reply: reason, review: 'rejected', reviewedOn: nowIso() })
+    demoNotify([w.employee.name], 'workday', `Phòng Nhân sự từ chối báo sai phiếu ngày công kỳ ${w.to.slice(5, 7)}/${w.to.slice(0, 4)}`, `Lý do: ${reason}`,
+      { name: 'workday', params: { id: w.id } }, `workday:${w.id}:${w.reviewedOn}`)
+  }
   save()
-  return clone({ count: n })
+  return clone(wdOut(w, true))
 }
-function wdPublish(month, employee, publishedOn, reply = '') {
+const WD_FIGURES = ['standard', 'worked', 'paidLeave', 'unpaidLeave', 'absent', 'advance', 'lunchCount', 'details']
+function wdPublish(month, employee, publishedOn) {
   const [from, to] = wdPeriod(month)
   if (to >= todayStr()) throw new Error('Kỳ này chưa kết thúc. Phát hành được từ ngày 25.')
   const have = new Set(wdList().filter((w) => w.to === to).map((w) => w.employee.id))
@@ -824,20 +838,23 @@ function wdPublish(month, employee, publishedOn, reply = '') {
     const s = wdSummary(p.id, from, to)
     const lunches = lunchCount(p.id, from, to)
     const values = {
-      from, to, status: 'pending', note: '', respondedOn: null, publishedOn,
+      from, to, status: 'pending', publishedOn,
       standard: s.standard, worked: s.worked, leave: s.paid + s.unpaid + s.absent, paidLeave: s.paid, unpaidLeave: s.unpaid,
       absent: s.absent, advance: s.advance, details: s.details,
       lunchCount: lunches, lunchAmount: lunches * LUNCH.employee,
-      // Phản hồi của Phòng Nhân sự khi Tổng hợp lại (24/12/2026); job tự phát hành không có phản hồi.
-      reply: employee ? reply : '',
     }
     const old = wdList().find((w) => w.employee.id === p.id && w.to === to)
-    if (old) Object.assign(old, values)
-    else wdList().push({ id: `DEMO-NC-${String(wdList().length + 1).padStart(4, '0')}`, employee: { id: p.id, name: p.name, department: p.department }, ...values })
+    if (old) {
+      // Xác nhận báo sai mà dữ liệu gốc chưa sửa thì không gửi lại phiếu y hệt.
+      if (employee && WD_FIGURES.every((k) => JSON.stringify(old[k]) === JSON.stringify(values[k]))) {
+        throw new Error('Tính lại vẫn ra số cũ nên phiếu chưa gửi lại. Sửa chấm công, đơn nghỉ hoặc suất ăn trước, hoặc Từ chối kèm lý do.')
+      }
+      Object.assign(old, values, { reply: '', review: 'accepted', reviewedOn: publishedOn })
+    } else wdList().push({ id: `DEMO-NC-${String(wdList().length + 1).padStart(4, '0')}`, employee: { id: p.id, name: p.name, department: p.department }, note: '', respondedOn: null, reply: '', review: null, reviewedOn: null, ...values })
     const published = wdList().find((w) => w.employee.id === p.id && w.to === to)
     const label = `${to.slice(5, 7)}/${to.slice(0, 4)}`
     const [title, body] = employee
-      ? [`Phiếu ngày công kỳ ${label} đã được tổng hợp lại`, reply || 'Kiểm tra và xác nhận lại ngày công']
+      ? [`Phiếu ngày công kỳ ${label} đã được tính lại`, 'Kiểm tra và xác nhận lại ngày công']
       : ['Có phiếu ngày công chờ xác nhận', '']
     demoNotify([p.name], 'workday', title, body, { name: 'workday', params: { id: published.id } }, `workday:${published.id}:${publishedOn}`)
   }
@@ -846,7 +863,7 @@ function wdPublish(month, employee, publishedOn, reply = '') {
 }
 
 // ---------- Chấm công của bộ phận và toàn công ty ----------
-// Phòng Nhân sự sửa giờ bằng một bản ghi điều chỉnh riêng: log máy giữ nguyên, bản ghi mới nhất của ngày được ưu tiên khi tính.
+// Duyệt đơn sửa giờ tạo một bản ghi điều chỉnh riêng: log máy giữ nguyên, bản ghi mới nhất của ngày được ưu tiên khi tính.
 const latestAdjustment = (emp, date) => [...(state.adjustments ?? [])].reverse().find((x) => x.employee === emp && x.date === date)
 function withAdjustment(emp, a) {
   const adj = latestAdjustment(emp, a.date)
@@ -934,48 +951,36 @@ export async function getAttendanceMonth({ month = currentPayMonth(), scope = 't
   })
   return clone({ month, allowance: LATE_ALLOWANCE_MIN, rows })
 }
-// Ngày đưa vào file Excel: có giờ vào và đi muộn, về sớm, hoặc thiếu giờ ra ở ngày đã qua. Không tính ngày không có giờ vào.
-// Giống _export_day trong api.py.
-function exportDay(d) {
-  if (!d.in || d.status === 'leave' || d.status === 'wfh') return false
-  if (d.lateMinutes || d.earlyMinutes) return true
-  return !d.out && d.date < todayStr()
-}
+// Có giờ vào, thiếu giờ ra ở ngày làm việc đã qua. Giống _missing_out trong api.py.
+const missingOut = (d) => !!d.in && !d.out && d.date < todayStr() && d.excused !== 'duty' && !['leave', 'wfh', 'holiday', 'weekend'].includes(d.status)
+// Giờ vào – ra của mọi nhân viên từ đầu kỳ lương tới hôm nay (hoặc hết kỳ). Giống get_attendance_export trong api.py.
 export async function getAttendanceExport({ month = currentPayMonth(), department = '' } = {}) {
   requirePerm('attendance.company', 'Chỉ Phòng Nhân sự xuất được file chấm công')
   await delay(300, 600)
-  const people = boardPeople('company', department)
   const [from, end] = wdPeriod(month)
-  const last = end < todayStr() ? end : todayStr()
-  const summary = []
-  const days = []
-  for (const p of people) {
-    const all = monthDays(p.id, month)
-    const picked = all.filter(exportDay)
-    if (!picked.length) continue
-    const total = all.reduce((n, x) => n + x.shortMinutes, 0)
-    summary.push({
-      employee: p,
-      lateDays: picked.filter((d) => d.lateMinutes).length, lateMinutes: picked.reduce((n, d) => n + d.lateMinutes, 0),
-      earlyDays: picked.filter((d) => d.earlyMinutes).length, earlyMinutes: picked.reduce((n, d) => n + d.earlyMinutes, 0),
-      incompleteDays: picked.filter((d) => !d.out && d.date < todayStr()).length, // hôm nay chưa chấm ra là đang làm
-      total, left: Math.max(0, LATE_ALLOWANCE_MIN - total), over: Math.max(0, total - LATE_ALLOWANCE_MIN),
-    })
-    for (const d of picked) {
-      const { date, in: tin, out, status, lateMinutes, earlyMinutes, shortMinutes, half, adjusted, pendingLeave, halfMark } = d
-      days.push({ employee: p, date, in: tin, out, status, lateMinutes, earlyMinutes, shortMinutes, half, adjusted, pendingLeave, halfMark })
+  const until = end < todayStr() ? end : todayStr()
+  const people = boardPeople('company', department).map((p) => {
+    const logs = new Map(logsOf(p.id).map((a) => [a.date, a]))
+    const days = []
+    for (let date = from; date <= until; date = addDays(date, 1)) {
+      const raw = withAdjustment(p.id, logs.get(date) ?? { date, in: null, out: null })
+      if (offDay(date)) {
+        if (!isWeekend(date) || raw.in || raw.out) days.push({ ...raw, status: isWeekend(date) ? 'weekend' : 'holiday', lateMinutes: 0, earlyMinutes: 0, shortMinutes: 0 })
+      } else days.push({ ...dayOut(raw, p.id), pendingFix: pendingFixOf(p.id, date) })
     }
-  }
-  summary.sort((a, b) => b.total - a.total || a.employee.name.localeCompare(b.employee.name, 'vi'))
-  days.sort((a, b) => a.date.localeCompare(b.date) || a.employee.name.localeCompare(b.employee.name, 'vi'))
-  return clone({ month, from, until: last, department, allowance: LATE_ALLOWANCE_MIN, summary, days })
+    const total = days.reduce((n, d) => n + d.shortMinutes, 0)
+    return {
+      employee: p, total, left: Math.max(0, LATE_ALLOWANCE_MIN - total), over: Math.max(0, total - LATE_ALLOWANCE_MIN),
+      lateDays: days.filter((d) => d.lateMinutes).length, earlyDays: days.filter((d) => d.earlyMinutes).length,
+      incompleteDays: days.filter(missingOut).length,
+      days: days.map(({ date, in: tin, out, status, excused, lateMinutes, earlyMinutes, half, adjusted, pendingLeave, pendingFix, halfMark }) =>
+        ({ date, in: tin, out, status, excused, lateMinutes, earlyMinutes, half, adjusted, pendingLeave, pendingFix, halfMark,
+          missingOut: missingOut({ date, in: tin, out, status, excused }) })),
+    }
+  })
+  return clone({ month, from, until, department, allowance: LATE_ALLOWANCE_MIN, people })
 }
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
-export async function adjustAttendance({ employee, date, in: tin, out: tout, reason }) {
-  requirePerm('attendance.company', 'Bạn chưa được cấp quyền sửa giờ chấm công của người khác')
-  await delay(400, 700)
-  return applyAdjustment({ employee, date, in: tin, out: tout, reason })
-}
 // Giống api._apply_adjustment. request: mã đơn sửa giờ được duyệt cùng lúc (thông báo là "đơn đã được duyệt").
 function applyAdjustment({ employee, date, in: tin, out: tout, reason, request = null }) {
   const p = personOf(employee)

@@ -343,7 +343,7 @@ const reqLine = (r) => `${r.department} · cần ${r.positions} người`
 
     <!-- Chấm công toàn công ty (Phòng Nhân sự) -->
     <template v-else-if="tab === 'attendance'">
-      <AttendanceBoard ref="board" scope="company" can-edit />
+      <AttendanceBoard ref="board" scope="company" />
     </template>
 
     <!-- Tuyển dụng: đề nghị tuyển dụng (Job Requisition) và hồ sơ ứng tuyển -->

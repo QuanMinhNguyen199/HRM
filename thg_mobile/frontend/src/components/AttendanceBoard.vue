@@ -1,13 +1,13 @@
 <script setup>
 // Chấm công của nhiều người: trưởng bộ phận xem bộ phận mình (scope 'team'), Phòng Nhân sự xem toàn công ty
-// (scope 'company', lọc theo bộ phận, bấm một dòng để sửa giờ).
+// (scope 'company', lọc theo bộ phận). Chỉ hiện thông tin, thẻ không bấm được: muốn sửa giờ thì nhân viên gửi đơn,
+// Phòng Nhân sự duyệt ở Quản lý → Duyệt sửa giờ (người dùng chốt 25/12/2026).
 // Một màn cuộn: theo ngày (đi muộn, chưa chấm công, về sớm hoặc thiếu giờ ra), rồi quỹ đi muộn của tháng chứa ngày đó.
 // Trạng thái nói một lần ở tiêu đề nhóm; dòng chỉ ghi giờ và số phút (CLAUDE.md, trang nhiều thông tin, mục 4).
 import { computed, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, CircleCheck } from '@/lib/icons.js'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
-import AdjustSheet from '@/components/AdjustSheet.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -18,7 +18,6 @@ import { currentPayMonth } from '@/lib/workdays.js'
 
 const props = defineProps({
   scope: { type: String, default: 'team' }, // 'team' | 'company'
-  canEdit: { type: Boolean, default: false },
 })
 
 const today = todayStr()
@@ -94,16 +93,17 @@ function monthMeta(r) {
   if (r.lateDays) parts.push(`muộn ${r.lateDays} lần`)
   if (r.earlyDays) parts.push(`về sớm ${r.earlyDays} lần`)
   if (r.incompleteDays) parts.push(`${r.incompleteDays} ngày thiếu giờ ra`)
-  return parts.join(' · ')
+  const text = parts.join(' · ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// Xuất Excel cả tháng (chỉ màn toàn công ty, tức Phòng Nhân sự). Theo bộ phận đang lọc.
-const hasIssues = computed(() => (month.data.value?.rows ?? []).some((r) => r.total > 0 || r.incompleteDays > 0))
+// Xuất Excel giờ chấm công của mọi người, từ đầu kỳ lương tới hôm nay (chỉ màn toàn công ty, tức Phòng Nhân sự).
+// Theo bộ phận đang lọc và kỳ của ngày đang xem.
 const exporting = ref(false)
 const exportError = ref('')
 const monthLabel = computed(() => `${payMonth.value.slice(5, 7)}/${payMonth.value.slice(0, 4)}`)
 // Nút tải nằm ở thanh trên của màn (ManageSectionView); tên nút nói rõ tháng và phạm vi vì nút chỉ có icon.
-const canExport = computed(() => props.scope === 'company' && hasIssues.value)
+const canExport = computed(() => props.scope === 'company' && !!month.data.value?.rows.length)
 const exportLabel = computed(() => (exporting.value ? 'Đang tạo file Excel' : `Tải Excel chấm công tháng ${monthLabel.value}, ${department.value ? `bộ phận ${department.value}` : 'toàn công ty'}${payMonth.value === currentPayMonth(today) ? ', tính đến hôm nay' : ''}`))
 async function exportMonth() {
   exporting.value = true
@@ -121,9 +121,6 @@ async function exportMonth() {
   }
 }
 
-const sheet = ref(null)
-function edit(r) { sheet.value.open(r) }
-function onSaved() { day.run(); month.run() }
 defineExpose({ canExport, exporting, exportLabel, exportMonth })
 </script>
 
@@ -160,32 +157,30 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
         <section v-for="g in groups" :key="g.key" class="grp" :aria-labelledby="`grp-${g.key}`">
           <h3 :id="`grp-${g.key}`" class="grp__title">{{ g.title }}</h3>
           <div class="group">
-            <component :is="canEdit ? 'button' : 'div'" v-for="r in g.rows" :key="r.employee.id" :type="canEdit ? 'button' : undefined" class="item" :class="{ 'item--btn': canEdit }" @click="canEdit && edit(r)">
+            <div v-for="r in g.rows" :key="r.employee.id" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
               <span class="item__title">{{ r.employee.name }}</span>
               <StatusChip v-if="r.adjusted" tone="neutral" label="Đã sửa" />
-              <ChevronRight v-else-if="canEdit" :size="20" class="row__chev item__end" aria-hidden="true" />
               <span class="item__line">{{ subOf(r) }}</span>
               <span v-if="line(r)" class="item__meta num"><strong>{{ line(r) }}</strong></span>
-              <span v-if="canEdit" class="visually-hidden">, sửa giờ</span>
-            </component>
+            </div>
           </div>
         </section>
 
         <p v-if="rows.length && !groups.length" class="calm"><CircleCheck :size="20" aria-hidden="true" />Không có trường hợp cần lưu ý</p>
 
-        <!-- Những người còn lại: thu gọn. Phòng Nhân sự vẫn mở ra để sửa giờ của bất kỳ ai trong ngày. -->
+        <!-- Những người còn lại: thu gọn. -->
         <details v-if="rest.length" class="rest">
           <summary class="rest__sum">Những người còn lại</summary>
           <p v-if="waitingForClockIn" class="meta rest__rule">Chấm công vào sau 9:00 mới tính đi muộn.</p>
           <div class="group">
-            <component :is="canEdit && r.group !== 'off' ? 'button' : 'div'" v-for="r in rest" :key="r.employee.id" :type="canEdit && r.group !== 'off' ? 'button' : undefined" class="item" :class="{ 'item--btn': canEdit && r.group !== 'off' }" @click="canEdit && r.group !== 'off' && edit(r)">
+            <div v-for="r in rest" :key="r.employee.id" class="item">
               <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
               <span class="item__title">{{ r.employee.name }}</span>
               <StatusChip v-if="r.adjusted" tone="neutral" label="Đã sửa" />
               <span class="item__line">{{ subOf(r) }}</span>
               <span class="item__meta num">{{ line(r) }}</span>
-            </component>
+            </div>
           </div>
         </details>
       </template>
@@ -193,7 +188,7 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
 
     <!-- Quỹ đi muộn của tháng -->
     <section class="section" aria-labelledby="att-month">
-      <h2 id="att-month" class="grp__title">Quỹ đi muộn {{ fmtMonth(`${payMonth}-01`).toLowerCase() }}</h2>
+      <h2 id="att-month" class="section__title">Quỹ đi muộn {{ fmtMonth(`${payMonth}-01`).toLowerCase() }}</h2>
       <States v-if="month.loading.value && !month.data.value" kind="loading" :rows="2" />
       <States v-else-if="month.error.value" kind="error" :error="month.error.value" @retry="month.run" />
       <template v-else-if="month.data.value">
@@ -202,9 +197,10 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
           <div v-for="r in shown" :key="r.employee.id" class="item">
             <span class="avatar" aria-hidden="true">{{ initials(r.employee.name) }}</span>
             <span class="item__title">{{ r.employee.name }}</span>
-            <StatusChip v-if="r.over" tone="rejected" label="Hết quỹ" />
+            <StatusChip v-if="r.over" tone="warning" label="Hết quỹ" />
             <span class="item__line">{{ subOf(r) }}</span>
-            <span class="item__meta num"><strong>{{ monthLine(r) }}</strong><template v-if="monthMeta(r)"> · {{ monthMeta(r) }}</template></span>
+            <span class="item__meta num"><strong>{{ monthLine(r) }}</strong></span>
+            <span v-if="monthMeta(r)" class="item__meta num">{{ monthMeta(r) }}</span>
           </div>
           <button v-if="used.length > FIRST" type="button" class="more" :aria-expanded="showAll" @click="showAll = !showAll">
             {{ showAll ? 'Thu gọn' : `Xem cả ${used.length} người` }}
@@ -213,7 +209,6 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
       </template>
     </section>
 
-    <AdjustSheet v-if="canEdit" ref="sheet" @saved="onSaved" />
   </div>
 </template>
 
@@ -223,9 +218,6 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 4px; }
 .stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; }
 .grp { margin-block-start: 16px; }
-.item--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
-@media (hover: hover) { .item--btn:hover { background: var(--interactive-soft); } }
-.item--btn:active { background: var(--interactive-hover); }
 .calm { display: flex; align-items: center; gap: 8px; margin-block-start: 12px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); color: var(--text-2); }
 .calm svg { flex: none; color: var(--approved-text, var(--text-2)); }
 .rest { margin-block-start: 16px; }

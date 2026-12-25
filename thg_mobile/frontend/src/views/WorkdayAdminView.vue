@@ -1,7 +1,7 @@
 <script setup>
 // Quản lý → Ngày công (15/12/2026): phiếu xác nhận ngày công tự phát hành từ ngày 25 (job trên server), không có nút
 // phát hành. Kế toán (hoặc người có quyền chấm công toàn công ty) chọn kỳ để theo dõi ai đã xác nhận, ai báo sai; phiếu
-// báo sai lên đầu kèm nội dung, mở phiếu để Tổng hợp lại sau khi sửa dữ liệu.
+// báo sai lên đầu kèm nội dung, mở phiếu để Xác nhận (tính lại) hoặc Từ chối kèm lý do.
 import { computed, watch } from 'vue'
 import { ChevronRight, ClipboardCheck } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
@@ -71,7 +71,7 @@ const workLine = (r) => [
               <span class="item__title">{{ r.employee.name }}</span>
               <ChevronRight :size="20" class="row__chev item__end" aria-hidden="true" />
               <span v-if="workLine(r)" class="item__line num">{{ workLine(r) }}</span>
-              <span v-if="r.note" class="item__meta note">{{ r.note }}</span>
+              <span v-if="r.status === 'disputed' && r.note" class="item__meta note">{{ r.note }}</span>
             </RouterLink>
           </div>
         </section>

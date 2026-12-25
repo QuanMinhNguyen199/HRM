@@ -1,8 +1,9 @@
 <script setup>
 // Phiếu xác nhận ngày công của một kỳ lương (15/12/2026). Bố cục theo email "Thông báo ngày công và ngày nghỉ" của
 // Phòng Tài chính – Kế toán: bảng tổng hợp, chi tiết ngày nghỉ, chi tiết công. Nhân viên xác nhận đúng hoặc báo sai
-// (bắt buộc ghi chú). Kế toán mở phiếu của người khác để đọc nội dung báo sai và tổng hợp lại sau khi sửa dữ liệu.
-import { computed, nextTick, ref, watch } from 'vue'
+// (bắt buộc ghi chú). Phòng Nhân sự mở phiếu bị báo sai rồi Xác nhận (tính lại phiếu) hoặc Từ chối kèm lý do; cả hai đưa phiếu
+// về Chờ xác nhận để nhân viên xem lại (người dùng chốt 25/12/2026).
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ChevronRight, CircleAlert, FileText, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
@@ -18,22 +19,22 @@ import { WD_STATUS, WD_KIND, periodTitle, monthLabel } from '@/lib/workdays.js'
 
 const route = useRoute()
 const { data: w, error, loading, run } = useAsync(() => api.getWorkday(route.params.id))
+// Quay lại app khi phiếu đang mở (vd. vừa nhận thông báo Phòng Nhân sự từ chối): tải lại để không xem trạng thái cũ.
+const refreshVisible = () => { if (document.visibilityState === 'visible' && w.value && !busy.value) run() }
+onMounted(() => document.addEventListener('visibilitychange', refreshVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshVisible))
 // Phiếu lương cùng kỳ (gộp theo kỳ lương, 15/12/2026): chỉ người có phiếu xem, hiện khi Frappe đã gửi email phiếu.
 const slips = useAsync(() => api.listPayslips().catch(() => []), { immediate: false })
 const slip = computed(() => (w.value?.mine ? (slips.data.value ?? []).find((s) => s.to.slice(0, 7) === w.value.to.slice(0, 7)) : null))
 watch(() => w.value?.mine, (m) => m && slips.run())
 const back = computed(() => (w.value && !w.value.mine ? { name: 'manage-workdays', query: { ky: w.value.to.slice(0, 7) } } : { name: 'pay' }))
 const status = computed(() => WD_STATUS[w.value?.status] ?? WD_STATUS.pending)
-// Phản hồi của Phòng Nhân sự (khi Tổng hợp lại, 24/12/2026): phiếu gửi lại (Chờ xác nhận) đặt phản hồi lên đầu để người nhận
-// biết đã sửa gì; báo sai lần nữa thì phản hồi cũ nằm ngay dưới nội dung báo sai mới.
-const sections = computed(() => {
-  const s = w.value?.status
-  if (s === 'disputed') return ['resp', 'reply', 'det', 'sum', 'slip']
-  // Mọi phiếu: Chi tiết ngày nghỉ trước Tổng hợp (người dùng 24/12/2026).
-  if (s === 'pending') return ['reply', 'det', 'sum', 'slip']
-  return ['det', 'sum', 'slip', 'reply', 'resp']
-})
-const hasBar = computed(() => w.value?.canRespond || (w.value?.canRecompute && w.value.status === 'disputed'))
+// Báo sai và lý do từ chối luôn đi liền nhau, theo thứ tự xảy ra, giống nhau ở tài khoản nhân viên và Phòng Nhân sự
+// (25/12/2026). Phiếu còn việc thì hai khối này ở đầu; đã xác nhận thì xuống cuối. Khối không có nội dung tự ẩn.
+const sections = computed(() => (w.value?.status === 'confirmed' ? ['det', 'sum', 'slip', 'note', 'reply', 'done'] : ['note', 'reply', 'det', 'sum', 'slip']))
+// Phiếu xử lý trước 25/12/2026 có phản hồi khi tổng hợp lại, không phải lý do từ chối.
+const replyTitle = computed(() => (w.value?.review !== 'rejected' ? 'Phòng Nhân sự phản hồi' : w.value.status === 'disputed' ? 'Lý do từ chối lần trước' : 'Lý do từ chối'))
+const hasBar = computed(() => w.value?.canRespond || w.value?.canReview)
 
 // Bảng tổng hợp theo bảng chuẩn của Phòng Nhân sự (người dùng gửi 24/12/2026): sáu dòng chuẩn, rồi ba loại nghỉ đặc biệt
 // (luôn hiện đủ, kể cả 0). Nghỉ không lương có đơn gộp vào Tổng ngày nghỉ không phép (người dùng chốt); Chi tiết ngày nghỉ
@@ -104,20 +105,39 @@ async function sendDispute() {
   }
 }
 
-// ----- Tổng hợp lại (Kế toán, sau khi sửa dữ liệu cho người báo sai) -----
-const recomputeSheet = ref(null)
+// ----- Giải quyết phiếu bị báo sai (Phòng Nhân sự) -----
+const rejectSheet = ref(null)
 const reply = ref('')
-function openRecompute() { reply.value = ''; recomputeSheet.value.open() }
-async function recompute() {
+const replyError = ref('')
+const reviewError = ref('') // tính lại vẫn ra số cũ: hiện ngay trên hai nút, không trôi mất như thông báo nhanh
+async function accept() {
+  busy.value = true
+  reviewError.value = ''
+  try {
+    w.value = await api.reviewWorkday(w.value.id, 'accepted')
+    toast(`Đã tính lại và gửi ${w.value.employee.name} xác nhận`, 'success')
+  } catch (e) {
+    reviewError.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+function openReject() { replyError.value = ''; reviewError.value = ''; rejectSheet.value.open() }
+async function reject() {
+  if (!reply.value.trim()) {
+    replyError.value = 'Nhập lý do từ chối.'
+    await nextTick()
+    document.getElementById('wd-reply')?.focus()
+    return
+  }
   busy.value = true
   try {
-    await api.publishWorkdays(w.value.to.slice(0, 7), w.value.employee.id, reply.value)
-    recomputeSheet.value.close()
-    await run()
-    toast('Đã tổng hợp lại, phiếu về Chờ xác nhận', 'success')
+    w.value = await api.reviewWorkday(w.value.id, 'rejected', reply.value)
+    rejectSheet.value.close()
+    reply.value = ''
+    toast(`Đã gửi lý do cho ${w.value.employee.name}`, 'success')
   } catch (e) {
-    recomputeSheet.value.close()
-    toast(e.message, 'error')
+    replyError.value = e.message
   } finally {
     busy.value = false
   }
@@ -135,30 +155,30 @@ async function recompute() {
         <StatusChip :tone="status.tone" :label="status.label" />
         <h1 id="wd-title" class="head__title">{{ w.mine ? periodTitle(w.to) : w.employee.name }}</h1>
         <p v-if="!w.mine" class="meta">{{ [periodTitle(w.to), w.employee.department].filter(Boolean).join(' · ') }}</p>
-        <p class="meta num">Từ {{ fmtDate(w.from) }} đến hết {{ fmtDate(w.to) }} · phát hành {{ fmtDate(instantToDate(w.publishedOn)) }}</p>
+        <p v-if="w.mine" class="meta num">Từ {{ fmtDate(w.from) }} đến hết {{ fmtDate(w.to) }} · phát hành {{ fmtDate(instantToDate(w.publishedOn)) }}</p>
       </section>
 
-      <!-- Thứ tự khối (24/12/2026, người dùng chốt): Chi tiết ngày nghỉ trước Tổng hợp ở mọi phiếu. Phiếu báo sai thêm Nội dung
-           báo sai lên đầu; phiếu gửi lại sau khi tổng hợp lại có Phòng Nhân sự phản hồi ở đầu. -->
+      <!-- Chi tiết ngày nghỉ trước Tổng hợp ở mọi phiếu (24/12/2026, người dùng chốt). -->
       <template v-for="key in sections" :key="key">
-        <template v-if="key === 'resp'">
-        <section v-if="w.status !== 'pending'" class="section" aria-labelledby="resp-title">
-          <h2 id="resp-title" class="section__title">{{ w.status === 'disputed' ? (w.mine ? 'Bạn đã báo sai' : 'Nội dung báo sai') : 'Đã xác nhận' }}</h2>
+        <section v-if="key === 'note' && w.note" class="section" aria-labelledby="note-title">
+          <h2 id="note-title" class="section__title">{{ w.mine ? 'Bạn đã báo sai' : 'Nội dung báo sai' }}</h2>
           <div class="text-card">
-            <p v-if="w.note" class="pre">{{ w.note }}</p>
-            <p class="meta num">{{ w.status === 'disputed' ? 'Gửi' : 'Xác nhận' }} lúc {{ fmtDateTime(w.respondedOn) }}<template v-if="w.status === 'disputed' && w.mine"> · Phòng Nhân sự sẽ kiểm tra và gửi lại phiếu</template></p>
+            <p class="pre">{{ w.note }}</p>
+            <p v-if="w.mine && w.status === 'disputed'" class="meta num">Gửi lúc {{ fmtDateTime(w.respondedOn) }} · Phòng Nhân sự sẽ kiểm tra và gửi lại phiếu</p>
+            <p v-else-if="w.mine && w.review === 'accepted'" class="meta num">Phòng Nhân sự đã tính lại phiếu lúc {{ fmtDateTime(w.reviewedOn) }}</p>
           </div>
         </section>
-        </template>
-        <template v-if="key === 'reply'">
-        <section v-if="w.reply" class="section" aria-labelledby="reply-title">
-          <h2 id="reply-title" class="section__title">Phòng Nhân sự phản hồi</h2>
+        <section v-if="key === 'reply' && w.reply" class="section" aria-labelledby="reply-title">
+          <h2 id="reply-title" class="section__title">{{ replyTitle }}</h2>
           <div class="text-card">
             <p class="pre">{{ w.reply }}</p>
-            <p class="meta num">Tổng hợp lại lúc {{ fmtDateTime(w.publishedOn) }}</p>
+            <p class="meta num">Phòng Nhân sự gửi lúc {{ fmtDateTime(w.reviewedOn ?? w.publishedOn) }}</p>
           </div>
         </section>
-        </template>
+        <section v-if="key === 'done'" class="section" aria-labelledby="done-title">
+          <h2 id="done-title" class="section__title">Đã xác nhận</h2>
+          <div class="text-card"><p class="meta num">Xác nhận lúc {{ fmtDateTime(w.respondedOn) }}</p></div>
+        </section>
         <template v-if="key === 'det'">
         <section class="section" aria-labelledby="det-title">
           <h2 id="det-title" class="section__title">Chi tiết ngày nghỉ</h2>
@@ -219,8 +239,14 @@ async function recompute() {
       </button>
     </div>
   </div>
-  <div v-else-if="w?.canRecompute && w.status === 'disputed'" class="action-bar" v-bar-height="'--action-space'">
-    <button type="button" class="btn btn--primary btn--block" @click="openRecompute">Tổng hợp lại</button>
+  <div v-else-if="w?.canReview" class="action-bar" v-bar-height="'--action-space'">
+    <p v-if="reviewError" class="notice notice--error review-error" role="alert"><CircleAlert :size="18" aria-hidden="true" /><span>{{ reviewError }}</span></p>
+    <div class="btn-row">
+      <button type="button" class="btn btn--secondary" :disabled="busy" @click="openReject">Từ chối</button>
+      <button type="button" class="btn btn--primary" :disabled="busy" @click="accept">
+        <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Xác nhận
+      </button>
+    </div>
   </div>
 
   <BottomSheet ref="disputeSheet" title="Báo sai ngày công">
@@ -239,19 +265,16 @@ async function recompute() {
     </template>
   </BottomSheet>
 
-  <BottomSheet ref="recomputeSheet" title="Tổng hợp lại phiếu này?">
-    <!-- Số liệu tính lại từ dữ liệu hiện tại: nhắc sửa trước, nếu không bấm cũng ra số cũ. Câu chữ không dùng từ kỹ thuật
-         (Frappe HR, bảng công) để Phòng Nhân sự đọc là hiểu (người dùng 24/12/2026). -->
-    <p class="lead sheet-lead">Phiếu được tính lại từ chấm công và đơn đã duyệt, rồi gửi lại cho {{ w?.employee.name }} xác nhận. Nếu dữ liệu đó còn sai, sửa trước hoặc nhờ quản trị hệ thống.</p>
+  <BottomSheet ref="rejectSheet" title="Lý do từ chối?">
     <div class="field">
-      <label class="field__label" for="wd-reply">Phản hồi cho {{ w?.employee.name }}</label>
-      <textarea id="wd-reply" v-model="reply" class="textarea" rows="3" maxlength="500" aria-describedby="wd-reply-hint" />
-      <p id="wd-reply-hint" class="field__hint">Không bắt buộc. {{ w?.employee.name }} sẽ thấy nội dung này.</p>
+      <label class="field__label" for="wd-reply">Phản hồi cho {{ w?.employee.name }} <span class="field__req" aria-hidden="true">*</span></label>
+      <textarea id="wd-reply" v-model="reply" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!replyError || undefined" :aria-describedby="replyError ? 'wd-reply-err' : undefined" @input="replyError = ''" />
+      <span v-if="replyError" id="wd-reply-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ replyError }}</span>
     </div>
     <template #footer>
       <div class="btn-row">
-        <button type="button" class="btn btn--secondary" autofocus @click="recomputeSheet.close()">Để sau</button>
-        <button type="button" class="btn btn--primary" :disabled="busy" @click="recompute">
+        <button type="button" class="btn btn--secondary" @click="rejectSheet.close()">Hủy</button>
+        <button type="button" class="btn btn--primary" :disabled="busy" @click="reject">
           <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" /> Xác nhận
         </button>
       </div>
@@ -264,7 +287,7 @@ async function recompute() {
    (người dùng 24/12/2026). Chữ phóng to vẫn chuyển một cột như .kv chung. */
 .kv--nums { grid-template-columns: minmax(0, 1fr) auto; }
 @container page (inline-size < 15em) { .kv--nums { grid-template-columns: 1fr; } }
-.sheet-lead { margin-block-end: 16px; }
+.review-error { margin-block-end: 12px; }
 .lunch-link { color: var(--brand-red-dark); font-weight: 600; }
 .quick { justify-self: start; margin-block-start: 4px; }
 .card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); }

@@ -1,7 +1,7 @@
 import { pd, todayStr } from '@/lib/dates.js'
 
 // Phiếu xác nhận ngày công (15/12/2026): kỳ lương từ ngày 25 tháng trước tới hết ngày 24 tháng này. Server: api.py
-// (publish_workdays, respond_workday, THG Workday Confirmation).
+// (respond_workday, review_workday, THG Workday Confirmation).
 export const WD_STATUS = {
   pending: { label: 'Chờ xác nhận', tone: 'pending' },
   confirmed: { label: 'Đã xác nhận', tone: 'approved' },

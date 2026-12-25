@@ -108,7 +108,7 @@ def _require(role):
 # Quyền duyệt theo chuỗi (đơn của nhóm, các bước đơn nghỉ việc, bước cuối đề nghị tuyển dụng) vẫn đi theo vai trò.
 # Danh sách giống frontend/src/lib/permissions.js.
 PERMS = {
-    "attendance.company": ("Chấm công toàn công ty, sửa giờ chấm công, duyệt đơn sửa giờ vào – ra", ("hr",)),
+    "attendance.company": ("Chấm công toàn công ty, duyệt đơn sửa giờ vào – ra", ("hr",)),
     "news.publish": ("Đăng bản tin", ("hr",)),
     "jobs.manage": ("Tạo, sửa, gỡ tin tuyển dụng", ("hr",)),
     # Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin sau khi duyệt (người dùng chốt 24/12/2026).
@@ -1153,10 +1153,11 @@ def _latest_adjustments(employees, start, end):
     return {(r.employee, str(r.date)): r for r in rows}
 
 
-def _rows_by_employee(employees, start, end):
+def _rows_by_employee(employees, start, end, with_off=False):
     """{employee: [mỗi ngày làm việc T2–T6 từ start tới end, mới nhất trước]} cho nhiều người.
     Mỗi ngày: giờ vào – ra (đã áp bản sửa giờ nếu có), log máy, trạng thái, phút vào muộn, về sớm và phần thiếu
-    trừ vào quỹ. Ngày nghỉ theo lịch công ty không có dòng. Số truy vấn không tăng theo số người."""
+    trừ vào quỹ. Ngày nghỉ theo lịch công ty không có dòng. Số truy vấn không tăng theo số người.
+    with_off (file Excel): thêm dòng ngày lễ (status "holiday") và cuối tuần có chấm công ("weekend"), chỉ để hiện giờ."""
     employees = list(employees)
     if not employees:
         return {}
@@ -1224,6 +1225,12 @@ def _rows_by_employee(employees, start, end):
                                  adjustments.get((emp, ds)), today, leaves.get((emp, ds)))
                 item["pendingFix"] = pending_fix.get((emp, ds))
                 rows.append(item)
+            elif with_off:
+                item = _day_item(ds, days.get((emp, ds)), None, None, adjustments.get((emp, ds)), today)
+                if d.weekday() < 5 or item["in"] or item["out"]:
+                    item.update({"status": "holiday" if d.weekday() < 5 else "weekend", "lateMinutes": 0,
+                                 "earlyMinutes": 0, "shortMinutes": 0, "pendingFix": None})
+                    rows.append(item)
             d = getdate(add_days(d, -1))
     return out
 
@@ -1363,7 +1370,8 @@ def get_late_allowance():
 
 
 # ---------------------------------------------------------------- chấm công nhiều người, sửa giờ, nhắc chấm công
-# Trưởng bộ phận xem người báo cáo trực tiếp cho mình (giống get_team). Phòng Nhân sự xem toàn công ty và sửa giờ.
+# Trưởng bộ phận xem người báo cáo trực tiếp cho mình (giống get_team). Phòng Nhân sự chỉ xem toàn công ty (người dùng chốt
+# 25/12/2026): muốn sửa giờ thì nhân viên gửi đơn, Phòng Nhân sự duyệt đơn (decide_request) và chốt giờ ở đó.
 REMINDER_DEFAULT = "thg_attendance_reminder"
 
 
@@ -1476,62 +1484,45 @@ def get_attendance_month(month=None, scope="team", department=""):
     return {"month": month, "allowance": LATE_ALLOWANCE_MIN, "rows": out}
 
 
-def _export_day(d, today):
-    """Ngày đưa vào file Excel: có giờ vào và đi muộn, về sớm, hoặc thiếu giờ ra ở ngày đã qua.
-    Không tính ngày không có giờ vào (người dùng chốt 14/12/2026). Giống exportDay trong mock.js."""
-    if not d.get("in") or d.get("status") in ("leave", "wfh"):
-        return False
-    if d.get("lateMinutes") or d.get("earlyMinutes"):
-        return True
-    return not d.get("out") and d["date"] < today
+def _missing_out(d, today):
+    """Có giờ vào, thiếu giờ ra ở ngày làm việc đã qua. Hôm nay chưa chấm ra là đang làm. Giống missingOut trong mock.js."""
+    return bool(d.get("in") and not d.get("out") and d["date"] < today and d.get("excused") != "duty"
+                and d.get("status") not in ("leave", "wfh", "holiday", "weekend"))
 
 
 @frappe.whitelist()
 def get_attendance_export(month=None, department=""):
-    """Dữ liệu cho file Excel đi muộn, về sớm, thiếu giờ ra của một kỳ lương (Phòng Nhân sự; month = tháng kết thúc
-    kỳ, 25 tháng trước – 24 tháng này, cùng kỳ với quỹ đi muộn).
+    """Dữ liệu cho file Excel chấm công (Phòng Nhân sự, đổi ngày 25/12/2026): giờ vào – ra của mọi nhân viên, từ đầu kỳ
+    lương (ngày 25 tháng trước) tới hôm nay hoặc hết kỳ. month = tháng kết thúc kỳ, cùng kỳ với quỹ đi muộn.
     Client dựng file .xlsx (frontend/src/lib/attendanceExport.js) để bản minh họa và Frappe ra cùng một file."""
     _require_perm("attendance.company", _("Chỉ Phòng Nhân sự xuất được file chấm công"))
     month = (month or _pay_month(nowdate()))[:7]
     people = _board_people("company", department)
     first, last = _pay_bounds(month)
-    rows = _rows_by_employee([p.name for p in people], str(first), str(last)) if first <= last else {}
+    names = [p.name for p in people]
+    rows = _rows_by_employee(names, str(first), str(last), with_off=True) if first <= last else {}
+    joined = {e.name: str(e.date_of_joining) for e in frappe.get_all(
+        "Employee", filters={"name": ["in", names]}, fields=["name", "date_of_joining"], limit_page_length=0)
+        if e.date_of_joining} if names else {}
     today = nowdate()
-    summary, days_out = [], []
+    out = []
     for p in people:
-        days = rows.get(p.name, [])
-        picked = [d for d in days if _export_day(d, today)]
-        if not picked:
-            continue
-        person = _person(p)
-        total = sum(r["shortMinutes"] for r in days)
-        summary.append({"employee": person,
-                        "lateDays": sum(1 for d in picked if d["lateMinutes"]),
-                        "lateMinutes": sum(d["lateMinutes"] for d in picked),
-                        "earlyDays": sum(1 for d in picked if d["earlyMinutes"]),
-                        "earlyMinutes": sum(d["earlyMinutes"] for d in picked),
-                        # Hôm nay chưa chấm ra là đang làm, không tính thiếu giờ ra.
-                        "incompleteDays": sum(1 for d in picked if not d.get("out") and d["date"] < today),
-                        "total": total, "left": max(0, LATE_ALLOWANCE_MIN - total),
-                        "over": max(0, total - LATE_ALLOWANCE_MIN)})
-        days_out += [{"employee": person, **{k: d.get(k) for k in (
-            "date", "in", "out", "status", "lateMinutes", "earlyMinutes", "shortMinutes", "half", "adjusted",
-            "pendingLeave", "pendingFix", "halfMark")}} for d in picked]
-    summary.sort(key=lambda r: (-r["total"], r["employee"]["name"] or ""))
-    days_out.sort(key=lambda r: (r["date"], r["employee"]["name"] or ""))
-    return {"month": month, "from": str(first), "until": str(last), "department": department or "", "allowance": LATE_ALLOWANCE_MIN,
-            "summary": summary, "days": days_out}
+        # Người mới vào giữa kỳ: các ngày trước ngày vào làm để trống, không ghi "Chưa chấm".
+        days = sorted((d for d in rows.get(p.name, []) if d["date"] >= joined.get(p.name, "")), key=lambda d: d["date"])
+        total = sum(d["shortMinutes"] for d in days)
+        out.append({"employee": _person(p), "total": total, "left": max(0, LATE_ALLOWANCE_MIN - total),
+                    "over": max(0, total - LATE_ALLOWANCE_MIN),
+                    "lateDays": sum(1 for d in days if d["lateMinutes"]),
+                    "earlyDays": sum(1 for d in days if d["earlyMinutes"]),
+                    "incompleteDays": sum(1 for d in days if _missing_out(d, today)),
+                    "days": [{**{k: d.get(k) for k in (
+                        "date", "in", "out", "status", "excused", "lateMinutes", "earlyMinutes", "half", "adjusted",
+                        "pendingLeave", "pendingFix", "halfMark")}, "missingOut": _missing_out(d, today)} for d in days]})
+    return {"month": month, "from": str(first), "until": str(last), "department": department or "",
+            "allowance": LATE_ALLOWANCE_MIN, "people": out}
 
 
 HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-
-
-@frappe.whitelist(methods=["POST"])
-def adjust_attendance(employee, date, time_in, reason, time_out=""):
-    """Phòng Nhân sự sửa giờ một ngày. Log máy (Employee Checkin) giữ nguyên; app tính công theo bản sửa mới nhất.
-    Người được sửa nhận thông báo kèm lý do."""
-    _require_perm("attendance.company")
-    return _apply_adjustment(employee, date, time_in, time_out, reason)
 
 
 @frappe.whitelist()
@@ -2039,7 +2030,7 @@ def _lunch_salary(employee, end, amount):
 # Phiếu xác nhận ngày công theo kỳ lương (người dùng chốt 15/12/2026): app tự tổng hợp từ bảng công (Attendance,
 # Employee Checkin, đơn nghỉ đã duyệt) và TỰ PHÁT HÀNH khi kỳ kết thúc (job hằng ngày auto_publish_workdays, từ ngày 25);
 # nhân viên xác nhận đúng hoặc báo sai kèm ghi chú. Số liệu chụp lại lúc phát hành, không tự đổi theo dữ liệu sau đó;
-# Kế toán bấm "Tổng hợp lại" cho người báo sai sau khi sửa dữ liệu. Phiếu lương vẫn hiện theo email Frappe đã gửi.
+# phiếu bị báo sai do Phòng Nhân sự xác nhận (tính lại) hoặc từ chối kèm lý do (review_workday, 25/12/2026). Phiếu lương vẫn hiện theo email Frappe đã gửi.
 # Ngày công chuẩn: thứ Hai – thứ Sáu 1 công, thứ Bảy nửa công (THG làm hybrid tại nhà sáng thứ Bảy, người dùng
 # 15/12/2026), trừ ngày lễ. Khớp email mẫu kỳ 25/10–24/11/2026: 22 + 4 × 0,5 = 24.
 # GIẢ ĐỊNH, chờ Kế toán xác nhận: thứ Bảy tính là đã làm (không chấm công), trừ khi có đơn nghỉ đã duyệt phủ ngày đó;
@@ -2050,7 +2041,8 @@ WD_STATUS = {"Chờ xác nhận": "pending", "Đã xác nhận": "confirmed", "B
 WD_STATUS_VALUE = {v: k for k, v in WD_STATUS.items()}
 WD_FIELDS = ["name", "employee", "employee_name", "department", "period_start", "period_end", "status", "published_by",
              "published_on", "responded_on", "standard_days", "worked_days", "leave_days", "paid_leave_days",
-             "unpaid_leave_days", "absent_days", "advance_days", "lunch_count", "lunch_amount", "note", "reply"]
+             "unpaid_leave_days", "absent_days", "advance_days", "lunch_count", "lunch_amount", "note", "reply", "review", "reviewed_on"]
+WD_REVIEW = {"Xác nhận": "accepted", "Từ chối": "rejected"}
 
 
 def _wd_period(month):
@@ -2150,6 +2142,7 @@ def _wd_out(d, full=False):
         "paidLeave": flt(d.paid_leave_days), "unpaidLeave": flt(d.unpaid_leave_days), "absent": flt(d.absent_days),
         "advance": flt(d.advance_days), "lunchCount": cint(d.get("lunch_count")), "lunchAmount": flt(d.get("lunch_amount")),
         "note": d.note or "", "reply": d.get("reply") or "",
+        "review": WD_REVIEW.get(d.get("review")), "reviewedOn": _iso(d.reviewed_on) if d.get("reviewed_on") else None,
     }
     if full:
         out["details"] = frappe.parse_json(d.leave_details) if d.get("leave_details") else []
@@ -2164,7 +2157,7 @@ def _wd_out(d, full=False):
         out["special"] = special
         out["mine"] = d.employee == _employee(required=False)
         out["canRespond"] = out["mine"] and out["status"] == "pending"
-        out["canRecompute"] = _wd_can_publish() and not out["mine"]
+        out["canReview"] = _wd_can_publish() and not out["mine"] and out["status"] == "disputed"
     return out
 
 
@@ -2210,7 +2203,8 @@ def respond_workday(name, decision, note=""):
         frappe.throw(_("Ghi rõ ngày hoặc số nào chưa đúng để Phòng Nhân sự kiểm tra"))
     if decision not in ("confirmed", "disputed"):
         frappe.throw(_("Lựa chọn không hợp lệ"))
-    d.db_set({"status": WD_STATUS_VALUE[decision], "note": note if decision == "disputed" else "", "responded_on": now_datetime()})
+    # Xác nhận đúng thì giữ nội dung báo sai trước đó (nếu có), để lý do từ chối bên dưới vẫn có ngữ cảnh.
+    d.db_set({"status": WD_STATUS_VALUE[decision], "responded_on": now_datetime(), **({"note": note} if decision == "disputed" else {})})
     if decision == "disputed":
         users = {d.published_by} | _perm_users("attendance.company") | set(_role_users(ACCOUNTS_ROLES))
         _wd_notify(users, f"{d.employee_name} báo sai phiếu ngày công kỳ {str(d.period_end)[5:7]}/{str(d.period_end)[:4]}", d.name, note)
@@ -2248,16 +2242,30 @@ def get_workday_period(month):
     return {"month": month, "from": start, "to": end, "rows": rows}
 
 
-@frappe.whitelist()
-def publish_workdays(month, employee, reply=""):
-    """Tổng hợp lại phiếu của một người (sau khi Kế toán sửa dữ liệu cho người báo sai): số liệu tính lại, phiếu về
-    Chờ xác nhận. reply (không bắt buộc, 24/12/2026): phản hồi cho người báo sai, hiện trong thông báo và trên phiếu.
+@frappe.whitelist(methods=["POST"])
+def review_workday(name, decision, reply=""):
+    """Phòng Nhân sự giải quyết phiếu bị báo sai (người dùng chốt 25/12/2026). Cả hai cách đều đưa phiếu về Chờ xác nhận:
+    - accepted: nhân viên báo đúng. Phiếu tính lại từ chấm công, đơn đã duyệt và suất ăn.
+    - rejected: số liệu giữ nguyên, bắt buộc lý do. Nhân viên đọc lý do trong thông báo và trên phiếu.
     Phát hành cả kỳ do job tự chạy (auto_publish_workdays), không có nút trên app."""
-    if not _wd_can_publish():
+    d = _wd_get(name)
+    if not _wd_can_publish() or d.employee == _employee(required=False):
         frappe.throw(_("Bạn không có quyền làm việc này"), frappe.PermissionError)
-    if not employee:
-        frappe.throw(_("Chọn phiếu cần tổng hợp lại"))
-    return _wd_publish(month, employee, frappe.session.user, (reply or "").strip()[:500])
+    if decision not in ("accepted", "rejected"):
+        frappe.throw(_("Lựa chọn không hợp lệ"))
+    if WD_STATUS.get(d.status) != "disputed":
+        frappe.throw(_("Phiếu này đã được xử lý"))
+    month = str(d.period_end)[:7]
+    if decision == "accepted":
+        _wd_publish(month, d.employee, frappe.session.user)
+    else:
+        reply = (reply or "").strip()[:500]
+        if not reply:
+            frappe.throw(_("Nhập lý do từ chối để nhân viên biết vì sao phiếu giữ nguyên"))
+        d.db_set({"status": WD_STATUS_VALUE["pending"], "reply": reply, "review": "Từ chối", "reviewed_on": now_datetime()})
+        _wd_notify([frappe.db.get_value("Employee", d.employee, "user_id")],
+                   f"Phòng Nhân sự từ chối báo sai phiếu ngày công kỳ {month[5:7]}/{month[:4]}", d.name, f"Lý do: {reply}")
+    return _wd_out(_wd_get(name), full=True)
 
 
 def auto_publish_workdays():
@@ -2271,7 +2279,15 @@ def auto_publish_workdays():
     _wd_publish(str(today)[:7])
 
 
-def _wd_publish(month, employee=None, by=None, reply=""):
+def _wd_same(old, values):
+    """Số liệu tính lại có y hệt phiếu cũ không (so cả từng ngày nghỉ)."""
+    nums = ("standard_days", "worked_days", "paid_leave_days", "unpaid_leave_days", "absent_days", "advance_days", "lunch_count")
+    return (all(flt(old.get(k)) == flt(values[k]) for k in nums)
+            and json.loads(old.get("leave_details") or "[]") == json.loads(values["leave_details"]))
+
+
+def _wd_publish(month, employee=None, by=None):
+    """employee: tính lại phiếu bị báo sai của một người; không có thì phát hành cả kỳ cho người chưa có phiếu."""
     start, end = _wd_period(month)
     if getdate(end) >= getdate(nowdate()):
         frappe.throw(_("Kỳ này chưa kết thúc. Phát hành được từ ngày 25."))
@@ -2289,16 +2305,21 @@ def _wd_publish(month, employee=None, by=None, reply=""):
     label = f"{month[5:7]}/{month[:4]}"
     for emp, s in summaries.items():
         values = {
-            "period_start": start, "period_end": end, "status": WD_STATUS_VALUE["pending"], "note": "", "responded_on": None,
+            "period_start": start, "period_end": end, "status": WD_STATUS_VALUE["pending"],
             "published_by": by, "published_on": now_datetime(),
             "standard_days": s["standard"], "worked_days": s["worked"], "leave_days": s["paid"] + s["unpaid"] + s["absent"],
             "paid_leave_days": s["paid"], "unpaid_leave_days": s["unpaid"], "absent_days": s["absent"],
             "advance_days": s["advance"], "leave_details": json.dumps(s["details"], ensure_ascii=False),
             "lunch_count": lunches.get(emp, 0), "lunch_amount": lunches.get(emp, 0) * LUNCH_EMPLOYEE,
-            "reply": reply if employee else "",
         }
         name = frappe.db.get_value(WD_DOCTYPE, {"employee": emp, "period_end": end})
         if name:
+            old = frappe.get_doc(WD_DOCTYPE, name)
+            if employee and _wd_same(old, values):
+                # Xác nhận báo sai mà dữ liệu gốc chưa sửa: gửi lại đúng phiếu cũ thì nhân viên lại phải báo sai lần nữa.
+                frappe.throw(_("Tính lại vẫn ra số cũ nên phiếu chưa gửi lại. Sửa chấm công, đơn nghỉ hoặc suất ăn trước, "
+                               "hoặc Từ chối kèm lý do."))
+            values.update({"reply": "", "review": "Xác nhận", "reviewed_on": now_datetime()})
             frappe.db.set_value(WD_DOCTYPE, name, values)
         else:
             name = frappe.get_doc({"doctype": WD_DOCTYPE, "employee": emp, **values}).insert(ignore_permissions=True).name
@@ -2309,9 +2330,8 @@ def _wd_publish(month, employee=None, by=None, reply=""):
             frappe.log_error(title=f"THG: ghi tiền ăn trưa {emp} {end}")
         user = frappe.db.get_value("Employee", emp, "user_id")
         if by and employee:
-            # Tổng hợp lại sau báo sai: nói rõ phiếu đã được tính lại, kèm phản hồi của Phòng Nhân sự nếu có.
-            _wd_notify([user], f"Phiếu ngày công kỳ {label} đã được tổng hợp lại", name,
-                       reply or "Việc tiếp theo: kiểm tra và xác nhận lại ngày công")
+            _wd_notify([user], f"Phiếu ngày công kỳ {label} đã được tính lại", name,
+                       "Việc tiếp theo: kiểm tra và xác nhận lại ngày công")
         else:
             _wd_notify([user], f"Phiếu ngày công kỳ {label} đã có", name, "Việc tiếp theo: kiểm tra và xác nhận ngày công")
     return {"count": created}

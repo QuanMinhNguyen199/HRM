@@ -102,7 +102,7 @@ export const getWorkday = (id) => call('get_workday', { name: id })
 export const respondWorkday = (id, decision, note) => call('respond_workday', { name: id, decision, note })
 export const listWorkdayPeriods = () => call('list_workday_periods')
 export const getWorkdayPeriod = (month) => call('get_workday_period', { month })
-export const publishWorkdays = (month, employee, reply = '') => call('publish_workdays', { month, employee, reply })
+export const reviewWorkday = (id, decision, reply = '') => call('review_workday', { name: id, decision, reply })
 
 // Đơn xin nghỉ việc (THG Resignation Request). Đơn có chữ ký tải lên bằng uploadAttachment rồi gửi letterUrl.
 export const getResignationOptions = () => call('get_resignation_options')
@@ -131,14 +131,11 @@ export const getEmployee = () => call('get_employee')
 export const getAttendance = () => call('get_attendance')
 export const getHolidays = (year) => call('get_holidays', year ? { year } : {})
 export const getLateAllowance = () => call('get_late_allowance')
-// Chấm công bộ phận (trưởng bộ phận) và toàn công ty (Phòng Nhân sự). Phòng Nhân sự sửa giờ bằng bản ghi điều chỉnh.
+// Chấm công bộ phận (trưởng bộ phận) và toàn công ty (Phòng Nhân sự). Chỉ để xem; sửa giờ đi qua đơn (decideRequest).
 export const getAttendanceRow = (employee, date) => call('get_attendance_row', { employee, date })
 export const getAttendanceDay = ({ date, scope = 'team', department = '' } = {}) => call('get_attendance_day', { date, scope, department })
 export const getAttendanceMonth = ({ month, scope = 'team', department = '' } = {}) => call('get_attendance_month', { month, scope, department })
 export const getAttendanceExport = ({ month, department = '' } = {}) => call('get_attendance_export', { month, department })
-// `in` là từ khóa của Python nên server nhận time_in, time_out.
-export const adjustAttendance = ({ employee, date, in: tin, out: tout, reason }) =>
-  call('adjust_attendance', { employee, date, time_in: tin, time_out: tout || '', reason })
 // Nhắc chấm công: lựa chọn của từng người, công tắc chung của công ty và khóa VAPID công khai cho thông báo đẩy.
 export const getReminderSettings = () => call('get_reminder_settings')
 export const registerPush = (subscription) => call('register_push', { subscription })
