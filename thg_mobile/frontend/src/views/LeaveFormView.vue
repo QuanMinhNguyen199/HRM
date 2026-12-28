@@ -1,7 +1,8 @@
 <script setup>
 import { computed, reactive, ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Trash2, LoaderCircle, CircleAlert, Info, FileUp, FileText } from '@/lib/icons.js'
+import { Plus, Trash2, LoaderCircle, CircleAlert, Info, FileUp } from '@/lib/icons.js'
+import FileRow from '@/components/FileRow.vue'
 import AppBar from '@/components/AppBar.vue'
 import DateInput from '@/components/DateInput.vue'
 import { finishTo } from '@/lib/nav.js'
@@ -465,16 +466,7 @@ function clearErr(k) { delete errors[k] }
       <div v-if="needsCert" class="form-card">
         <div class="field">
           <span id="cert-label" class="field__label">Giấy chứng nhận của bệnh viện <span class="field__req" aria-hidden="true">*</span></span>
-          <div v-if="cert" class="cert">
-            <FileText :size="22" aria-hidden="true" class="cert__icon" />
-            <span class="cert__text">
-              <span class="cert__name">{{ cert.name }}</span>
-              <span class="meta num">{{ certSize }}</span>
-            </span>
-            <button id="cert" type="button" class="btn btn--ghost btn--sm" :aria-label="`Bỏ file ${cert.name}`" @click="removeCert">
-              <Trash2 :size="18" aria-hidden="true" /> Bỏ
-            </button>
-          </div>
+          <FileRow v-if="cert" id="cert" :name="cert.name" :size="certSize" describedby="cert-err" @remove="removeCert" />
           <label v-else class="drop" :class="{ 'is-invalid': err('cert') }">
             <FileUp :size="24" aria-hidden="true" />
             <span class="drop__title">Chụp ảnh hoặc chọn file</span>
@@ -554,11 +546,5 @@ function clearErr(k) { delete errors[k] }
 .drop.is-invalid { border-color: var(--rejected-text); }
 .drop:has(input:focus-visible) { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
 .drop__title { font-weight: 600; color: var(--ink); }
-.cert { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 4px 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
-.cert__icon { flex: none; color: var(--text-2); }
-/* Chữ phóng to thì nút Bỏ xuống dòng riêng, tên file không bị bẻ từng đoạn. */
-.cert__text { flex: 1 1 10rem; display: grid; min-inline-size: 0; }
-.cert .btn { margin-inline-start: auto; }
-.cert__name { font-weight: 600; overflow-wrap: anywhere; }
 .option__desc { display: block; color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
 </style>

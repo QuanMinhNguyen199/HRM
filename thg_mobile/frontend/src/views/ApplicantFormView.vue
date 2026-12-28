@@ -5,11 +5,12 @@
 // thái Mới; quyết định Đạt vòng hồ sơ vẫn làm khi sàng lọc.
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleAlert, FileText, FileUp, LoaderCircle, X } from '@/lib/icons.js'
+import { CircleAlert, FileUp, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import SuggestInput from '@/components/SuggestInput.vue'
+import FileRow from '@/components/FileRow.vue'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -49,7 +50,7 @@ const moreFilled = computed(() => MORE.filter((k) => k !== 'referrer' && form[k]
 // Bản nháp khôi phục lúc mount (useFormGuard): có dữ liệu trong mục thu gọn thì mở sẵn.
 watch(() => guard.restored.value, (v) => { if (v && MORE.some((k) => form[k])) moreOpen.value = true }, { immediate: true })
 
-// CV chỉ giữ trong bộ nhớ, không lưu vào bản nháp. Một ô chọn file ẩn; nút Chọn CV / Đổi mở ô này.
+// CV chỉ giữ trong bộ nhớ, không lưu vào bản nháp. Một ô chọn file ẩn; nút Chọn CV mở ô này, muốn đổi thì bỏ rồi chọn lại.
 const CV_MAX = 10 * 1024 * 1024
 const CV_TYPES = /\.(pdf|docx?|jpe?g|png|heic|webp)$/i
 const cv = ref(null)
@@ -70,7 +71,7 @@ function onCvChange(e) {
   }
   cv.value = f
   clearErr('cv')
-  nextTick(() => document.getElementById('cv-change')?.focus())
+  nextTick(() => document.getElementById('cv')?.focus())
 }
 function removeCv() {
   cv.value = null
@@ -172,19 +173,7 @@ async function submit() {
             accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
             @change="onCvChange"
           />
-          <div v-if="cv" class="cv">
-            <FileText :size="22" aria-hidden="true" class="cv__icon" />
-            <span class="cv__text">
-              <span class="cv__name">{{ cv.name }}</span>
-              <span class="meta num">{{ cvSize }}</span>
-            </span>
-            <span class="cv__actions">
-              <button id="cv-change" type="button" class="btn btn--ghost btn--sm" :aria-label="`Đổi file ${cv.name}`" @click="pickCv">Đổi</button>
-              <button type="button" class="btn btn--ghost btn--sm" :aria-label="`Bỏ file ${cv.name}`" @click="removeCv">
-                <X :size="18" aria-hidden="true" /> Bỏ
-              </button>
-            </span>
-          </div>
+          <FileRow v-if="cv" id="cv" :name="cv.name" :size="cvSize" describedby="cv-err" @remove="removeCv" />
           <button
             v-else id="cv" type="button" class="btn btn--secondary cv-pick" :class="{ 'is-invalid': err('cv') }"
             aria-describedby="cv-label cv-err" @click="pickCv"
@@ -267,11 +256,6 @@ async function submit() {
 /* Nút Chọn CV gọn, rộng theo chữ; lỗi thì viền đỏ như ô nhập lỗi. */
 .cv-pick { justify-self: start; }
 .cv-pick.is-invalid { box-shadow: inset 0 0 0 1.5px var(--rejected-text); }
-.cv { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 4px 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
-.cv__icon { flex: none; color: var(--text-2); }
-.cv__text { flex: 1 1 10rem; display: grid; min-inline-size: 0; }
-.cv__name { font-weight: 600; overflow-wrap: anywhere; }
-.cv__actions { display: flex; gap: 4px; margin-inline-start: auto; }
 
 /* Mục thu gọn: dòng tóm tắt cao 48px, mũi tên xoay khi mở (như "Những người còn lại" ở Chấm công). */
 .more { display: block; padding-block: 4px; }
