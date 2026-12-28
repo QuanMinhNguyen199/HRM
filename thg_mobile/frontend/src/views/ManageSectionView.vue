@@ -151,7 +151,7 @@ const hiringOptions = computed(() => [
 // Giữ cấp chữ tiêu đề nhóm khi có hàng chip; tiêu đề mô tả nội dung, chip mô tả trạng thái.
 const reqTitleIsChip = computed(() => reqOptions.value.length > 1 && reqOptions.value.some((o) => o.value === reqView.value))
 // ----- Duyệt nhiều đơn (15/12/2026): chọn từng đơn hoặc chọn tất cả, duyệt hoặc từ chối một lần -----
-// Đơn sửa giờ vào – ra không chọn được: khi duyệt phải nhập giờ đã chốt cho từng đơn (mở đơn để duyệt).
+// Đơn sửa giờ vào – ra không chọn được: mở từng đơn để xem giờ rồi duyệt.
 const canBulk = (r) => r.kind !== 'checkin'
 const selectable = computed(() => (approvals.data.value?.pending ?? []).filter(canBulk))
 // Nói một lần ở đầu danh sách, chỉ khi danh sách lẫn cả đơn chọn được và đơn phải mở ra mới duyệt được. Danh sách

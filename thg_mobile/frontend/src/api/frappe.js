@@ -119,11 +119,9 @@ export const scheduleExitInterview = (id, at, place) => call('schedule_exit_inte
 export const listEmployees = () => call('list_employees')
 export const getEmployeeAdmin = (id) => call('get_employee_admin', { name: id })
 export const updateEmployeeAdmin = (id, changes) => call('update_employee_admin', { name: id, changes })
-// times: chỉ khi duyệt đơn sửa giờ vào – ra, giờ Phòng Nhân sự đã chốt { in, out, reason }.
 // Duyệt hoặc từ chối nhiều đơn một lần; trả { done: [id], failed: [{ id, error }] }.
 export const decideRequests = (ids, decision, note) => call('decide_requests', { names: ids, decision, note })
-export const decideRequest = (id, decision, note, times = null) =>
-  call('decide_request', { name: id, decision, note, ...(times ? { times: JSON.stringify(times) } : {}) })
+export const decideRequest = (id, decision, note) => call('decide_request', { name: id, decision, note })
 export const getTeam = () => call('get_team')
 export const getTeamLeaveOutlook = () => call('get_team_leave_outlook')
 

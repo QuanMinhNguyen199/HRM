@@ -706,6 +706,13 @@ def create_request(kind, fields):
         approver = None if _hr_decides(kind) else get_leave_approver(me)
         base = {"employee": me, "approver": approver, "status": "Open", "reason": f.get("reason", ""), "date": f["date"]}
         if kind == "checkin":
+            # Phòng Nhân sự chỉ duyệt, không điền giờ (28/12/2026), nên đơn phải đủ giờ ngay khi gửi.
+            tin, tout = correction_times(me, f["date"], f.get("timeIn"), f.get("timeOut"))
+            if not tin:
+                frappe.throw(_("Máy chấm công không có giờ vào của ngày này. Nhập cả giờ vào đúng."))
+            if tout and tout <= tin:
+                frappe.throw(_("Giờ ra phải sau giờ vào. Ngày này đang tính vào {0}, ra {1}: nhập đủ cả hai giờ đúng.")
+                             .format(tin, tout) if not (f.get("timeIn") and f.get("timeOut")) else _("Giờ ra phải sau giờ vào."))
             doc = frappe.get_doc({"doctype": "THG Checkin Correction", **base, "time_in": f.get("timeIn") or None, "time_out": f.get("timeOut") or None})
         else:
             doc = frappe.get_doc({"doctype": "THG Overtime Request", **base, "from_time": f["fromTime"], "to_time": f["toTime"]})
@@ -904,9 +911,9 @@ def list_approvals():
 
 
 @frappe.whitelist()
-def decide_request(name, decision, note="", times=None):
-    """times (chỉ đơn sửa giờ vào – ra, khi duyệt): {"in": "08:00", "out": "17:30", "reason": "..."}, giờ Phòng Nhân sự
-    chốt sau khi đối chiếu (người dùng chốt 14/12/2026: duyệt xong là sửa giờ luôn, không phải sang Chấm công sửa tay).
+def decide_request(name, decision, note=""):
+    """Đơn sửa giờ vào – ra: duyệt xong là sửa giờ luôn, theo đúng giờ và lý do nhân viên ghi trong đơn. Phòng Nhân sự chỉ
+    duyệt hoặc từ chối, không nhập giờ (người dùng chốt 28/12/2026).
     Duyệt đơn và lưu bản sửa giờ trong cùng một request: lỗi ở bước nào thì không bước nào được lưu."""
     if decision not in ("approved", "rejected"):
         frappe.throw(_("Quyết định không hợp lệ"))
@@ -927,10 +934,10 @@ def decide_request(name, decision, note="", times=None):
     if _hr_decides(kind):
         doc.approver = frappe.session.user
         if decision == "approved":
-            fix = frappe.parse_json(times) if times else None
-            if not fix or not fix.get("in"):
-                frappe.throw(_("Nhập giờ vào – ra đã chốt trước khi duyệt"))
-            fix["reason"] = (fix.get("reason") or "").strip() or f"Theo đơn {doc.name}: {doc.reason}"
+            tin, tout = correction_times(doc.employee, doc.date, doc.time_in, doc.time_out)
+            if not tin:
+                frappe.throw(_("Đơn chưa có giờ vào và máy chấm công cũng không có. Từ chối để nhân viên gửi lại đơn có đủ giờ."))
+            fix = {"in": tin, "out": tout, "reason": f"Theo đơn {doc.name}: {doc.reason}"}
             # Người gửi xem lại giờ đã chốt trong chi tiết đơn.
             note = (note or "").strip() or f"Giờ đã chốt: vào {fix['in']}" + (f", ra {fix['out']}" if fix.get("out") else "")
             # Giờ được lưu bằng THG Attendance Adjustment ở dưới, không thêm Employee Checkin, và người gửi nhận một
@@ -981,7 +988,7 @@ def decide_request(name, decision, note="", times=None):
 def decide_requests(names, decision, note=""):
     """Duyệt hoặc từ chối nhiều đơn một lần (người dùng 15/12/2026: chọn nhiều + chọn tất cả). Từ chối dùng chung một lý do.
     Mỗi đơn chạy trong savepoint riêng: đơn lỗi được hoàn tác và báo lại, các đơn khác vẫn được xử lý.
-    Đơn sửa giờ vào – ra không duyệt hàng loạt được (cần nhập giờ đã chốt cho từng đơn)."""
+    Đơn sửa giờ vào – ra không duyệt hàng loạt được (xem giờ của từng đơn rồi duyệt)."""
     names = frappe.parse_json(names) if isinstance(names, str) else names
     if not names:
         frappe.throw(_("Chọn ít nhất một đơn"))
@@ -997,7 +1004,7 @@ def decide_requests(names, decision, note=""):
         try:
             kind, doc = _find(name)
             if kind == "checkin":
-                frappe.throw(_("Mở đơn sửa giờ vào – ra để nhập giờ đã chốt rồi duyệt"))
+                frappe.throw(_("Mở đơn sửa giờ vào – ra để xem giờ rồi duyệt"))
             pair = _pair_of(doc) if kind == "leave" else None
             decide_request(name, decision, note)
             done.append(name)
@@ -1324,6 +1331,15 @@ def _has_half_session():
     return frappe.get_meta("Leave Application").has_field(HALF_SESSION_FIELD)
 
 
+def correction_times(employee, date, time_in, time_out):
+    """(giờ vào, giờ ra) "HH:MM" sẽ được ghi khi duyệt đơn sửa giờ: giờ trong đơn, ô để trống giữ giờ đang tính của ngày đó
+    (bản sửa mới nhất, không có thì log máy). Tính cả cuối tuần và ngày lễ. Thiếu thì None."""
+    ds = str(getdate(date))
+    row = next(iter(_rows_by_employee([employee], ds, ds, with_off=True).get(employee) or []), {})
+    pick = lambda asked, now: _hhmm(_mins(asked)) if asked else now  # noqa: E731
+    return pick(time_in, row.get("in")), pick(time_out, row.get("out"))
+
+
 def _attendance_rows(me, start, end):
     return _rows_by_employee([me], start, end).get(me, [])
 
@@ -1559,7 +1575,8 @@ def get_attendance_row(employee, date):
         frappe.throw(_("Không tìm thấy nhân viên này"))
     date = str(getdate(date))
     first, last = _pay_bounds(_pay_month(date))
-    return _board_row(_person(emp), date, _rows_by_employee([emp.name], str(first), str(last))
+    # with_off: đơn sửa giờ của thứ Bảy, Chủ nhật hay ngày lễ cũng phải thấy giờ đang tính.
+    return _board_row(_person(emp), date, _rows_by_employee([emp.name], str(first), str(last), with_off=True)
                       .get(emp.name, []))
 
 

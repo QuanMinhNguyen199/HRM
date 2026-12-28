@@ -251,7 +251,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
       - Nhắc luôn hiện trong mục Thông báo. Có thêm thông báo đẩy kèm rung nếu người dùng đã bật trong Cá nhân và máy cho phép.
       - Công tắc chung `thg_attendance_reminder` trong site_config **mặc định tắt**.
     - **Sửa giờ:**
-      - **Đổi ngày 25/12/2026 (người dùng chốt):** Phòng Nhân sự không sửa giờ trực tiếp. Muốn sửa thì nhân viên gửi Đơn sửa giờ vào – ra, Phòng Nhân sự duyệt ở Quản lý → Duyệt sửa giờ và chốt giờ tại đó. Chấm công công ty chỉ hiện thông tin, thẻ không bấm mở được. Server bỏ endpoint `adjust_attendance`.
+      - **Đổi ngày 25/12/2026 (người dùng chốt):** Phòng Nhân sự không sửa giờ trực tiếp. Muốn sửa thì nhân viên gửi Đơn sửa giờ vào – ra, Phòng Nhân sự duyệt hoặc từ chối ở Quản lý → Duyệt sửa giờ. Chấm công công ty chỉ hiện thông tin, thẻ không bấm mở được. Server bỏ endpoint `adjust_attendance`.
       - Lý do là bắt buộc. Không sửa được ngày tương lai.
       - Mỗi lần sửa tạo một bản ghi "THG Attendance Adjustment" và không sửa được về sau. Log máy (Employee Checkin) giữ nguyên.
       - App tính công theo bản sửa mới nhất của ngày. Người được sửa nhận thông báo kèm lý do.
@@ -261,9 +261,10 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
       - Khi có đơn mới, các tài khoản có role HR User hoặc HR Manager nhận thông báo. Người chỉ được bật riêng quyền này (không có role HR) chưa nhận thông báo, vẫn thấy đơn trong Duyệt đơn.
       - Đơn tạo trước ngày này còn ghi trưởng bộ phận ở `approver` cũng chuyển sang Phòng Nhân sự duyệt.
       - Doctype THG Checkin Correction: `approver` không còn bắt buộc, thêm quyền HR User (đọc, sửa, duyệt), bỏ quyền của Leave Approver. Cần `bench migrate`.
-      - **Duyệt là chốt giờ luôn** (người dùng chốt 14/12/2026, vì máy lỗi thì Phòng Nhân sự vẫn phải đặt lại giờ bằng tay): bấm "Duyệt, chốt giờ" mở sheet sửa giờ, giờ điền sẵn theo đơn (ô nhân viên để trống thì lấy giờ đang tính), kèm log máy và quỹ tháng sau khi sửa. Phòng Nhân sự sửa nếu cần rồi bấm "Duyệt đơn và lưu giờ": đơn được duyệt và một THG Attendance Adjustment được tạo trong cùng request (trường mới `checkin_correction` ghi mã đơn). Ghi chú duyệt là "Giờ đã chốt: vào …, ra …". Người gửi nhận một thông báo "Đơn sửa giờ vào – ra … đã được duyệt" kèm giờ. Từ chối vẫn như cũ, bắt buộc lý do.
+      - **Duyệt là chốt giờ luôn, Phòng Nhân sự chỉ duyệt hoặc từ chối** (người dùng chốt 14/12/2026, đổi ngày 28/12/2026): bấm "Duyệt" mở sheet chỉ hiện thông tin (đề nghị của nhân viên, giờ vào, giờ ra, lý do), bấm "Xác nhận" là đơn được duyệt và một THG Attendance Adjustment được tạo trong cùng request (trường `checkin_correction` ghi mã đơn). Phòng Nhân sự không điền hay sửa giờ. Server lấy giờ từ đơn, ô nhân viên để trống giữ giờ đang tính của ngày đó. Ghi chú duyệt là "Giờ đã chốt: vào …, ra …". Người gửi nhận một thông báo "Đơn sửa giờ vào – ra … đã được duyệt" kèm giờ. Từ chối bắt buộc lý do.
+      - **Đơn phải đủ giờ khi gửi** (28/12/2026): ngày không có giờ vào nào thì nhân viên phải nhập cả giờ vào; giờ ra phải sau giờ vào, xét cả giờ đang tính. Đơn cũ thiếu giờ vào thì không duyệt được, Phòng Nhân sự từ chối để nhân viên gửi lại.
       - Bảng công toàn công ty ghi "đơn sửa giờ chờ duyệt" ở ngày có đơn đang chờ. Chỉ là ghi chú; duyệt ở Quản lý → Duyệt sửa giờ (đổi ngày 25/12/2026).
-      - Đơn duyệt trong Desk (không qua app) cũng tạo bản sửa giờ theo giờ trong đơn, ô trống giữ giờ máy; không còn thêm Employee Checkin.
+      - Đơn duyệt trong Desk (không qua app) cũng tạo bản sửa giờ theo cùng cách tính như trên; không còn thêm Employee Checkin.
     - **Danh sách:** Phòng Nhân sự xem toàn công ty. Trưởng bộ phận xem người báo cáo trực tiếp cho mình (Reports To).
     - **Còn chờ xác nhận:**
       - **IT:** máy chấm công đẩy log về Frappe nhanh tới đâu. Nếu chậm hơn vài phút, người đã chấm vẫn bị nhắc, nên chỉ bật công tắc chung khi IT xác nhận.

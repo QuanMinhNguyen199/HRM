@@ -133,8 +133,8 @@ const decision = ref('approved')
 const note = ref('')
 const noteError = ref('')
 const deciding = ref(false)
-// Đơn sửa giờ vào – ra: Duyệt mở sheet chốt giờ (giờ theo đơn, log máy, quỹ của kỳ lương sau khi sửa). Lưu là đơn được duyệt
-// và giờ được sửa cùng lúc, Phòng Nhân sự không phải sang Chấm công sửa tay lần nữa (người dùng chốt 14/12/2026).
+// Đơn sửa giờ vào – ra: Duyệt mở sheet chỉ hiện thông tin (giờ theo đơn của nhân viên), xác nhận là đơn được duyệt và giờ
+// được sửa cùng lúc. Phòng Nhân sự chỉ duyệt hoặc từ chối, không điền gì (người dùng chốt 28/12/2026).
 const adjSheet = ref(null)
 const opening = ref(false)
 async function openFix() {
@@ -256,7 +256,7 @@ async function confirmDecide() {
     <div class="btn-row">
       <button type="button" class="btn btn--secondary" @click="openDecide('rejected')"><X :size="18" aria-hidden="true" /> Từ chối</button>
       <button type="button" class="btn btn--primary" :disabled="opening" :aria-busy="opening || undefined" @click="openDecide('approved')">
-        <LoaderCircle v-if="opening" :size="18" class="spin" aria-hidden="true" /><Check v-else :size="18" aria-hidden="true" /> {{ r.kind === 'checkin' ? 'Duyệt, chốt giờ' : 'Duyệt' }}
+        <LoaderCircle v-if="opening" :size="18" class="spin" aria-hidden="true" /><Check v-else :size="18" aria-hidden="true" /> Duyệt
       </button>
     </div>
   </div>

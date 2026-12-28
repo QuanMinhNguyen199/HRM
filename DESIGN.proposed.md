@@ -329,14 +329,14 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
     - Thời lượng hiện "41 phút" hoặc "10 giờ 55 phút" bằng định dạng số, vẫn cộng được. In A4 ngang, vừa một trang theo chiều ngang.
   - iPhone chạy app đã cài: mở bảng chia sẻ (Lưu vào Tệp, gửi Zalo…), vì app cài trên iOS không tải file bằng link được. Nơi khác tải về như thường.
 - **Duyệt đơn và chốt giờ (`AdjustSheet.vue`, bottom sheet)**:
-  - Chỉ mở từ nút "Duyệt, chốt giờ" ở chi tiết đơn sửa giờ. Thẻ ở Chấm công công ty chỉ hiện thông tin, không bấm được, không có mũi tên (người dùng chốt 25/12/2026). Sheet có log máy, giờ vào (bắt buộc), giờ ra, lý do (bắt buộc, tối đa 280 ký tự).
-  - Khung "Sau khi sửa" xem trước số phút muộn hoặc sớm và quỹ tháng trước và sau khi sửa.
-  - Chỉ có một nút chính, "Xác nhận". Lỗi đưa focus về ô đầu tiên bị sai. Bản nháp được giữ theo người và ngày.
+  - Chỉ mở từ nút "Duyệt" ở chi tiết đơn sửa giờ. Thẻ ở Chấm công công ty chỉ hiện thông tin, không bấm được, không có mũi tên (người dùng chốt 25/12/2026).
+  - Chỉ hiện thông tin, không có ô nhập (người dùng chốt 28/12/2026): người gửi và ngày; thẻ viền "Nhân viên đề nghị"; khối xám "Yêu cầu sửa" ghi giờ sẽ được lưu; rồi Giờ vào, Giờ ra, Lý do sửa trong ô nền `--interactive-hover`, chữ `--text-2`. Các ô này là `dl`, không phải input bị khóa.
+  - Một nút chính, "Xác nhận". Đơn thiếu giờ vào thì nút tắt, kèm câu báo từ chối để nhân viên gửi lại.
   - Dòng đã sửa có chip "Đã sửa". Log máy không bị đổi.
   - **Ô giờ gõ tay (`TimeInput.vue`, `lib/clock.js`, 14/12/2026)**: thay `<input type="time">`, vì ô đó hiện AM/PM theo ngôn ngữ máy và bắt chọn buổi. Ô là `type="text" inputmode="decimal"`. Ô nhận `830`, `0830`, `8:30`, `8.30`, `8,30`, `8h30`, `17:30` và cả đuôi sáng/chiều, am/pm.
     - Giờ từ 1 đến 6 được hiểu là buổi chiều.
     - Giờ ra so với giờ vào: không sau giờ vào thì cộng 12 (vào 08:00, ra `5:30` → 17:30; ra `7` → 19:00). 12 là 12 giờ trưa.
-    - Khi rời ô, giá trị hiện lại dạng 24 giờ để Phòng Nhân sự thấy app đã hiểu thế nào. Phần "Sau khi sửa" cập nhật ngay khi gõ đủ (3–4 số hoặc có dấu phân cách).
+    - Khi rời ô, giá trị hiện lại dạng 24 giờ để người nhập thấy app đã hiểu thế nào.
     - Gõ sai (`8:75`, chữ) thì báo lỗi khi rời ô, không báo trong lúc gõ.
     - Hai form của nhân viên (Sửa giờ vào – ra, OT) vẫn dùng ô giờ có sẵn của máy. Chưa đổi.
 - **Nhắc chấm công (`ReminderSetting.vue`, Cá nhân → Thông báo)**:

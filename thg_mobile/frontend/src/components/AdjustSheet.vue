@@ -1,108 +1,47 @@
 <script setup>
-// Phòng Nhân sự duyệt đơn sửa giờ vào – ra và chốt giờ. Không còn lối sửa tay khi không có đơn (người dùng chốt 25/12/2026).
-// Log máy giữ nguyên; server lưu một bản ghi điều chỉnh (giờ mới, lý do, người sửa) và báo cho người gửi đơn.
-// Trước khi lưu, sheet cho xem số phút muộn/sớm và quỹ của kỳ lương sau khi sửa, theo cùng quy tắc giờ công (lib/attendance.js).
-// Giờ điền sẵn theo đơn, Phòng Nhân sự
-// đối chiếu log máy, sửa nếu cần rồi lưu một lần: đơn được duyệt và giờ được sửa cùng lúc (người dùng chốt 14/12/2026).
-import { computed, nextTick, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+// Phòng Nhân sự duyệt đơn sửa giờ vào – ra. Sheet chỉ hiện thông tin: giờ và lý do do nhân viên điền trong đơn, Phòng Nhân
+// sự chỉ duyệt hoặc từ chối (người dùng chốt 28/12/2026). Server tự lấy giờ từ đơn (api.correction_times), lưu một bản ghi
+// điều chỉnh, log máy giữ nguyên, và báo cho người gửi đơn.
+import { computed, ref } from 'vue'
 import { CircleAlert, LoaderCircle, Info } from '@/lib/icons.js'
 import BottomSheet from '@/components/BottomSheet.vue'
-import TimeInput from '@/components/TimeInput.vue'
-import { BAD_TIME } from '@/lib/clock.js'
 import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
-import { workDay, LATE_ALLOWANCE_MIN, isHalfStatus, halfOff } from '@/lib/attendance.js'
-import { fmtDateLong, fmtMonth, relativeTime } from '@/lib/dates.js'
-import { fmtDuration, initials } from '@/lib/format.js'
-import { currentPayMonth } from '@/lib/workdays.js'
+import { fmtDateLong, relativeTime } from '@/lib/dates.js'
+import { initials } from '@/lib/format.js'
 
 const emit = defineEmits(['approved'])
-const route = useRoute()
 const sheet = ref(null)
 const row = ref(null)
 const req = ref(null) // đơn đang duyệt
-const form = reactive({ in: '', out: '', reason: '' })
-const errors = reactive({ in: '', out: '', reason: '' })
-// Chữ gõ trong ô giờ không đọc được (TimeInput báo khi rời ô).
-const bad = reactive({ in: false, out: false })
-function onBad(k, v) {
-  bad[k] = v
-  if (v) errors[k] = BAD_TIME
-  else if (errors[k] === BAD_TIME) errors[k] = ''
-}
 const busy = ref(false)
 const failure = ref('')
-// Bản nháp theo người và ngày: lỡ đóng sheet rồi mở lại thì không mất chữ đã nhập.
-const drafts = new Map()
-const keyOf = (r) => `${r.employee.id}|${r.date}`
 
-function show(r, request, initial) {
-  if (row.value) drafts.set(keyOf(row.value), { ...form })
+function openForRequest(r, x) {
   row.value = r
-  req.value = request
-  Object.assign(form, drafts.get(keyOf(r)) ?? initial)
-  Object.assign(errors, { in: '', out: '', reason: '' })
-  Object.assign(bad, { in: false, out: false })
+  req.value = x
   failure.value = ''
   sheet.value.open()
 }
-// Giờ trong đơn điền sẵn, ô nhân viên để trống thì giữ giờ đang tính.
-function openForRequest(r, x) {
-  show(r, x, { in: x.fields.timeIn || r.in || '', out: x.fields.timeOut || r.out || '', reason: `Theo đơn ${x.id}: ${x.fields.reason}` })
-}
-function onClose() {
-  if (row.value) drafts.set(keyOf(row.value), { ...form })
-}
 defineExpose({ openForRequest })
-const reqAsked = computed(() => req.value && `Vào ${req.value.fields.timeIn || 'giữ nguyên'} · Ra ${req.value.fields.timeOut || 'giữ nguyên'}`)
-// Đang ở chính màn chi tiết của đơn này thì không cần link mở đơn.
-const reqLink = computed(() => req.value && !(route.name === 'approval-detail' && route.params.id === req.value.id))
 
-const machine = computed(() => {
-  const m = row.value?.machine
-  if (!m || (!m.in && !m.out)) return 'Không có log máy trong ngày này'
-  return `Vào ${m.in ?? '—'} · Ra ${m.out ?? '—'}`
-})
-// Xem trước: phần thiếu trong ngày sau khi sửa và quỹ còn lại của kỳ lương (bỏ phần thiếu cũ của ngày này).
-const preview = computed(() => {
-  const r = row.value
-  if (!r || !form.in || (form.out && form.out <= form.in)) return null
-  // Nghỉ nửa ngày đã duyệt: ngày này không tính muộn, sớm (lib/attendance.js, classifyDay).
-  const w = isHalfStatus(r.status) ? { late: 0, early: 0, short: 0 } : workDay(form.in, form.out || null)
-  const monthTotal = Math.max(0, (r.monthShort ?? 0) - (r.shortMinutes ?? 0) + w.short)
-  return {
-    late: w.late, early: w.early,
-    left: Math.max(0, LATE_ALLOWANCE_MIN - monthTotal),
-    over: Math.max(0, monthTotal - LATE_ALLOWANCE_MIN),
-    leftBefore: Math.max(0, LATE_ALLOWANCE_MIN - (r.monthShort ?? 0)),
-  }
-})
+const asked = computed(() => `Giờ vào ${req.value.fields.timeIn || 'giữ nguyên'} · giờ ra ${req.value.fields.timeOut || 'giữ nguyên'}`)
+// Giờ sẽ được ghi: giờ trong đơn, ô nhân viên để trống thì giữ giờ đang tính.
+const final = computed(() => ({
+  in: req.value.fields.timeIn || row.value.in || '',
+  out: req.value.fields.timeOut || row.value.out || '',
+}))
+// Đơn cũ có thể thiếu giờ vào mà máy cũng không có: không duyệt được, phải để nhân viên gửi lại.
+const incomplete = computed(() => !!row.value && !final.value.in)
 
 async function save() {
-  Object.assign(errors, { in: '', out: '', reason: '' })
+  if (busy.value || incomplete.value) return
   failure.value = ''
-  if (bad.in) errors.in = BAD_TIME
-  else if (!form.in) errors.in = 'Nhập giờ vào.'
-  if (bad.out) errors.out = BAD_TIME
-  else if (form.out && form.in && form.out <= form.in) errors.out = 'Giờ ra phải sau giờ vào.'
-  if (!form.reason.trim()) errors.reason = 'Nhập lý do sửa.'
-  // Giờ có thể trùng giờ đang tính (vd. máy đã có giờ đúng): vẫn duyệt được.
-  const first = ['in', 'out', 'reason'].find((k) => errors[k])
-  if (first) {
-    await nextTick()
-    document.getElementById(`adj-${first}`)?.focus()
-    return
-  }
   busy.value = true
   try {
-    const r = row.value
-    const done = await api.decideRequest(req.value.id, 'approved', '', { in: form.in, out: form.out || null, reason: form.reason.trim() })
-    drafts.delete(keyOf(r))
-    row.value = null
-    req.value = null
+    const done = await api.decideRequest(req.value.id, 'approved', '')
     sheet.value.close()
-    toast(`Đã duyệt đơn và chốt giờ cho ${r.employee.name}`, 'success')
+    toast(`Đã duyệt đơn và chốt giờ cho ${row.value.employee.name}`, 'success')
     emit('approved', done)
   } catch (e) {
     failure.value = e.message
@@ -113,8 +52,8 @@ async function save() {
 </script>
 
 <template>
-  <BottomSheet ref="sheet" title="Duyệt đơn và chốt giờ" @close="onClose">
-    <form v-if="row" id="adj-form" class="adj" novalidate @submit.prevent="save">
+  <BottomSheet ref="sheet" title="Duyệt đơn và chốt giờ">
+    <div v-if="row && req" class="adj">
       <div class="who">
         <span class="avatar" aria-hidden="true">{{ initials(row.employee.name) }}</span>
         <span class="who__body">
@@ -123,69 +62,36 @@ async function save() {
         </span>
       </div>
 
-      <div v-if="req" class="asked">
-        <p class="machine__label">Nhân viên đề nghị · đơn {{ req.id }}</p>
-        <p class="asked__time num">{{ reqAsked }}</p>
-        <p class="asked__reason">{{ req.fields.reason }}</p>
-        <RouterLink v-if="reqLink" :to="{ name: 'approval-detail', params: { id: req.id } }" class="asked__link">Xem đơn hoặc từ chối</RouterLink>
+      <div class="box">
+        <p class="box__label">Nhân viên đề nghị · đơn {{ req.id }}</p>
+        <p class="box__main num">{{ asked }}</p>
+        <p class="box__text">{{ req.fields.reason }}</p>
       </div>
-      <p class="machine num"><span class="machine__label">Log máy chấm công</span>{{ machine }}</p>
+      <div class="box box--fill">
+        <p class="box__label">Yêu cầu sửa</p>
+        <p class="num">Vào {{ final.in || '—' }} · Ra {{ final.out || '—' }}</p>
+      </div>
       <p v-if="row.adjusted" class="notice notice--info">
         <Info :size="18" aria-hidden="true" />
         <span>Đã sửa lần trước bởi {{ row.adjusted.by }}, {{ relativeTime(row.adjusted.at) }}. Lý do: {{ row.adjusted.reason }}</span>
       </p>
 
-      <div class="field-row">
-        <div class="field">
-          <label class="field__label" for="adj-in">Giờ vào <span class="field__req" aria-hidden="true">*</span></label>
-          <TimeInput id="adj-in" v-model="form.in" required enterkeyhint="next"
-                     :aria-invalid="!!errors.in" :aria-describedby="errors.in ? 'adj-in-err' : undefined"
-                     @update:invalid="onBad('in', $event)" />
-        </div>
-        <div class="field">
-          <label class="field__label" for="adj-out">Giờ ra</label>
-          <TimeInput id="adj-out" v-model="form.out" :after="form.in" enterkeyhint="next"
-                     :aria-invalid="!!errors.out" :aria-describedby="errors.out ? 'adj-out-err' : undefined"
-                     @update:invalid="onBad('out', $event)" />
-        </div>
-      </div>
-      <p v-if="errors.in" id="adj-in-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.in }}</p>
-      <p v-if="errors.out" id="adj-out-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.out }}</p>
+      <!-- Chỉ để xem nên là danh sách nhãn – giá trị, không phải ô nhập bị khóa: bàn phím không bật lên, trình đọc màn hình
+           không đọc thành ô nhập. -->
+      <dl class="locked">
+        <div class="field"><dt class="field__label">Giờ vào</dt><dd class="lock num">{{ final.in || '—' }}</dd></div>
+        <div class="field"><dt class="field__label">Giờ ra</dt><dd class="lock num">{{ final.out || '—' }}</dd></div>
+        <div class="field locked__wide"><dt class="field__label">Lý do sửa</dt><dd class="lock lock--text">{{ req.fields.reason }}</dd></div>
+      </dl>
 
-      <div class="field">
-        <label class="field__label" for="adj-reason">Lý do sửa <span class="field__req" aria-hidden="true">*</span></label>
-        <textarea id="adj-reason" v-model="form.reason" class="textarea" maxlength="280" rows="2" required
-                  :aria-invalid="!!errors.reason" :aria-describedby="errors.reason ? 'adj-reason-err' : undefined"
-                  placeholder="Ví dụ: Máy chấm công tầng 3 lỗi sáng nay, đã đối chiếu camera" />
-        <p v-if="errors.reason" id="adj-reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ errors.reason }}</p>
-
-      </div>
-
-      <div class="after" aria-live="polite">
-        <p class="after__label">Sau khi sửa</p>
-        <p v-if="!preview" class="after__text">Nhập giờ vào để xem kết quả.</p>
-        <template v-else>
-          <p class="after__text num">
-            <template v-if="row.half">{{ halfOff(row.half.session) }} đã duyệt: ngày này không tính đi muộn, về sớm</template>
-            <template v-else-if="!preview.late && !preview.early">Không đi muộn, không về sớm</template>
-            <template v-else>
-              <template v-if="preview.late">Vào muộn {{ preview.late }} phút</template><template v-if="preview.late && preview.early">, </template><template v-if="preview.early">{{ preview.late ? 'về' : 'Về' }} sớm {{ preview.early }} phút</template>
-            </template>
-          </p>
-          <p class="after__meta num">
-            Quỹ {{ fmtMonth(`${currentPayMonth(row.date)}-01`).toLowerCase() }}:
-            <strong v-if="preview.over">hết quỹ, vượt {{ fmtDuration(preview.over) }}</strong>
-            <strong v-else>còn {{ fmtDuration(preview.left) }}</strong>
-            (trước khi sửa còn {{ fmtDuration(preview.leftBefore) }})
-          </p>
-        </template>
-      </div>
-
+      <p v-if="incomplete" id="adj-missing" class="notice notice--error">
+        <CircleAlert :size="18" aria-hidden="true" />Đơn chưa có giờ vào và máy chấm công cũng không có. Từ chối để nhân viên gửi lại đơn có đủ giờ.
+      </p>
       <p v-if="failure" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ failure }}</p>
-    </form>
+    </div>
 
     <template #footer>
-      <button type="submit" form="adj-form" class="btn btn--primary btn--block" :disabled="busy">
+      <button type="button" class="btn btn--primary btn--block" :disabled="busy || incomplete" :aria-describedby="incomplete ? 'adj-missing' : undefined" @click="save">
         <LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />
         {{ busy ? 'Đang lưu…' : 'Xác nhận' }}
       </button>
@@ -199,14 +105,19 @@ async function save() {
 .who__body { display: grid; min-inline-size: 0; }
 .who__name { font-weight: 600; line-height: var(--lh-row); overflow-wrap: break-word; }
 .who__sub { color: var(--text-2); font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); }
-.machine { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); font-weight: 500; }
-.machine__label { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); font-weight: 500; }
-.asked { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hairline-strong); }
-.asked__time { font-weight: 600; }
-.asked__reason { color: var(--text-2); font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); overflow-wrap: break-word; }
-.asked__link { justify-self: start; display: inline-flex; align-items: center; min-block-size: var(--target-size); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.after { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hairline-strong); }
-.after__label { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); font-weight: 500; }
-.after__text { font-weight: 600; }
-.after__meta { font-size: var(--fs-row-sub); line-height: var(--lh-row-sub); color: var(--text-2); }
+.box { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hairline-strong); }
+.box--fill { background: var(--surface); border-color: transparent; }
+.box__label { font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); font-weight: 500; }
+.box__main { font-weight: 600; }
+.box__text { overflow-wrap: anywhere; }
+.locked { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; margin: 0; }
+.locked__wide { grid-column: 1 / -1; }
+.locked .field__label { color: var(--text-2); }
+/* Cùng khuôn với ô nhập, nền xám và chữ phụ để thấy ngay là không sửa được. */
+.lock {
+  margin: 0; min-block-size: 52px; padding: 13px 16px; border-radius: var(--r-md);
+  background: var(--interactive-hover); color: var(--text-2);
+}
+.lock--text { min-block-size: 96px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (forced-colors: active) { .lock { border: 1px solid GrayText; } }
 </style>

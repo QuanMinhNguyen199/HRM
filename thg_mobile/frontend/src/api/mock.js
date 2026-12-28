@@ -258,6 +258,14 @@ export async function createRequest(kind, fields) {
   if (kind === 'leave' && state.leaveTypes.find((t) => t.name === fields.leaveType)?.role === 'maternity' && !isFemale()) {
     throw new Error('Nghỉ thai sản chỉ dành cho nhân viên nữ. Hồ sơ chưa ghi giới tính thì liên hệ Phòng Nhân sự.')
   }
+  if (kind === 'checkin') {
+    const t = correctionTimes(state.me.id, fields)
+    if (!t.in) throw new Error('Máy chấm công không có giờ vào của ngày này. Nhập cả giờ vào đúng.')
+    if (t.out && t.out <= t.in) {
+      throw new Error(fields.timeIn && fields.timeOut ? 'Giờ ra phải sau giờ vào.'
+        : `Giờ ra phải sau giờ vào. Ngày này đang tính vào ${t.in}, ra ${t.out}: nhập đủ cả hai giờ đúng.`)
+    }
+  }
   const r = addRequest(kind, fields)
   save()
   return clone(r)
@@ -395,18 +403,20 @@ export async function listApprovals() {
   const sorted = [...approvalRows()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   return clone({ pending: sorted.filter((r) => r.status === 'open'), processed: sorted.filter((r) => r.status !== 'open') })
 }
-export async function decideRequest(id, decision, note = '', times = null) {
+export async function decideRequest(id, decision, note = '') {
   await delay(400, 700)
   const r = state.approvals.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đơn')
   if (!decidesKind(r.kind)) throw new Error(r.kind === 'checkin' ? 'Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt' : 'Bạn không có quyền làm việc này')
   if (r.status !== 'open') throw new Error('Đơn này đã được xử lý')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để người gửi biết cần sửa gì')
-  // Đơn sửa giờ: duyệt là chốt giờ luôn (người dùng chốt 14/12/2026). Kiểm tra giờ trước, lỗi thì đơn vẫn chờ.
+  // Đơn sửa giờ: duyệt là sửa giờ luôn, theo đúng giờ và lý do trong đơn; Phòng Nhân sự không nhập giờ (28/12/2026).
+  // Kiểm tra giờ trước, lỗi thì đơn vẫn chờ.
   let fix = null
   if (r.kind === 'checkin' && decision === 'approved') {
-    if (!times?.in) throw new Error('Nhập giờ vào – ra đã chốt trước khi duyệt')
-    fix = { employee: r.employeeId, date: r.fields.date, in: times.in, out: times.out || null, reason: times.reason?.trim() || `Theo đơn ${r.id}: ${r.fields.reason}`, request: r.id }
+    const t = correctionTimes(r.employeeId, r.fields)
+    if (!t.in) throw new Error('Đơn chưa có giờ vào và máy chấm công cũng không có. Từ chối để nhân viên gửi lại đơn có đủ giờ.')
+    fix = { employee: r.employeeId, date: r.fields.date, ...t, reason: `Theo đơn ${r.id}: ${r.fields.reason}`, request: r.id }
     if (!personOf(fix.employee)) throw new Error('Không tìm thấy nhân viên này')
     if (fix.date > todayStr()) throw new Error('Chỉ sửa được giờ hôm nay hoặc ngày đã qua')
     if (!HHMM.test(fix.in) || (fix.out && !HHMM.test(fix.out))) throw new Error('Giờ vào – ra không hợp lệ')
@@ -437,7 +447,7 @@ export async function decideRequests(ids, decision, note = '') {
   const failed = []
   for (const id of ids.slice(0, 100)) {
     try {
-      if (state.approvals.find((x) => x.id === id)?.kind === 'checkin') throw new Error('Mở đơn sửa giờ vào – ra để nhập giờ đã chốt rồi duyệt')
+      if (state.approvals.find((x) => x.id === id)?.kind === 'checkin') throw new Error('Mở đơn sửa giờ vào – ra để xem giờ rồi duyệt')
       await decideRequest(id, decision, note)
       done.push(id)
     } catch (e) {
@@ -879,6 +889,11 @@ function withAdjustment(emp, a) {
   const machine = { in: a.in ?? null, out: a.out ?? null }
   if (!adj) return { ...a, machine, adjusted: null }
   return { ...a, in: adj.in, out: adj.out, machine, adjusted: { reason: adj.reason, by: adj.by, at: adj.at, request: adj.request ?? null } }
+}
+// Giờ sẽ được ghi khi duyệt đơn sửa giờ: giờ trong đơn, ô để trống giữ giờ đang tính (như api.correction_times).
+function correctionTimes(emp, f) {
+  const now = withAdjustment(emp, logsOf(emp).find((a) => a.date === f.date) ?? { date: f.date })
+  return { in: f.timeIn || now.in || null, out: f.timeOut || now.out || null }
 }
 // Đơn sửa giờ vào – ra đang chờ của một người trong một ngày (ghi chú trên bảng công).
 const pendingFixOf = (emp, date) => state.approvals.find((r) => r.kind === 'checkin' && r.status === 'open' && r.employeeId === emp && r.fields.date === date)?.id ?? null
