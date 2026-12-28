@@ -66,6 +66,9 @@ function annualSummary(batch) {
 }
 const leaveDays = (f) => f.deductDays ?? f.totalDays
 const allRequests = () => [...state.myRequests, ...state.approvals]
+// Vai trò người duyệt, như _approver_role trên server.
+const approverRole = (r) => (r.kind === 'checkin' ? 'hr' : !r.approver ? '' : r.approver === state.personas.director?.name ? 'director' : 'manager')
+const requestOut = (r) => clone({ ...r, approverRole: approverRole(r) })
 
 // ---------- Phiên đăng nhập ----------
 // Mới mở app (chưa đăng nhập lần nào, đã đăng xuất hoặc vừa đặt lại dữ liệu) thì vào màn đăng nhập, như bản Frappe.
@@ -245,7 +248,7 @@ export async function getRequest(id) {
   if (!r) throw new Error('Không tìm thấy đơn, có thể đơn đã bị xóa')
   // Bản minh họa dùng chung một bộ "đơn của tôi" cho mọi tài khoản thử, nên xét theo danh sách chứ không theo mã nhân viên.
   const mine = state.myRequests.includes(r)
-  return clone({ ...r, mine, canDecide: !mine && r.status === 'open' && decidesKind(r.kind) })
+  return { ...requestOut(r), mine, canDecide: !mine && r.status === 'open' && decidesKind(r.kind) }
 }
 export async function createRequest(kind, fields) {
   await delay(500, 800)
@@ -268,7 +271,7 @@ export async function createRequest(kind, fields) {
   }
   const r = addRequest(kind, fields)
   save()
-  return clone(r)
+  return requestOut(r)
 }
 // Kiểm tra một đơn nghỉ như Frappe HR. others: đơn cùng lần gửi chưa lưu, cũng tính khi xét trùng ngày.
 function checkLeave(fields, others = []) {
@@ -388,7 +391,7 @@ export async function cancelRequest(id) {
     }
   }
   save()
-  return clone(r)
+  return requestOut(r)
 }
 
 // ---------- Quản lý ----------
@@ -437,7 +440,7 @@ export async function decideRequest(id, decision, note = '') {
   if (r.kind === 'checkin') r.approver = state.me.name
   if (fix) applyAdjustment(fix)
   save()
-  return clone(r)
+  return requestOut(r)
 }
 // Duyệt hoặc từ chối nhiều đơn một lần (như decide_requests trong api.py): đơn lỗi báo lại, đơn khác vẫn xử lý.
 export async function decideRequests(ids, decision, note = '') {

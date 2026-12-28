@@ -25,6 +25,26 @@ export const STATUS = {
   filled: { label: 'Đã tuyển đủ', tone: 'approved' },
 }
 
+// Quá trình xử lý của đơn từ, cùng cách ghi với tuyển dụng và nghỉ việc: "<Vai trò> <việc>", đang chờ thì "Chờ <vai trò> <việc>"
+// (người dùng chốt 28/12/2026). Vai trò do server trả (approverRole); đơn chưa có người duyệt thì chỉ ghi việc.
+const APPROVER = { manager: 'Trưởng bộ phận', director: 'Ban Giám đốc', hr: 'Phòng Nhân sự' }
+export function requestSteps(r) {
+  const who = APPROVER[r.approverRole]
+  const steps = {
+    submitted: { label: 'Gửi đơn', tone: 'info' },
+    approved: { label: who ? `${who} duyệt` : 'Duyệt đơn', tone: 'approved' },
+    rejected: { label: who ? `${who} từ chối` : 'Từ chối đơn', tone: 'rejected' },
+    cancelled: { label: 'Hủy đơn', tone: 'neutral' },
+  }
+  const items = r.history.map((h) => ({ ...h, ...steps[h.action] }))
+  if (r.status === 'open') {
+    const wait = r.approverRole === 'manager' ? 'trưởng bộ phận' : who
+    // Đơn của cả phòng chỉ ghi vai trò; đơn gửi đích danh một người thì ghi thêm tên. Mọi tài khoản thấy giống nhau.
+    items.push({ pending: true, label: wait ? `Chờ ${wait} duyệt` : STATUS.open.label, by: r.approverRole === 'hr' ? '' : r.approver })
+  }
+  return items
+}
+
 // Tên loại nghỉ hiện trên app. Đơn ứng trọn phép (nhãn [Tạm Ứng Phép] bằng số ngày trừ phép) là "Nghỉ tạm ứng phép";
 // đơn cũ chỉ ứng một phần vẫn hiện tên loại gốc kèm "tạm ứng n ngày".
 export const isAdvanceLeave = (f) => f.advanceDays > 0 && f.advanceDays + 1e-9 >= (f.deductDays ?? f.totalDays)

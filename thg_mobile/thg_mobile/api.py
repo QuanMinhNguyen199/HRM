@@ -577,6 +577,15 @@ def _hr_decides(kind):
     return kind == "checkin"
 
 
+def _approver_role(kind, approver):
+    """Vai trò ghi ở Quá trình xử lý ("Chờ trưởng bộ phận duyệt"). Đơn không có người duyệt thì để trống."""
+    if _hr_decides(kind):
+        return "hr"
+    if not approver:
+        return ""
+    return "director" if DIRECTOR_ROLES & set(frappe.get_roles(approver)) else "manager"
+
+
 def _can_decide(kind, doc, status, approver, me):
     if doc.employee == me or status != "open":
         return False
@@ -608,6 +617,7 @@ def _serialize(kind, doc, me=None):
         "status": status,
         "createdAt": _iso(doc.creation),
         "approver": HR_DESK if _hr_decides(kind) and not approver else _user_name(approver),
+        "approverRole": _approver_role(kind, approver),
         "fields": _fields(kind, doc),
         "history": history,
         "mine": doc.employee == me,
