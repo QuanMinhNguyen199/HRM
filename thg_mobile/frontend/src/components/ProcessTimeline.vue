@@ -47,7 +47,7 @@ const stateOf = (h) => (h.pending ? 'pending' : h.later ? 'later' : h.tone || 'n
 .tl--later .tl__dot { background: var(--surface); border: 2px solid var(--hairline); }
 .tl__title { font-weight: 500; text-wrap: wrap; } /* xuống dòng khi hết chỗ, không cân dòng: tên bước không bị tách giữa chừng */
 .tl__by { font-weight: 500; } /* tên người ở dòng riêng dưới tên bước (người dùng chốt 25/12/2026) */
-.tl--pending :is(.tl__title, .tl__by) { color: var(--pending-text); }
+.tl--pending .tl__title { color: var(--pending-text); } /* chỉ tên bước mang màu chờ, tên người giữ màu chữ thường như Figma (28/12/2026) */
 .tl--later :is(.tl__title, .tl__by) { color: var(--text-2); font-weight: 400; }
 .tl__note { margin-block-start: 6px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-2); }
 

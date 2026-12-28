@@ -320,7 +320,8 @@ html, * { scrollbar-width: none; }
    cộng 8px. Khoảng cộng thêm này là phần trang cuộn được dù nội dung đã nằm trọn phía trên thanh, nên giữ nhỏ
    (người dùng 16/12/2026: màn vừa đủ mà vẫn cuộn được; trước đây cộng 24px). */
 .page--with-tabs { padding-block-end: calc(var(--tabbar-space, calc(var(--tabbar-h) + var(--safe-bottom))) + 8px); }
-.page--with-action { padding-block-end: calc(var(--action-space, calc(72px + var(--safe-bottom))) + 8px); }
+/* Thanh hành động có bóng hắt lên khoảng 16px (thanh tab thì không): chừa 16px để khối cuối không dính vào thanh (28/12/2026). */
+.page--with-action { padding-block-end: calc(var(--action-space, calc(72px + var(--safe-bottom))) + 16px); }
 
 .section { margin-block-start: 28px; }
 .section:first-child { margin-block-start: 8px; }
@@ -497,6 +498,9 @@ a.item:active { background: var(--interactive-hover); }
 
 .kv { display: grid; grid-template-columns: minmax(7.5rem, 40%) 1fr; gap: 0; margin: 0; padding: 4px 18px; }
 .kv dt { color: var(--text-3); font-size: var(--fs-label); line-height: var(--lh-label); }
+/* Nhãn 14px, giá trị 16px: phần tử rỗng này cho dòng đầu của nhãn cùng cỡ và chiều cao dòng với giá trị, nên hai bên
+   đứng chung một đường chân chữ. Không dùng align-items: baseline vì đường kẻ nằm trên dt/dd sẽ lệch theo. */
+.kv dt::before { content: ''; font-size: var(--fs-body); line-height: var(--lh-body); }
 dd { margin-inline-start: 0; }
 .kv dd { margin: 0; font-weight: 500; text-align: end; padding-inline-start: 12px; overflow-wrap: break-word; }
 .kv dt, .kv dd { padding-block: 12px; }
@@ -848,6 +852,7 @@ button.section__link { border: 0; background: none; font-family: inherit; cursor
 @container page (inline-size < 15em) {
   .kv { grid-template-columns: 1fr; }
   .kv dt { padding-block: 12px 0; }
+  .kv dt::before { content: none; }
   .kv dd { text-align: start; padding-inline-start: 0; padding-block: 2px 12px; }
   .kv dd + dt + dd { border-block-start: 0; }
   .row:has(> .chip, > .row__end) { flex-wrap: wrap; }

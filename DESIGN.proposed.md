@@ -398,14 +398,15 @@ Góp ý của người dùng: hàng chip xếp nhiều hàng và màn chia nhóm
 - "Quá trình xử lý" ở chi tiết đơn, đề nghị tuyển dụng, hồ sơ ứng tuyển và đơn nghỉ việc luôn hiện đủ mọi bước, không thu gọn (người dùng chốt 25/12/2026, thay cách chỉ hiện 3 bước cuối kèm nút "Xem N bước trước").
 - **Quá trình xử lý dùng chung (người dùng chốt 22/12/2026):** bốn màn trên dùng một component `ProcessTimeline.vue`, thay cho bốn bản CSS chép riêng đã lệch nhau (đơn từ có icon trong vòng tròn 24px, ba màn kia chấm 12px). Quy tắc:
   - Mỗi bước là chấm 12px theo màu trạng thái (`info`, `approved`, `rejected`, `hold`, `neutral`), **không icon**: nhãn bước đã nói việc gì xảy ra, và icon dễ bị dùng chung cho hai việc khác nhau.
-  - Bước đang chờ: vòng rỗng viền 2px màu `pending-text`, chữ màu chờ, không có thời gian, luôn ở cuối. Bước chưa tới (đơn nghỉ việc): vòng viền `hairline`, chữ `text-2` đậm 400.
+  - Bước đang chờ: vòng rỗng viền 2px màu `pending-text`, tên bước màu chờ, tên người màu `ink` (28/12/2026), không có thời gian, luôn ở cuối. Bước chưa tới (đơn nghỉ việc): vòng viền `hairline`, chữ `text-2` đậm 400.
   - Tên bước đậm 500 cỡ chữ thường; tên người ở dòng riêng ngay dưới, cùng cỡ và độ đậm, không có dấu "·" (người dùng chốt 25/12/2026); ghi chú trong khối `surface-2`, không thêm ngoặc kép.
   - Đường nối 2px `hairline` từ chấm xuống bước sau. Danh sách có `role="list"` (Safari bỏ ngữ nghĩa của `<ol>` khi `list-style: none`).
   - Chế độ tương phản cao: chấm đặc và đường nối màu `CanvasText`, vòng rỗng vẽ bằng `border` (không dùng `box-shadow`, vốn bị xóa ở chế độ này).
   - Figma: component **Timeline step** (plugin `figma/code.js`) có cùng 7 trạng thái.
 - **Một cách ghi cho mọi quá trình xử lý (người dùng chốt 25/12/2026).** Áp cho đề nghị tuyển dụng, hồ sơ ứng tuyển, đơn nghỉ việc và đơn từ:
   - Bước đã xong: "<Vai trò> <việc>", tên người ở dòng dưới, ví dụ "Ban Giám đốc duyệt", "Phòng Nhân sự đăng tin". Bước đang chờ: "Chờ <vai trò> <việc>", ví dụ "Chờ Ban Giám đốc duyệt".
-  - Đơn từ chỉ một cấp duyệt và người duyệt có thể ở vai trò nào cũng được, nên không ghi vai trò: "Gửi đơn", "Duyệt đơn", "Từ chối đơn", "Chờ duyệt", theo sau là tên người.
+  - Đơn từ chỉ một cấp duyệt và người duyệt có thể ở vai trò nào cũng được, nên không ghi vai trò: "Gửi đơn", "Duyệt đơn", "Từ chối đơn", "Chờ duyệt", theo sau là tên người. Riêng đơn sửa giờ vào – ra do cả Phòng Nhân sự duyệt: bước đang chờ ghi "Chờ Phòng Nhân sự duyệt".
+  - **Tên người ở bước đang chờ (áp dụng thử từ 28/12/2026), giống nhau với mọi tài khoản, không đổi theo người xem:** việc của cả phòng (Phòng Nhân sự, Ban Giám đốc) chỉ ghi vai trò; việc của đích danh một người (người duyệt đơn, trưởng bộ phận) ghi thêm tên ở dòng dưới. Bước đã xong luôn ghi tên người làm.
   - Chip đầu màn và bước đang chờ dùng cùng một câu, lấy từ một nơi trong code (`lib/requisitions.js`, `lib/applicants.js`, `lib/resignation.js`). Không gõ lại nhãn trong màn.
   - Danh sách Đề nghị và Hồ sơ chia nhóm giống nhau cho mọi vai trò: Việc của bạn, Đang xét (việc ở người khác, dòng phụ ghi bước đang chờ), nhóm lưu trữ mở bằng link. Việc còn người phải làm không nằm ở Đã xử lý.
   - **Luồng tuyển dụng (đề nghị và hồ sơ) không có ghi chú** ở popup nào và ở bước nào của Quá trình xử lý, với mọi vai trò (người dùng chốt 25/12/2026). Popup chỉ có tên và nút xác nhận; popup gửi thư có thêm bức thư. Khối ghi chú của `ProcessTimeline` chỉ còn dùng cho đơn từ và đơn nghỉ việc.

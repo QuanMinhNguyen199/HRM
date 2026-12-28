@@ -93,7 +93,9 @@ const details = computed(() => {
 })
 
 // Một cấp duyệt và người duyệt có thể ở vai trò nào cũng được, nên nhãn chỉ ghi việc, tên người (hoặc phòng) đứng sau dấu "·".
-// Bước đang chờ trùng chữ với chip "Chờ duyệt" ở đầu màn (25/12/2026).
+// Bước đang chờ trùng chữ với chip "Chờ duyệt" ở đầu màn (25/12/2026). Mọi tài khoản thấy
+// giống nhau: việc của cả phòng (đơn sửa giờ) chỉ ghi vai trò, việc của đích danh một người thì ghi thêm tên người đó
+// (người dùng chốt 28/12/2026).
 const ACTION = {
   submitted: { label: 'Gửi đơn', tone: 'info' },
   approved: { label: 'Duyệt đơn', tone: 'approved' },
@@ -104,7 +106,10 @@ const timeline = computed(() => {
   const x = r.value
   if (!x) return []
   const items = x.history.map((h) => ({ ...h, ...ACTION[h.action] }))
-  if (x.status === 'open') items.push({ pending: true, label: STATUS.open.label, by: x.approver })
+  if (x.status === 'open') {
+    const hr = x.kind === 'checkin'
+    items.push({ pending: true, label: hr ? 'Chờ Phòng Nhân sự duyệt' : STATUS.open.label, by: hr ? '' : x.approver })
+  }
   return items
 })
 
@@ -211,7 +216,7 @@ async function confirmDecide() {
           <dl class="kv kv--card">
             <template v-for="[k, v] in details" :key="k">
               <dt>{{ k }}</dt>
-              <dd class="num">{{ v }}</dd>
+              <dd>{{ v }}</dd>
             </template>
             <!-- Có loại nghỉ không bắt buộc lý do (giấy chứng nhận bệnh viện, thai sản): để trống thì không hiện dòng này. -->
             <template v-if="r.fields.reason">
