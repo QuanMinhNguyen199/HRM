@@ -11,7 +11,7 @@ ROLES = {"lead": ["Employee", "Leave Approver"], "boss": ["Employee", "Leave App
 class ApproverRoleTests(unittest.TestCase):
     def setUp(self):
         env = {"frappe": SimpleNamespace(get_roles=lambda u: ROLES[u]), "DIRECTOR_ROLES": {"THG Director"}}
-        nodes = [n for n in ast.parse(SOURCE).body if isinstance(n, ast.FunctionDef) and n.name in {"_approver_role", "_hr_decides"}]
+        nodes = [n for n in ast.parse(SOURCE).body if isinstance(n, ast.FunctionDef) and n.name in {"_approver_role", "_hr_decides", "_is_director"}]
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "api.py", "exec"), env)
         self.role = env["_approver_role"]
 

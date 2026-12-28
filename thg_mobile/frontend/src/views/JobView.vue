@@ -109,10 +109,10 @@ async function confirmRemove() {
         <h2 id="facts-title" class="section__title">Thông tin</h2>
         <div class="group">
           <dl class="kv">
-            <template v-for="[k, v] in details" :key="k">
+            <div v-for="[k, v] in details" :key="k" class="kv__row">
               <dt>{{ k }}</dt>
               <dd class="num">{{ v }}</dd>
-            </template>
+            </div>
           </dl>
         </div>
       </section>

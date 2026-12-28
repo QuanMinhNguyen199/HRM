@@ -190,10 +190,10 @@ async function reject() {
           <h2 id="sum-title" class="section__title">Tổng hợp</h2>
           <div class="group">
             <dl class="kv kv--nums">
-              <template v-for="[k, v] in rows" :key="k">
+              <div v-for="[k, v] in rows" :key="k" class="kv__row">
                 <dt>{{ k }}</dt>
                 <dd class="num">{{ fmtNumber(v) }}</dd>
-              </template>
+              </div>
             </dl>
           </div>
           <p v-if="w.lunchCount" class="meta num chips-meta foot">
@@ -273,10 +273,6 @@ async function reject() {
 </template>
 
 <style scoped>
-/* Bảng Tổng hợp: giá trị chỉ là số ngắn, nên nhường gần hết bề ngang cho nhãn để mỗi nhãn một dòng ở 360px
-   (người dùng 24/12/2026). Chữ phóng to vẫn chuyển một cột như .kv chung. */
-.kv--nums { grid-template-columns: minmax(0, 1fr) auto; }
-@container page (inline-size < 15em) { .kv--nums { grid-template-columns: 1fr; } }
 .review-error { margin-block-end: 12px; }
 .lunch-link { display: inline-flex; align-items: center; min-block-size: var(--target-size); padding-inline: 4px; color: var(--brand-red-dark); font-size: var(--fs-meta); font-weight: 600; text-decoration: none; }
 .card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); }

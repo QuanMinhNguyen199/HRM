@@ -136,11 +136,12 @@ Nhãn dùng trong file:
   - Đơn từ nhóm theo tháng.
   - Quản lý tách "Chờ bạn duyệt" và "Đã xử lý gần đây" thành hai chip lọc, mỗi lúc hiện một danh sách.
   - Đơn từ lọc Tất cả / Chờ duyệt / Đã xử lý bằng chip (lưu ở `?nhom=`), số đơn ở dòng meta. Khi lọc Chờ duyệt, các dòng không gắn chip trạng thái vì đã nói ở dòng meta.
+  - **Bảng nhãn – giá trị (`.kv`, 28/12/2026):** nhãn bên trái, giá trị bên phải cùng dòng và canh phải, ở mọi màn kể cả trong form; giá trị dài xuống hàng trong cột của nó, không đẩy nhãn lên trên. Mỗi cặp nằm trong một `.kv__row` tự chia cột, nên nhãn dài ở dòng này không ép hẹp dòng khác. Lịch hẹn và địa điểm dùng `KvValue.vue`: mỗi thứ một dòng, chỉ ngắt sau dấu phẩy. Bảng số ngắn thêm `.kv--nums`. Chữ hệ thống phóng to thì nhãn nằm trên giá trị.
   - Chi tiết đơn: icon loại đơn tròn nền trắng như dòng đơn; bảng nội dung không còn khoảng trống dưới đáy (bỏ margin mặc định của `dl`).
 - **Trạng thái:** trạng thái chung của cả mục chỉ nói một lần ở tiêu đề. Ví dụ mục chờ duyệt không gắn chip lên từng dòng.
 - **[BC]** Không có nút duyệt hay từ chối nhanh. Người duyệt phải mở đơn.
 - **Quản lý dạng menu (phương án C, người dùng chọn 14/12/2026):**
-  - `/quan-ly` là danh sách hàng `.row` (icon, tên mục, dòng phụ, mũi tên): Duyệt đơn, Bộ phận, Đánh giá (trưởng bộ phận), Chấm công công ty (Phòng Nhân sự), Tuyển dụng (cả hai). Thứ tự cố định.
+  - `/quan-ly` là danh sách hàng `.row` (icon, tên mục, dòng phụ, mũi tên): Duyệt đơn (trưởng bộ phận; Ban Giám đốc từ 28/12/2026, chỉ đơn của trưởng bộ phận), Bộ phận, Đánh giá (trưởng bộ phận), Chấm công công ty (Phòng Nhân sự), Tuyển dụng (cả hai). Thứ tự cố định.
   - Mục có việc chờ: chỉ chấm đỏ cạnh tên (`AlertText`), dòng phụ luôn là mô tả mục, không ghi số (người dùng chọn 14/12/2026, bớt bốn dòng chữ đậm cùng lúc). Số việc xem khi mở mục. Chấm trên menu và trên tab tính chung một hàm `lib/manageTodo.js` từ `get_home`, nên không lệch nhau.
   - **Tab Quản lý (người dùng chọn 14/12/2026, thay cho số và "9+"):** chỉ một chấm đỏ `.tabbar__dot` ở góc icon, viền màu nền thanh tab, kèm chữ ẩn ", có việc chờ xử lý" cho trình đọc màn hình.
   - Mục hiện theo quyền, không chỉ theo vai trò (`allowed()` trong `stores/session.js`): Chấm công công ty khi có quyền `attendance.company`, Tuyển dụng khi có một trong các quyền tuyển dụng hoặc là trưởng bộ phận / Ban Giám đốc, Nhân viên khi có `employees.manage`.
@@ -361,7 +362,7 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
 
 ### Ban Giám đốc: chỉ quản lý (14/12/2026)
 
-- Thanh tab bốn mục (Trang chủ, Quản lý, Tin tức, Cá nhân), không có Đơn từ. Trang chủ bắt đầu bằng Việc cần làm, không có thẻ phép, khối Chấm công hay danh sách đơn của mình. Cá nhân không có mục Thông báo (nhắc chấm công).
+- Thanh tab bốn mục (Trang chủ, Quản lý, Tin tức, Cá nhân), không có Đơn từ. Quản lý có ba mục: Duyệt đơn (chỉ đơn của trưởng bộ phận, 28/12/2026), Tuyển dụng, Nhân viên. Trang chủ bắt đầu bằng Việc cần làm, không có thẻ phép, khối Chấm công hay danh sách đơn của mình. Cá nhân không có mục Thông báo (nhắc chấm công).
 
 ### Đề nghị tuyển dụng: bước Ban Giám đốc (14/12/2026)
 

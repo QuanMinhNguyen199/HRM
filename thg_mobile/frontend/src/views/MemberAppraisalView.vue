@@ -37,10 +37,14 @@ const fbLine = computed(() => (m.value?.feedback?.status === 'submitted' ? 'Đã
           <h2 id="st-title" class="section__title">Tình hình</h2>
           <div class="group">
             <dl class="kv">
-              <dt>Điểm mục tiêu</dt>
-              <dd class="num">{{ m.goalScore != null ? `${fmtScore(m.goalScore)}/5` : 'Chưa có' }}</dd>
-              <dt>Tự đánh giá</dt>
-              <dd>{{ m.selfDone ? 'Đã làm' : 'Chưa làm' }}</dd>
+              <div class="kv__row">
+                <dt>Điểm mục tiêu</dt>
+                <dd class="num">{{ m.goalScore != null ? `${fmtScore(m.goalScore)}/5` : 'Chưa có' }}</dd>
+              </div>
+              <div class="kv__row">
+                <dt>Tự đánh giá</dt>
+                <dd>{{ m.selfDone ? 'Đã làm' : 'Chưa làm' }}</dd>
+              </div>
             </dl>
           </div>
         </section>

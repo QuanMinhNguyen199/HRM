@@ -10,6 +10,9 @@ import { MANAGE_ACCESS } from '@/lib/permissions.js'
 import { api } from '@/api/index.js'
 
 const route = useRoute()
+// Đi thẳng từ mục này sang mục khác của cùng một màn (hồ sơ A → hồ sơ B, đơn OT → đơn làm từ xa) thì dựng lại màn. Không có
+// key, Vue giữ màn cũ nên tiêu đề, nội dung và nút vẫn là của mục trước. Không tính query (chip lọc) và bài trong bản tin.
+const viewKey = (r) => [r.name, r.params.id, r.params.kind].filter(Boolean).join(':')
 const showTabs = computed(() => !!route.meta.tab && !!session.me)
 
 // Cập nhật số thông báo chưa đọc và số đơn chờ duyệt mỗi khi đổi màn.
@@ -49,8 +52,8 @@ onUnmounted(() => {
     <WifiOff :size="16" aria-hidden="true" />
     Mất kết nối mạng. Kết nối lại để đăng nhập.
   </div>
-  <RouterView v-slot="{ Component }">
-    <component :is="Component" />
+  <RouterView v-slot="{ Component, route: shown }">
+    <component :is="Component" :key="viewKey(shown)" />
   </RouterView>
   <TabBar v-if="showTabs" />
   <ToastHost />

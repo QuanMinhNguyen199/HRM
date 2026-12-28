@@ -72,8 +72,10 @@ async function submit() {
 
       <div class="form-card">
         <dl class="kv">
-          <dt>Bộ phận</dt>
-          <dd>{{ session.me?.department }}</dd>
+          <div class="kv__row">
+            <dt>Bộ phận</dt>
+            <dd>{{ session.me?.department }}</dd>
+          </div>
         </dl>
         <div class="field">
           <label class="field__label" for="designation">Vị trí cần tuyển <span class="field__req" aria-hidden="true">*</span></label>
@@ -146,7 +148,6 @@ async function submit() {
 
 <style scoped>
 .stack { display: grid; gap: 12px; }
-.kv dd { text-align: start; }
 .affix { position: relative; }
 .affix__input { padding-inline-end: 84px; }
 .affix__unit { position: absolute; inset-inline-end: 14px; inset-block-start: 50%; translate: 0 -50%; color: var(--text-3); pointer-events: none; }

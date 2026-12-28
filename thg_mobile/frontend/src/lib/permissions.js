@@ -8,7 +8,7 @@ const RES = FEATURES.resignation
 export const APP_ROLES = [
   { key: 'manager', label: 'Trưởng bộ phận', desc: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng, cho ý kiến hồ sơ ứng tuyển' },
   { key: 'hr', label: 'Phòng Nhân sự', desc: RES ? 'Chấm công công ty, tuyển dụng, bản tin, bước Phòng Nhân sự của đơn nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
-  { key: 'director', label: 'Ban Giám đốc', desc: RES ? 'Duyệt đề nghị tuyển dụng và hồ sơ ứng tuyển, duyệt cuối đơn nghỉ việc, quản lý nhân viên. Không bị chấm công' : 'Duyệt đề nghị tuyển dụng và hồ sơ ứng tuyển, quản lý nhân viên. Không bị chấm công' },
+  { key: 'director', label: 'Ban Giám đốc', desc: RES ? 'Duyệt đơn của trưởng bộ phận, đề nghị tuyển dụng và hồ sơ ứng tuyển, duyệt cuối đơn nghỉ việc, quản lý nhân viên. Không bị chấm công' : 'Duyệt đơn của trưởng bộ phận, đề nghị tuyển dụng và hồ sơ ứng tuyển, quản lý nhân viên. Không bị chấm công' },
   { key: 'accounts', label: 'Kế toán', desc: RES ? 'Theo dõi phiếu xác nhận ngày công, kiểm bàn giao tài chính khi nghỉ việc' : 'Theo dõi phiếu xác nhận ngày công' },
 ]
 export const ROLE_LABEL = Object.fromEntries(APP_ROLES.map((r) => [r.key, r.label]))

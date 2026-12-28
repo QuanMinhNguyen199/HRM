@@ -49,10 +49,10 @@ const groups = computed(() => {
         <h2 :id="`g-${g.title}`" class="section__title">{{ g.title }}</h2>
         <div class="group">
           <dl class="kv">
-            <template v-for="[k, v] in g.rows" :key="k">
+            <div v-for="[k, v] in g.rows" :key="k" class="kv__row">
               <dt>{{ k }}</dt>
               <dd class="num">{{ v || '—' }}</dd>
-            </template>
+            </div>
           </dl>
         </div>
       </section>
@@ -81,7 +81,6 @@ const groups = computed(() => {
 .head__job { font-weight: 500; }
 @container page (inline-size < 15em) { .head { flex-direction: column; align-items: start; } }
 .head__name { font-size: var(--fs-entity); font-weight: 600; line-height: var(--lh-entity); }
-.kv dd { overflow-wrap: break-word; }
 .contact { font-weight: 500; overflow-wrap: anywhere; }
 .note { padding: 4px; }
 </style>

@@ -89,11 +89,11 @@ async function submit() {
       <fieldset class="form-card" :disabled="done">
         <legend class="card-legend">Tiêu chí<span v-if="evenWeight != null" class="meta num legend-meta">Mỗi tiêu chí {{ evenWeight }}%</span></legend>
         <template v-if="done">
-          <dl class="kv">
-            <template v-for="c in criteria" :key="c.title">
+          <dl class="kv kv--nums">
+            <div v-for="c in criteria" :key="c.title" class="kv__row">
               <dt>{{ c.title }}</dt>
               <dd class="num">{{ t.ratings[c.title] }}/5</dd>
-            </template>
+            </div>
           </dl>
         </template>
         <template v-else>
@@ -156,8 +156,7 @@ async function submit() {
 .card-legend { font-weight: 600; padding: 0; margin-block-end: 4px; }
 .legend-meta { display: block; font-weight: 400; }
 fieldset.form-card { display: grid; gap: 14px; }
-.kv { padding: 0; grid-template-columns: 1fr auto; } /* điểm ngắn (4/5): nhường chỗ cho tên tiêu chí dài */
-.kv > dt:first-of-type, .kv > dd:first-of-type { padding-block-start: 0; } /* khoảng cách dưới tiêu đề "Tiêu chí" đã có gap của khung */
-.kv dd { padding-inline-start: 16px; }
+.kv { padding: 0; }
+.kv__row:first-child > * { padding-block-start: 0; } /* khoảng cách dưới tiêu đề "Tiêu chí" đã có gap của khung */
 .pre { white-space: pre-wrap; line-height: var(--lh-body); }
 </style>

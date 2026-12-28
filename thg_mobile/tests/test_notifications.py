@@ -54,7 +54,8 @@ class NotificationTests(unittest.TestCase):
         api.LUNCH_DOCTYPE = "THG Lunch Choice"
         api.KINDS = {"leave": "Leave Application", "wfh": "Attendance Request", "checkin": "THG Checkin Correction", "ot": "THG Overtime Request"}
         api.DOCTYPE_KIND = {v: k for k, v in api.KINDS.items()}
-        api._manager_user = lambda e: "manager"
+        api._manager_user = api._line_manager = lambda e: "manager"
+        api._decides_requests = lambda roles: "manager" in roles or "director" in roles
         api._role_users = lambda roles: ["director1", "director2"] if "THG Director" in roles else ["hr"]
         api._perm_users = lambda key: ["director1", "director2"] if key.endswith(".decide") else ["hr"]
         api._approver_user = lambda kind, doc: doc.leave_approver if kind == "leave" else doc.approver
@@ -412,7 +413,7 @@ class NotificationTests(unittest.TestCase):
         d.add_comment, d.save, d.delete = Mock(), Mock(), Mock()
         self.f.session.user = "manager"
         env = dict(frappe=self.f, _=lambda s:s, _find=lambda name:("wfh",d), _hr_decides=lambda kind:False,
-                   _require=Mock(), _approver_user=lambda *args:"manager", _status=lambda *args:"open",
+                   _require=Mock(), _roles=lambda: ["manager"], _decides_requests=self.api._decides_requests, _approver_user=lambda *args:"manager", _status=lambda *args:"open",
                    KINDS=self.api.KINDS, _serialize=lambda *args: {})
         decide = self.api_function("decide_request", env)
         decide(d.name, "rejected", "Fix the dates")

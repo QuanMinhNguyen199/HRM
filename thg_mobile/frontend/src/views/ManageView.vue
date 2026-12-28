@@ -10,7 +10,7 @@ import AppBar from '@/components/AppBar.vue'
 import AlertText from '@/components/AlertText.vue'
 import TeamLeaveOutlook from '@/components/TeamLeaveOutlook.vue'
 import { api } from '@/api/index.js'
-import { hasRole, hasAnyRole, can, allowed } from '@/stores/session.js'
+import { hasRole, hasAnyRole, can, allowed, decidesRequests } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { manageTodo, HIRING_ACCESS } from '@/lib/manageTodo.js'
 
@@ -21,10 +21,11 @@ const { data } = useAsync(() => api.getHome())
 const items = computed(() => {
   const t = manageTodo(data.value ?? {})
   const list = []
-  // Phòng Nhân sự duyệt đơn sửa giờ vào – ra của toàn công ty (14/12/2026), trưởng bộ phận duyệt các đơn khác của nhóm.
+  // Phòng Nhân sự duyệt đơn sửa giờ vào – ra của toàn công ty (14/12/2026), trưởng bộ phận duyệt các đơn khác của nhóm,
+  // Ban Giám đốc duyệt đơn của trưởng bộ phận (28/12/2026).
   const hrApprover = can('attendance.company')
-  if (isManager || hrApprover) {
-    const title = isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ'
+  if (decidesRequests() || hrApprover) {
+    const title = decidesRequests() ? 'Duyệt đơn' : 'Duyệt sửa giờ'
     list.push({ to: 'manage-approvals', icon: Inbox, title, todo: t.approvals })
   }
   if (isManager) {

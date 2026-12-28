@@ -14,6 +14,7 @@ import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import CvViewer from '@/components/CvViewer.vue'
+import KvValue from '@/components/KvValue.vue'
 import { api } from '@/api/index.js'
 import { allowed, can, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
@@ -38,13 +39,13 @@ const details = computed(() => {
   // Vị trí và ngày nộp đã có ở thẻ đầu trang, không nhắc lại ở đây. Đã có ý kiến thì tên trưởng bộ phận đã nằm ở ý kiến
   // và Quá trình xử lý. Lịch phỏng vấn ghi cả giờ và nơi (thay cho thông báo riêng phía trên).
   const interview = x.stage === 'interview' && (x.interviewAt || x.interviewPlace)
-    ? [x.interviewAt ? fmtPlainDateTime(x.interviewAt) : '', x.interviewPlace].filter(Boolean).join('\n') : ''
+    ? [x.interviewAt ? fmtPlainDateTime(x.interviewAt) : '', x.interviewPlace].filter(Boolean) : null
   return [
     showSource.value && ['Nguồn', source.value],
     x.referrer && ['Người giới thiệu', x.referrer],
     isHr && x.reviewer && !x.opinion && ['Trưởng bộ phận', x.reviewer],
-    // Giờ và nơi (thường là link họp dài) mỗi thứ một dòng, nhãn ở trên như Email.
-    interview && ['Lịch phỏng vấn', interview, 'stack'],
+    // Giờ và nơi mỗi thứ một dòng ở cột giá trị, canh phải như các dòng khác (người dùng 28/12/2026).
+    interview && ['Lịch phỏng vấn', interview],
   ].filter(Boolean)
 })
 // Chỉ còn mỗi nguồn hồ sơ: đưa lên dòng meta ở đầu trang, bỏ mục Thông tin.
@@ -193,20 +194,20 @@ async function confirmDecide() {
       <section v-if="hasInfo" class="section" aria-labelledby="ap-info">
         <h2 id="ap-info" class="section__title">Thông tin</h2>
         <div class="group">
-          <dl class="kv kv--fit">
-            <template v-for="[k, v, layout] in details" :key="k">
-              <dt :class="{ 'kv-stack': layout === 'stack' }">{{ k }}</dt>
-              <dd class="num" :class="{ 'kv-stack place': layout === 'stack' }">{{ v }}</dd>
-            </template>
-            <template v-if="a.email">
+          <dl class="kv">
+            <div v-for="[k, v] in details" :key="k" class="kv__row">
+              <dt>{{ k }}</dt>
+              <dd><KvValue :value="v" /></dd>
+            </div>
+            <div v-if="a.email" class="kv__row">
               <!-- Email cùng kiểu dòng nhãn – giá trị như các dòng khác (24/12/2026); dài thì xuống dòng ngay sau @. -->
               <dt>Email</dt>
               <dd class="contact">{{ a.email.split('@')[0] }}@<wbr />{{ a.email.split('@').slice(1).join('@') }}</dd>
-            </template>
-            <template v-if="a.phone">
+            </div>
+            <div v-if="a.phone" class="kv__row">
               <dt>Điện thoại</dt>
               <dd class="num">{{ a.phone }}</dd>
-            </template>
+            </div>
           </dl>
         </div>
       </section>
@@ -333,7 +334,6 @@ async function confirmDecide() {
 .job-link { margin-block-start: 12px; }
 .send-error { margin-block-end: 12px; }
 .aside { padding: 8px 4px 0; }
-.place { overflow-wrap: anywhere; font-weight: 500; white-space: pre-line; }
 .mail { margin-block-start: 4px; border-radius: var(--r-inner); background: var(--surface); }
 .mail__sum { padding: 12px 16px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
 .mail__to { display: block; font-weight: 400; padding-inline-start: 1.1em; overflow-wrap: anywhere; }
@@ -341,11 +341,7 @@ async function confirmDecide() {
 .mail__subject { font-weight: 600; }
 .mail__text { color: var(--text-2); }
 /* Email, điện thoại chỉ là thông tin, không phải link (người dùng 24/12/2026). Email dài xuống dòng sau @. */
-.kv dd.contact { min-inline-size: 0; overflow-wrap: break-word; }
-/* Nhãn ngắn (Nguồn, Email, Điện thoại): cột nhãn rộng vừa chữ để email đủ một dòng ở 360–412px (24/12/2026). */
-.kv--fit { grid-template-columns: max-content minmax(0, 1fr); }
-.kv dt.kv-stack { grid-column: 1 / -1; padding-block-end: 0; }
-.kv dd.kv-stack { grid-column: 1 / -1; text-align: start; padding-inline-start: 0; padding-block: 2px 12px; border-block-start: 0; }
+.kv dd.contact { overflow-wrap: break-word; }
 
 .file { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-block-size: var(--target-size); color: var(--ink); text-decoration: none; }
 .file--btn { inline-size: 100%; border: 0; font: inherit; text-align: start; cursor: pointer; }

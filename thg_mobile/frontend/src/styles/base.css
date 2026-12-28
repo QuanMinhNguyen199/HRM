@@ -496,16 +496,25 @@ a.item:active { background: var(--interactive-hover); }
 .icon-facts svg { flex: none; color: var(--text-3); }
 .row__sub.icon-facts > span { color: var(--text-2); }
 
-.kv { display: grid; grid-template-columns: minmax(7.5rem, 40%) 1fr; gap: 0; margin: 0; padding: 4px 18px; }
+/* Bảng nhãn – giá trị: nhãn bên trái, giá trị bên phải cùng dòng và canh phải, kể cả khi giá trị xuống nhiều dòng.
+   Mỗi cặp dt/dd nằm trong một .kv__row tự chia cột (nhãn rộng vừa chữ, tối đa 60%), nên nhãn dài ở dòng này không ép hẹp
+   giá trị ở dòng khác, như Key-value row trong Figma (người dùng 28/12/2026). Bảng chỉ có số ngắn thì thêm .kv--nums. */
+.kv { margin: 0; padding: 2px 12px; } /* cộng 4px của .group thành 16px, thẳng hàng với .row và thẻ đầu trang */
+.kv__row { display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); }
+.kv--nums > .kv__row { grid-template-columns: minmax(0, 1fr) auto; }
 .kv dt { color: var(--text-3); font-size: var(--fs-label); line-height: var(--lh-label); }
 /* Nhãn 14px, giá trị 16px: phần tử rỗng này cho dòng đầu của nhãn cùng cỡ và chiều cao dòng với giá trị, nên hai bên
-   đứng chung một đường chân chữ. Không dùng align-items: baseline vì đường kẻ nằm trên dt/dd sẽ lệch theo. */
+   đứng chung một đường chân chữ. */
 .kv dt::before { content: ''; font-size: var(--fs-body); line-height: var(--lh-body); }
 dd { margin-inline-start: 0; }
-.kv dd { margin: 0; font-weight: 500; text-align: end; padding-inline-start: 12px; overflow-wrap: break-word; }
+.kv dd { margin: 0; font-weight: 500; text-align: end; text-wrap: balance; padding-inline-start: 8px; overflow-wrap: anywhere; }
 .kv dt, .kv dd { padding-block: 12px; }
 .form-card .kv { padding: 0; }
-.kv dd + dt, .kv dd + dt + dd { border-block-start: 1px solid var(--hairline); }
+.kv__row + .kv__row { border-block-start: 1px solid var(--hairline); }
+/* KvValue.vue: mỗi phần bắt đầu một dòng, trong dòng chỉ xuống hàng sau dấu phẩy, không ngắt giữa cụm. */
+.kv__line { display: block; }
+.kv__part { display: inline-block; }
+.kv .file-link { margin-block: -12px; } /* vùng chạm 48px ăn vào đệm của dòng, chữ vẫn ngang hàng với nhãn */
 
 /* ---------- Avatar chữ cái ---------- */
 .avatar {
@@ -850,11 +859,10 @@ button.section__link { border: 0; background: none; font-family: inherit; cursor
    Khung nội dung hẹp hơn 15em (khoảng ≥ 140% cỡ chữ trên màn 360px) thì bố cục hai cột chuyển thành một cột,
    để tên, ngày và giá trị không bị ép hẹp tới mức ngắt giữa từ. Ở cỡ chữ mặc định không có gì thay đổi. */
 @container page (inline-size < 15em) {
-  .kv { grid-template-columns: 1fr; }
+  .kv > .kv__row { grid-template-columns: 1fr; }
   .kv dt { padding-block: 12px 0; }
   .kv dt::before { content: none; }
   .kv dd { text-align: start; padding-inline-start: 0; padding-block: 2px 12px; }
-  .kv dd + dt + dd { border-block-start: 0; }
   .row:has(> .chip, > .row__end) { flex-wrap: wrap; }
   .row > .chip, .row > .row__end { order: 9; flex-basis: 100%; justify-content: flex-end; }
   .field-row { grid-template-columns: 1fr; }

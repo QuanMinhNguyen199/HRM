@@ -94,10 +94,14 @@ async function submit() {
 
       <div class="form-card">
         <dl class="kv">
-          <dt>Loại hợp đồng</dt>
-          <dd>{{ contractText(contract.label) || 'Chưa có trên hồ sơ' }}</dd>
-          <dt>Báo trước</dt>
-          <dd class="num">{{ ruleText }}</dd>
+          <div class="kv__row">
+            <dt>Loại hợp đồng</dt>
+            <dd>{{ contractText(contract.label) || 'Chưa có trên hồ sơ' }}</dd>
+          </div>
+          <div class="kv__row">
+            <dt>Báo trước</dt>
+            <dd class="num">{{ ruleText }}</dd>
+          </div>
         </dl>
         <div class="field">
           <label class="field__label" for="lastDay">Ngày làm việc cuối <span class="field__req" aria-hidden="true">*</span></label>
@@ -202,7 +206,6 @@ async function submit() {
 
 <style scoped>
 .stack { display: grid; gap: 12px; }
-.kv dd { text-align: start; }
 .notice { margin-block-start: 8px; }
 .confirm-warn { margin-block-start: 12px; }
 

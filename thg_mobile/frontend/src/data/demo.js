@@ -198,6 +198,8 @@ export function buildDemo() {
   // bộ phận minh họa. Đơn từ chia theo người đăng nhập (mock.js, login), nên mỗi tài khoản chỉ thấy đơn của mình.
   approvals.push(
     mk('leave', personas.hr, 'open', leaveFields('Nghỉ có phép', W(6), W(6), 'Việc gia đình'), { hours: 6 }, { approver: personas.hr.reportsTo }),
+    // Trưởng bộ phận khác, cũng báo cáo cho Ban Giám đốc: Ban Giám đốc duyệt đơn của trưởng bộ phận (28/12/2026).
+    mk('leave', { id: 'GEO-DEMO-30', name: 'Nguyễn Hoài Nam', designation: 'Trưởng phòng Hành chính – Nhân sự' }, 'open', leaveFields('Nghỉ có phép', W(10), W(11), 'Về quê có việc gia đình'), { days: 1 }, { approver: personas.director.name }),
     mk('wfh', personas.hr, 'approved', { reasonType: 'Work From Home', from: W(-4), to: W(-4), reason: 'Chờ sửa điện tại nhà' }, { days: 6 }, { approver: personas.hr.reportsTo }),
   )
 

@@ -201,8 +201,10 @@ async function submit() {
           <span v-if="err('reason')" id="reason-err" class="field__error"><CircleAlert :size="16" aria-hidden="true" />{{ err('reason') }}</span>
         </div>
         <dl class="kv">
-          <dt>Người duyệt</dt>
-          <dd>{{ kind === 'checkin' ? 'Phòng Nhân sự' : (kind === 'wfh' ? opts.managerApprover : opts.approver) || 'Chưa đặt người duyệt. Liên hệ Phòng Nhân sự' }}</dd>
+          <div class="kv__row">
+            <dt>Người duyệt</dt>
+            <dd>{{ kind === 'checkin' ? 'Phòng Nhân sự' : (kind === 'wfh' ? opts.managerApprover : opts.approver) || 'Chưa đặt người duyệt. Liên hệ Phòng Nhân sự' }}</dd>
+          </div>
         </dl>
       </div>
 

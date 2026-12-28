@@ -42,12 +42,14 @@ const groups = computed(() => {
         <h2 :id="`${g.key}-h`" class="section__title">{{ g.title }}</h2>
         <div class="group">
           <dl class="kv">
-            <template v-for="r in g.rows" :key="r.label">
+            <div v-for="r in g.rows" :key="r.label" class="kv__row">
               <dt>{{ r.label }}</dt>
               <dd class="num">{{ money(r.amount) }}</dd>
-            </template>
-            <dt class="total">{{ g.total[0] }}</dt>
-            <dd class="total num">{{ money(g.total[1]) }}</dd>
+            </div>
+            <div class="kv__row">
+              <dt class="total">{{ g.total[0] }}</dt>
+              <dd class="total num">{{ money(g.total[1]) }}</dd>
+            </div>
           </dl>
         </div>
       </section>

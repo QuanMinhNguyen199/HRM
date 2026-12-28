@@ -25,13 +25,6 @@ const backTo = asApprover ? { name: 'manage-approvals' } : { name: 'requests' }
 const { data: r, error, loading, run } = useAsync(() => api.getRequest(route.params.id))
 // Người duyệt đã mở đơn này: bỏ dấu "chưa xem" ở màn Quản lý.
 if (asApprover) markSeen('approval', route.params.id)
-// Mở đơn đi cùng (cùng màn, khác mã đơn): tải lại theo mã mới.
-watch(() => route.params.id, (id, old) => {
-  if (!id || id === old) return
-  if (asApprover) markSeen('approval', id)
-  r.value = null
-  run()
-})
 
 // Kỳ nghỉ thiếu phép tách thành hai đơn (phép năm + không lương): đọc đơn đi cùng để biết trạng thái của nó.
 const pair = ref(null)
@@ -194,18 +187,18 @@ async function confirmDecide() {
       <section class="section" aria-labelledby="d-title">
         <h2 id="d-title" class="section__title">Nội dung</h2>
         <div class="group">
-          <dl class="kv kv--card">
-            <template v-for="[k, v] in details" :key="k">
+          <dl class="kv">
+            <div v-for="[k, v] in details" :key="k" class="kv__row">
               <dt>{{ k }}</dt>
               <dd>{{ v }}</dd>
-            </template>
+            </div>
             <!-- Có loại nghỉ không bắt buộc lý do (giấy chứng nhận bệnh viện, thai sản): để trống thì không hiện dòng này. -->
-            <template v-if="r.fields.reason">
+            <div v-if="r.fields.reason" class="kv__row">
               <dt>Lý do</dt>
               <dd class="pre">{{ r.fields.reason }}</dd>
-            </template>
+            </div>
             <!-- Không có dòng Người duyệt: Quá trình xử lý đã ghi vai trò và tên người duyệt, như các màn chi tiết khác (16/12/2026). -->
-            <template v-if="r.fields.pairId">
+            <div v-if="r.fields.pairId" class="kv__row">
               <dt>Đi cùng đơn</dt>
               <dd>
                 <RouterLink class="file-link" :to="{ name: route.name, params: { id: r.fields.pairId } }">
@@ -213,8 +206,8 @@ async function confirmDecide() {
                 </RouterLink>
                 <span class="pair-sub">{{ pairPart.replace(/^./, (c) => c.toUpperCase()) }} của cùng kỳ nghỉ<template v-if="pair?.status"> · {{ STATUS[pair.status]?.label }}</template></span>
               </dd>
-            </template>
-            <template v-if="r.fields.certificate">
+            </div>
+            <div v-if="r.fields.certificate" class="kv__row">
               <dt>Giấy chứng nhận</dt>
               <dd>
                 <a v-if="r.fields.certificate.url" class="file-link" :href="r.fields.certificate.url" target="_blank" rel="noopener">
@@ -222,7 +215,7 @@ async function confirmDecide() {
                 </a>
                 <template v-else>{{ r.fields.certificate.name }}</template>
               </dd>
-            </template>
+            </div>
           </dl>
         </div>
       </section>
@@ -298,7 +291,6 @@ async function confirmDecide() {
   margin-block-start: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--hairline);
 }
 .head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; margin-block-end: 4px; line-height: var(--lh-entity); }
-.kv--card { padding: 2px 12px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 14px; }
 .cancel { margin-block-start: 24px; }

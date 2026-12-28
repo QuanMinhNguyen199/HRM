@@ -17,7 +17,7 @@ import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
 import { nextThreeWeekdays, teamLeaveDays } from '@/lib/teamLeave.js'
 import { LUNCH_REMINDER_TITLE, lunchReminderBody, lunchReminderDue } from '@/lib/lunchReminder.js'
 
-const KEY = 'thg-demo-v42' // v42: phiếu ngày công báo sai mẫu là của tài khoản nhân viên thử. v41: bước đầu của hồ sơ ứng tuyển là Phòng Nhân sự thêm hồ sơ. v40: trưởng bộ phận và Ban Giám đốc không ghi chú khi xử lý hồ sơ ứng tuyển. v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
+const KEY = 'thg-demo-v43' // v43: Ban Giám đốc duyệt đơn của trưởng bộ phận, thêm đơn mẫu của trưởng phòng. v42: phiếu ngày công báo sai mẫu là của tài khoản nhân viên thử. v41: bước đầu của hồ sơ ứng tuyển là Phòng Nhân sự thêm hồ sơ. v40: trưởng bộ phận và Ban Giám đốc không ghi chú khi xử lý hồ sơ ứng tuyển. v39: Ban Giám đốc duyệt hồ sơ ứng tuyển, Phòng Nhân sự gửi thư. v37: loại nghỉ việc riêng có lương (personal) chỉ nghỉ cả ngày. v36: tạo lại sau lần v35 lưu nhầm dữ liệu cũ. v35: lịch sử đề nghị minh họa do Ban Giám đốc duyệt. v34: Ban Giám đốc duyệt đề nghị tuyển dụng, Phòng Nhân sự đăng tin. v33: CV mẫu để xem CV trong app. v32: đơn từ, chấm công, thông báo riêng từng tài khoản thử. v31: bỏ bước Ban Giám đốc duyệt đề nghị tuyển dụng. v30: số dư phép riêng từng tài khoản thử, nhân viên đã hết phép để thử tạm ứng. v29: ra ngoài chỉ xác nhận việc công ty. v28: ngày lễ dương lịch cố định 2026–2027. v27: Trang chủ chỉ hiện cơm trưa hôm nay. v26: cơm trưa tính từ 25/10. v25: cơm trưa xem theo kỳ lương. v24: cơm trưa, mục tiêu (Goal) và % KRA. v23: giới tính trong hồ sơ, đánh giá bỏ KRA và mục tiêu tự đặt. v22: bỏ phiếu khảo sát nghỉ việc. v21: bỏ câu trả lời khảo sát và đơn có chữ ký điền sẵn trong đơn mẫu, bỏ bước ghi kết quả phỏng vấn. v20: phỏng vấn nghỉ việc, phép thâm niên (trưởng bộ phận minh họa hơn 5 năm). v19: duyệt đơn sửa giờ là chốt giờ luôn. v18: Phòng Nhân sự duyệt đơn sửa giờ vào – ra, bỏ đơn đổi ca. v17: ngày lễ minh họa, kỳ nghỉ thiếu phép tách hai đơn. v16: bỏ tài khoản Kế toán, HR Executive làm luôn kế toán. v15: quyền theo tính năng, Ban Giám đốc quản lý nhân viên, không chấm công, duyệt cuối đề nghị tuyển dụng. v14: đơn xin nghỉ việc, tài khoản Ban Giám đốc và Kế toán, Quản lý dạng menu. v13: loại nghỉ "Nghỉ có phép", nghỉ nửa ngày thiếu giờ ra. v12: nghỉ nửa ngày theo buổi sáng/chiều. v11: chấm công toàn công ty, HR sửa giờ, nhắc chấm công. v10: v10: ca hành chính không kèm giờ. v9: giờ làm 8:00–9:00 đủ 9,5 tiếng, email ứng viên. v8: trưởng bộ phận chỉ gửi ý kiến, quỹ đi muộn. v7: hồ sơ ứng tuyển. v5–v6: loại nghỉ mới, phiếu lương, đánh giá theo cấp
 const SESSION_KEY = 'thg-demo-session'
 const memory = { pageImages: new Map(), drafts: new Map() } // ảnh trang PDF và bản nháp chỉ giữ trong bộ nhớ (quá lớn cho localStorage)
 
@@ -138,6 +138,13 @@ function demoNotify(recipients, kind, title, body, to, event) {
     state.notifications.unshift({ id, kind, title, body, to, recipient, read: false, at: nowIso() })
   }
 }
+// Người duyệt đơn của tài khoản đang dùng (như _request_approver trong api.py): quản lý trực tiếp, nhưng Ban Giám đốc
+// chỉ duyệt đơn của trưởng bộ phận. Nhân viên báo cáo thẳng cho Ban Giám đốc thì chưa có người duyệt.
+const isDirectorName = (name) => !!state.directory?.some((e) => e.name === name && e.roles.includes('director'))
+const lineApprover = () => (isDirectorName(state.me.reportsTo) && !can('manager') ? '' : state.me.reportsTo)
+function needApprover() {
+  if (!lineApprover() && isDirectorName(state.me.reportsTo)) throw new Error('Hồ sơ của bạn chưa có trưởng bộ phận để duyệt đơn. Nhờ Phòng Nhân sự gắn trưởng bộ phận rồi gửi lại.')
+}
 function requestWatchers(r) {
   const manager = dirOf(r.employeeId)?.reportsTo
   return [dirOf(manager)?.name ?? state.me.reportsTo ?? state.personas.manager?.name,
@@ -229,8 +236,8 @@ export async function getFormOptions() {
     leaveTypes: state.leaveTypes.filter((t) => t.role !== 'maternity' || isFemale()).map((t) => ({ name: t.name, role: t.role, remaining: t.allocated == null ? null : Math.max(0, balanceOf(t)) })),
     annual: annualSummary(),
     holidays: DEMO_HOLIDAYS,
-    approver: state.me.reportsTo,
-    managerApprover: state.me.reportsTo, // người duyệt Công tác / Làm từ xa (trưởng bộ phận trực tiếp)
+    approver: lineApprover(),
+    managerApprover: lineApprover(), // người duyệt Công tác / Làm từ xa (trưởng bộ phận trực tiếp)
   })
 }
 const isFemale = () => ['female', 'nữ'].includes((state.me.gender ?? '').toLowerCase())
@@ -248,12 +255,13 @@ export async function getRequest(id) {
   if (!r) throw new Error('Không tìm thấy đơn, có thể đơn đã bị xóa')
   // Bản minh họa dùng chung một bộ "đơn của tôi" cho mọi tài khoản thử, nên xét theo danh sách chứ không theo mã nhân viên.
   const mine = state.myRequests.includes(r)
-  return { ...requestOut(r), mine, canDecide: !mine && r.status === 'open' && decidesKind(r.kind) }
+  return { ...requestOut(r), mine, canDecide: !mine && r.status === 'open' && decides(r) }
 }
 export async function createRequest(kind, fields) {
   await delay(500, 800)
   if (!REQUEST_KINDS[kind]) throw new Error('Loại đơn không hợp lệ')
   if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm chưa gửi đơn trên app')
+  if (kind !== 'checkin') needApprover()
   if (kind === 'leave') checkLeave(fields)
   if (kind === 'leave' && fullDayOnly(state.leaveTypes.find((t) => t.name === fields.leaveType)?.role) && fields.halfDay) {
     throw new Error(`${fields.leaveType} chỉ nghỉ cả ngày, không nghỉ nửa ngày`)
@@ -312,7 +320,7 @@ function addRequest(kind, fields, announce = true) {
     designation: state.me.designation,
     status: 'open',
     createdAt: nowIso(),
-    approver: kind === 'checkin' ? 'Phòng Nhân sự' : state.me.reportsTo,
+    approver: kind === 'checkin' ? 'Phòng Nhân sự' : lineApprover(),
     fields,
     history: [{ at: nowIso(), by: state.me.name, action: 'submitted' }],
   }
@@ -325,6 +333,7 @@ function addRequest(kind, fields, announce = true) {
 export async function createLeaveSplit(fields) {
   await delay(500, 800)
   if (can('director')) throw new Error('Tài khoản Ban Giám đốc tạm chưa gửi đơn trên app')
+  needApprover()
   const t = state.leaveTypes.find((x) => x.name === fields.leaveType)
   const lwp = state.leaveTypes.find((x) => x.role === 'lwp')
   if (t?.role !== 'annual') throw new Error('Chỉ kỳ nghỉ phép năm mới tách được thành phép năm và nghỉ không lương')
@@ -395,14 +404,16 @@ export async function cancelRequest(id) {
 }
 
 // ---------- Quản lý ----------
-// Đơn sửa giờ vào – ra do Phòng Nhân sự (quyền attendance.company) duyệt, các đơn khác do trưởng bộ phận (14/12/2026).
-const decidesKind = (kind) => (kind === 'checkin' ? perm('attendance.company') : can('manager'))
+// Đơn sửa giờ vào – ra do Phòng Nhân sự (quyền attendance.company) duyệt, các đơn khác do trưởng bộ phận (14/12/2026),
+// đơn của trưởng bộ phận do Ban Giám đốc (28/12/2026).
+const decidesKind = (kind) => (kind === 'checkin' ? perm('attendance.company') : can('manager') || can('director'))
 // Đơn sửa giờ: Phòng Nhân sự duyệt cả công ty. Đơn khác: chỉ đơn mà người này là người duyệt (đơn của người báo cáo trực
 // tiếp), để đơn của tài khoản thử khác (vd. Phòng Nhân sự, duyệt bởi quản lý riêng) không lọt vào (23/12/2026).
-const approvalRows = () => state.approvals.filter((r) => decidesKind(r.kind) && (r.kind === 'checkin' || r.approver === state.me.name))
+const decides = (r) => decidesKind(r.kind) && (r.kind === 'checkin' || r.approver === state.me.name)
+const approvalRows = () => state.approvals.filter(decides)
 export async function listApprovals() {
   await delay()
-  if (!can('manager') && !perm('attendance.company')) throw new Error('Bạn không có quyền làm việc này')
+  if (!can('manager') && !can('director') && !perm('attendance.company')) throw new Error('Bạn không có quyền làm việc này')
   const sorted = [...approvalRows()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   return clone({ pending: sorted.filter((r) => r.status === 'open'), processed: sorted.filter((r) => r.status !== 'open') })
 }
@@ -411,6 +422,7 @@ export async function decideRequest(id, decision, note = '') {
   const r = state.approvals.find((x) => x.id === id)
   if (!r) throw new Error('Không tìm thấy đơn')
   if (!decidesKind(r.kind)) throw new Error(r.kind === 'checkin' ? 'Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt' : 'Bạn không có quyền làm việc này')
+  if (!decides(r)) throw new Error('Đơn này không chờ bạn duyệt')
   if (r.status !== 'open') throw new Error('Đơn này đã được xử lý')
   if (decision === 'rejected' && !note.trim()) throw new Error('Nhập lý do từ chối để người gửi biết cần sửa gì')
   // Đơn sửa giờ: duyệt là sửa giờ luôn, theo đúng giờ và lý do trong đơn; Phòng Nhân sự không nhập giờ (28/12/2026).
@@ -1908,7 +1920,9 @@ const ROLE_KEYS = APP_ROLES.map((r) => r.key)
 const byName = (a, b) => a.name.localeCompare(b.name, 'vi')
 function effectiveRoles(e) {
   const roles = new Set(['employee', ...e.roles])
-  if (hasReportsOf(e.id)) roles.add('manager')
+  // Bản minh họa: Ban Giám đốc có người báo cáo vẫn không thành trưởng bộ phận, vì dữ liệu Bộ phận, Đánh giá mẫu là của
+  // một trưởng bộ phận cụ thể. Mục Duyệt đơn đi theo vai trò Ban Giám đốc.
+  if (hasReportsOf(e.id) && !roles.has('director')) roles.add('manager')
   return ['employee', ...ROLE_KEYS.filter((k) => roles.has(k))]
 }
 const empRow = (e) => ({ id: e.id, name: e.name, designation: e.designation, department: e.department, roles: e.roles, hasReports: hasReportsOf(e.id), hasUser: e.hasUser })

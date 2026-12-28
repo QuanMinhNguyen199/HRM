@@ -10,8 +10,9 @@ LABEL = {
 
 
 def request_recipients(doc):
-    from thg_mobile.api import _manager_user, _perm_users
-    users = {_manager_user(doc.employee)}
+    from thg_mobile.api import _line_manager, _perm_users
+    # Ban Giám đốc chỉ nhận đơn của trưởng bộ phận, không nhận đơn của nhân viên (28/12/2026).
+    users = {_line_manager(doc.employee)}
     if doc.doctype == "THG Checkin Correction":
         users.update(_perm_users("attendance.company"))
     elif doc.doctype == "Leave Application":
@@ -123,13 +124,13 @@ def on_requisition_update(doc, method=None):
 
 
 def pending_approval_names(kind, user, employee, roles, company_attendance):
-    from thg_mobile.api import KINDS
+    from thg_mobile.api import KINDS, _decides_requests
 
     filters = {"docstatus": 0, "status": "Open", "employee": ["!=", employee or ""]}
     if kind == "checkin":
         if not company_attendance:
             return []
-    elif "manager" not in roles:
+    elif not _decides_requests(roles):
         return []
     elif kind == "wfh":
         reports = frappe.get_all("Employee", filters={"reports_to": employee}, pluck="name") if employee else []

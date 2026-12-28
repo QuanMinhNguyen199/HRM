@@ -15,7 +15,7 @@ import AttendanceBoard from '@/components/AttendanceBoard.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { isTodo } from '@/lib/applicants.js'
 import { api } from '@/api/index.js'
-import { hasRole, can, canRequestHiring, toast } from '@/stores/session.js'
+import { hasRole, can, canRequestHiring, decidesRequests, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { REQUEST_KINDS, requestParts } from '@/lib/requests.js'
 import { relativeTime, fmtDate } from '@/lib/dates.js'
@@ -32,17 +32,17 @@ const isManager = hasRole('manager')
 // Ai duyệt đề nghị tuyển dụng: người có quyền requisitions.decide (Ban Giám đốc, 24/12/2026).
 const reqDecider = can('requisitions.decide')
 const showApplicants = isManager || can('applicants.manage') || can('applicants.decide')
-const SECTION_TITLES = { approvals: isManager ? 'Duyệt đơn' : 'Duyệt sửa giờ', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
+const SECTION_TITLES = { approvals: decidesRequests() ? 'Duyệt đơn' : 'Duyệt sửa giờ', team: 'Bộ phận', appraisal: 'Đánh giá', attendance: 'Chấm công công ty', hiring: 'Tuyển dụng' }
 const tab = computed(() => route.meta.section)
 // Chấm công toàn công ty: nút tải Excel nằm ở thanh trên, trạng thái lấy từ bảng chấm công (tháng, bộ phận đang lọc).
 const board = ref(null)
 const is = (s) => tab.value === s
 
 // Chỉ tải dữ liệu của mục đang mở.
-// Duyệt đơn: trưởng bộ phận duyệt đơn của nhóm; Phòng Nhân sự (quyền attendance.company) duyệt đơn sửa giờ vào – ra
+// Duyệt đơn: trưởng bộ phận duyệt đơn của nhóm, Ban Giám đốc duyệt đơn của trưởng bộ phận (28/12/2026); Phòng Nhân sự (quyền attendance.company) duyệt đơn sửa giờ vào – ra
 // của toàn công ty (14/12/2026).
 const hrApprover = can('attendance.company')
-const approvals = useAsync(() => ((isManager || hrApprover) && is('approvals') ? api.listApprovals() : null))
+const approvals = useAsync(() => ((decidesRequests() || hrApprover) && is('approvals') ? api.listApprovals() : null))
 const team = useAsync(() => (isManager && is('team') ? api.getTeam() : null))
 const teamAppraisal = useAsync(() => (isManager && is('appraisal') ? api.getTeamAppraisals() : null))
 // Nhóm theo việc của người quản lý: cần nhận xét trước, rồi đã nhận xét, cuối cùng là người chưa vào kỳ.

@@ -4,7 +4,7 @@ import { FEATURES } from '@/lib/features.js'
 // và quyền theo tính năng. Quyền mặc định đi theo vai trò; bật hoặc tắt riêng thì lưu thành ngoại lệ của người đó.
 // Đổi xong bấm Lưu, xem lại danh sách thay đổi rồi mới ghi, vì mỗi công tắc là một quyền thật trên Frappe HR.
 import { computed, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ChevronDown, CircleAlert, Info, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
@@ -144,12 +144,14 @@ async function save() {
 const leaveSheet = ref(null)
 let pending = null
 let allowLeave = false
-onBeforeRouteLeave((to) => {
+function askBeforeLeave(to) {
   if (allowLeave || !dirty.value) return true
   pending = to
   leaveSheet.value?.open()
   return false
-})
+}
+onBeforeRouteLeave(askBeforeLeave)
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || askBeforeLeave(to)) // sang nhân viên khác
 function discard() {
   allowLeave = true
   leaveSheet.value?.close()

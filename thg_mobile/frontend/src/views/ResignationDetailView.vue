@@ -7,6 +7,7 @@ import { computed, nextTick, ref } from 'vue'
 import { CircleAlert, ChevronRight, FileText, LoaderCircle } from '@/lib/icons.js'
 import ProcessTimeline from '@/components/ProcessTimeline.vue'
 import AppBar from '@/components/AppBar.vue'
+import KvValue from '@/components/KvValue.vue'
 import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -208,10 +209,10 @@ async function saveSchedule() {
         <h2 id="d-title" class="section__title">Thông tin</h2>
         <div class="group">
           <dl class="kv">
-            <template v-for="[k, v] in details" :key="k">
+            <div v-for="[k, v] in details" :key="k" class="kv__row">
               <dt>{{ k }}</dt>
               <dd class="num">{{ v }}</dd>
-            </template>
+            </div>
           </dl>
         </div>
       </section>
@@ -278,12 +279,14 @@ async function saveSchedule() {
         <h2 id="x-title" class="section__title">Phỏng vấn nghỉ việc</h2>
         <div class="group">
           <dl class="kv">
-            <dt>Trạng thái</dt>
-            <dd><StatusChip :tone="exitStatus.tone" :label="exitStatus.label" /></dd>
-            <template v-for="[k, v] in exitRows" :key="k">
+            <div class="kv__row">
+              <dt>Trạng thái</dt>
+              <dd><StatusChip :tone="exitStatus.tone" :label="exitStatus.label" /></dd>
+            </div>
+            <div v-for="[k, v] in exitRows" :key="k" class="kv__row">
               <dt>{{ k }}</dt>
-              <dd class="num exit-val">{{ v }}</dd>
-            </template>
+              <dd><KvValue :value="v" /></dd>
+            </div>
           </dl>
         </div>
       </section>
@@ -402,7 +405,6 @@ async function saveSchedule() {
 .sig-card { margin: 0; justify-items: start; gap: 8px; }
 .sig-img { display: block; max-inline-size: 100%; max-block-size: 120px; inline-size: auto; block-size: auto; }
 .sheet-lead { margin-block-end: 16px; }
-.exit-val { overflow-wrap: anywhere; }
 .is-empty { color: var(--text-3); }
 
 .clear { inline-size: 100%; text-align: start; font: inherit; color: inherit; background: none; border: 0; }

@@ -363,11 +363,9 @@ def get_leave_balances():
 
 @frappe.whitelist()
 def get_form_options():
-    from hrms.hr.doctype.leave_application.leave_application import get_leave_approver
-
     me = _employee()
     balances = get_leave_balances()
-    approver = get_leave_approver(me)
+    approver = _request_approver(me)
     include = set(frappe.get_all("Leave Type", filters={"include_holiday": 1}, pluck="name"))
     # Ngày nghỉ trong Holiday List của người gửi (ngày lễ, và cuối tuần nếu danh sách có ghi), để form đếm số ngày nghỉ
     # giống Frappe HR. Từ 31 ngày trước (được gửi đơn đột xuất, đơn sau khi nghỉ) tới hết năm sau.
@@ -384,13 +382,57 @@ def get_form_options():
         "annual": _annual_info(me, balances),
         "approver": _user_name(approver),
         # Attendance Request không có người duyệt riêng: trưởng bộ phận trực tiếp duyệt (_approver_user).
-        "managerApprover": _user_name(_manager_user(me)),
+        "managerApprover": _user_name(_line_manager(me)),
     }
 
 
 def _manager_user(employee):
     manager = frappe.db.get_value("Employee", employee, "reports_to")
     return frappe.db.get_value("Employee", manager, "user_id") if manager else None
+
+
+# ---- Ai duyệt đơn (người dùng chốt 28/12/2026): Ban Giám đốc duyệt đơn của trưởng bộ phận, không duyệt đơn của nhân
+# viên. Đơn của nhân viên do trưởng bộ phận duyệt. Đơn sửa giờ vào – ra vẫn do Phòng Nhân sự duyệt.
+def _is_director(user):
+    return bool(user and DIRECTOR_ROLES & set(frappe.get_roles(user)))
+
+
+def _is_head(employee):
+    """Trưởng bộ phận trên app: có người báo cáo trực tiếp, hoặc giữ role duyệt đơn (như _roles)."""
+    user = frappe.db.get_value("Employee", employee, "user_id")
+    return bool(user) and "manager" in _roles(user)
+
+
+def _decides_requests(roles):
+    """Ai có mục Duyệt đơn (trừ đơn sửa giờ, theo quyền attendance.company)."""
+    return "manager" in roles or "director" in roles
+
+
+def _line_manager(employee):
+    """Người quản lý trực tiếp với vai trò người duyệt: bỏ Ban Giám đốc nếu người gửi không phải trưởng bộ phận."""
+    manager = _manager_user(employee)
+    return None if _is_director(manager) and not _is_head(employee) else manager
+
+
+def _request_approver(employee):
+    """Người duyệt đơn nghỉ và đơn làm thêm giờ. Mặc định theo Frappe HR (Leave Approver của nhân viên hoặc bộ phận), trừ:
+    - trưởng bộ phận báo cáo cho Ban Giám đốc: Ban Giám đốc duyệt, kể cả khi bộ phận đặt chính người đó làm người duyệt;
+    - nhân viên mà Frappe HR trỏ tới Ban Giám đốc: chuyển về trưởng bộ phận, không có thì trả None."""
+    from hrms.hr.doctype.leave_application.leave_application import get_leave_approver
+
+    default = get_leave_approver(employee)
+    manager = _line_manager(employee)
+    if _is_head(employee):
+        own = frappe.db.get_value("Employee", employee, "user_id")
+        return manager if manager and (_is_director(manager) or not default or default == own) else default
+    return manager if _is_director(default) else default
+
+
+def _need_approver(employee, approver):
+    """Nhân viên chỉ còn Ban Giám đốc ở trên: báo ngay lúc gửi, không để đơn nằm chờ mà không ai duyệt."""
+    if not approver and _is_director(_manager_user(employee)):
+        frappe.throw(_("Hồ sơ của bạn chưa có trưởng bộ phận để duyệt đơn. Nhờ Phòng Nhân sự gắn trưởng bộ phận rồi gửi lại."))
+    return approver
 
 
 # Nhãn ghi vào đầu mô tả đơn, theo cách gọi của quy trình Leave Advance, để Phòng Nhân sự đọc được trên Frappe.
@@ -583,7 +625,7 @@ def _approver_role(kind, approver):
         return "hr"
     if not approver:
         return ""
-    return "director" if DIRECTOR_ROLES & set(frappe.get_roles(approver)) else "manager"
+    return "director" if _is_director(approver) else "manager"
 
 
 def _can_decide(kind, doc, status, approver, me):
@@ -655,8 +697,6 @@ def get_request(name):
 
 def _leave_doc(me, f, extra_tags=()):
     """Leave Application chưa lưu, đã áp chính sách nghỉ phép (nhãn, nửa ngày, buổi nghỉ)."""
-    from hrms.hr.doctype.leave_application.leave_application import get_leave_approver
-
     leave_type, tags = _leave_policy(me, f)
     tags = [*extra_tags, *tags]
     prefix = " ".join(tags) + (" " if tags else "")
@@ -680,7 +720,7 @@ def _leave_doc(me, f, extra_tags=()):
         "doctype": "Leave Application", "employee": me, "leave_type": f["leaveType"],
         "from_date": f["from"], "to_date": f["to"], "half_day": cint(half),
         "half_day_date": half_date if half else None, "description": prefix + f.get("reason", ""),
-        "leave_approver": get_leave_approver(me), "status": "Open",
+        "leave_approver": _need_approver(me, _request_approver(me)), "status": "Open",
     }
     if half:
         # Buổi nghỉ bắt buộc và lưu vào trường riêng, không ghi vào mô tả (quy định 11/12/2026).
@@ -694,8 +734,6 @@ def _leave_doc(me, f, extra_tags=()):
 
 @frappe.whitelist()
 def create_request(kind, fields):
-    from hrms.hr.doctype.leave_application.leave_application import get_leave_approver
-
     if kind not in KINDS:
         frappe.throw(_("Loại đơn không hợp lệ"))
     _require_files_requests()
@@ -707,13 +745,14 @@ def create_request(kind, fields):
     if kind == "leave":
         doc = _leave_doc(me, f)
     elif kind == "wfh":
+        _need_approver(me, _line_manager(me))
         doc = frappe.get_doc({
             "doctype": "Attendance Request", "employee": me, "from_date": f["from"], "to_date": f["to"],
             "reason": f["reasonType"], "explanation": f.get("reason", ""),
         })
     else:
         # Đơn sửa giờ chưa gán người duyệt: Phòng Nhân sự duyệt, người bấm duyệt được ghi vào approver lúc quyết định.
-        approver = None if _hr_decides(kind) else get_leave_approver(me)
+        approver = None if _hr_decides(kind) else _need_approver(me, _request_approver(me))
         base = {"employee": me, "approver": approver, "status": "Open", "reason": f.get("reason", ""), "date": f["date"]}
         if kind == "checkin":
             # Phòng Nhân sự chỉ duyệt, không điền giờ (28/12/2026), nên đơn phải đủ giờ ngay khi gửi.
@@ -891,7 +930,7 @@ def list_approvals():
 
     roles, perms = _roles(), _perms()
     hr = "attendance.company" in perms
-    if "manager" not in roles and not hr:
+    if not _decides_requests(roles) and not hr:
         frappe.throw(_("Bạn không có quyền làm việc này"), frappe.PermissionError)
     user = frappe.session.user
     me = _employee(required=False)
@@ -906,7 +945,7 @@ def list_approvals():
             others = {"employee": ["!=", me or ""]}
             names = frappe.get_all(doctype, filters={**others, "status": ["in", ["Approved", "Rejected"]]}, pluck="name",
                                    order_by="modified desc", limit=50)
-        elif "manager" not in roles:
+        elif not _decides_requests(roles):
             continue
         elif kind == "wfh":
             reportees = frappe.get_all("Employee", filters={"reports_to": me}, pluck="name") if me else []
@@ -935,7 +974,8 @@ def decide_request(name, decision, note=""):
         if doc.employee == _employee(required=False):
             frappe.throw(_("Không tự duyệt đơn của mình. Nhờ người khác trong Phòng Nhân sự duyệt."))
     else:
-        _require("manager")
+        if not _decides_requests(_roles()):
+            frappe.throw(_("Bạn không có quyền làm việc này"), frappe.PermissionError)
         if _approver_user(kind, doc) != frappe.session.user:
             frappe.throw(_("Đơn này không chờ bạn duyệt"), frappe.PermissionError)
     if _status(KINDS[kind], doc) != "open":
@@ -2429,7 +2469,7 @@ def get_home():
         "today": next((a for a in att if a["date"] == today), None),
         "attendanceTracked": _employee() not in _untracked([_employee()]),
         "upcomingLeave": upcoming[0] if upcoming else None,
-        "approvalsPending": len(list_approvals()["pending"]) if "manager" in roles or "attendance.company" in _perms() else 0,
+        "approvalsPending": len(list_approvals()["pending"]) if _decides_requests(roles) or "attendance.company" in _perms() else 0,
         # Đề nghị chờ người có quyền requisitions.decide (Ban Giám đốc, 24/12/2026) duyệt.
         "requisitionsPending": frappe.db.count("Job Requisition", {"status": ["in", ["Pending", "On Hold"]]}) if "requisitions.decide" in _perms() else 0,
         # Phòng Nhân sự: hồ sơ chờ sàng lọc, chờ mời phỏng vấn, chờ gửi thư từ chối. Ban Giám đốc: hồ sơ chờ duyệt (25/12/2026).
