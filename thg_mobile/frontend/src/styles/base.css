@@ -490,6 +490,15 @@ a.item:active { background: var(--interactive-hover); }
 }
 @media (forced-colors: active) { .alert-dot { background: CanvasText; } }
 
+/* Tiêu đề của mục mở/thu gọn: mũi tên Phosphor đứng trước chữ (phải = đang gọn, xuống = đang mở), thay tam giác mặc định
+   của trình duyệt (người dùng 28/12/2026). <summary class="disclose"><ChevronDown class="disclose__chev" />…</summary> */
+.disclose { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; list-style: none; }
+.disclose::-webkit-details-marker { display: none; }
+.disclose:focus-visible { outline: 3px solid var(--brand-red-ui); outline-offset: 2px; }
+.disclose__chev { flex: none; block-size: 1lh; transform: rotate(-90deg); transition: transform var(--dur) var(--ease-out); }
+details[open] > .disclose > .disclose__chev { transform: none; }
+@media (prefers-reduced-motion: reduce) { .disclose__chev { transition: none; } }
+
 /* Dòng thông tin có icon thay nhãn (bộ phận, địa điểm, giờ vào/ra). Icon cùng màu chữ phụ, nhãn ẩn cho trình đọc màn hình. */
 .icon-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
 .icon-facts > span { display: inline-flex; align-items: center; gap: 5px; min-inline-size: 0; }

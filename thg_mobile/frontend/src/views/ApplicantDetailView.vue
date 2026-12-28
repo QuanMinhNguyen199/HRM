@@ -6,7 +6,7 @@
 // Mỗi bước một người, thanh dưới chỉ hiện nút của người đang giữ bước đó. Không bước nào có ghi chú.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ChevronRight, CircleAlert, FileText, LoaderCircle } from '@/lib/icons.js'
+import { ChevronDown, ChevronRight, CircleAlert, FileText, LoaderCircle } from '@/lib/icons.js'
 import ProcessTimeline from '@/components/ProcessTimeline.vue'
 import AppBar from '@/components/AppBar.vue'
 import SlotPicker from '@/components/SlotPicker.vue'
@@ -301,9 +301,12 @@ async function confirmDecide() {
     </template>
     <p v-if="sendError" class="field__error send-error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ sendError }}</p>
     <details v-if="d.mail && a" class="mail" :open="previewOpen" @toggle="onPreviewToggle">
-      <summary class="mail__sum">
-        Xem email gửi ứng viên
-        <span v-if="a.email" class="meta mail__to">{{ a.email }}</span>
+      <summary class="disclose mail__sum">
+        <ChevronDown :size="16" class="disclose__chev" aria-hidden="true" />
+        <span class="mail__head">
+          Xem email gửi ứng viên
+          <span v-if="a.email" class="meta mail__to">{{ a.email }}</span>
+        </span>
       </summary>
       <div class="mail__body" aria-live="polite">
         <p v-if="!canPreview" class="meta">Nhập thời gian và địa điểm để xem thư mời.</p>
@@ -335,8 +338,9 @@ async function confirmDecide() {
 .send-error { margin-block-end: 12px; }
 .aside { padding: 8px 4px 0; }
 .mail { margin-block-start: 4px; border-radius: var(--r-inner); background: var(--surface); }
-.mail__sum { padding: 12px 16px; min-block-size: var(--target-size); font-weight: 600; cursor: pointer; }
-.mail__to { display: block; font-weight: 400; padding-inline-start: 1.1em; overflow-wrap: anywhere; }
+.mail__sum { padding: 12px 16px; min-block-size: var(--target-size); font-weight: 600; border-radius: inherit; }
+.mail__head { min-inline-size: 0; }
+.mail__to { display: block; font-weight: 400; overflow-wrap: anywhere; }
 .mail__body { padding: 0 16px 14px; display: grid; gap: 8px; }
 .mail__subject { font-weight: 600; }
 .mail__text { color: var(--text-2); }

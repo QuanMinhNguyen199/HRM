@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronRight, ClipboardCheck, MessageSquareQuote } from '@/lib/icons.js'
+import { ChevronDown, ChevronRight, ClipboardCheck, MessageSquareQuote } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import GoalBoard from '@/components/GoalBoard.vue'
@@ -97,7 +97,7 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
               <figcaption class="meta">Nhận xét {{ i + 1 }} · {{ relativeTime(f.at) }}</figcaption>
               <blockquote class="fb__text">{{ f.comment }}</blockquote>
               <details class="fb__detail">
-                <summary class="fb__sum">Điểm từng tiêu chí</summary>
+                <summary class="disclose fb__sum"><ChevronDown :size="16" class="disclose__chev" aria-hidden="true" />Điểm từng tiêu chí</summary>
                 <table class="fb__table">
                   <caption class="visually-hidden">Điểm từng tiêu chí của nhận xét {{ i + 1 }}</caption>
                   <tbody>
@@ -143,7 +143,7 @@ const criteriaTitles = computed(() => mine.value?.template.criteria.map((c) => c
 .fb + .fb { border-block-start: 1px solid var(--hairline); }
 .fb__text { margin: 4px 0 0; font-size: var(--fs-body); line-height: var(--lh-body); }
 .fb__detail { margin-block-start: 4px; }
-.fb__sum { display: list-item; padding-block: 13px; min-block-size: 48px; font-size: var(--fs-label); font-weight: 600; color: var(--text-2); cursor: pointer; }
+.fb__sum { padding-block: 13px; min-block-size: 48px; font-size: var(--fs-label); font-weight: 600; color: var(--text-2); }
 .fb__table { inline-size: 100%; border-collapse: collapse; }
 .fb__table th { text-align: start; font-weight: 400; padding: 8px 12px 8px 0; line-height: var(--lh-row); }
 .fb__table td { text-align: end; font-weight: 600; padding-block: 8px; white-space: nowrap; vertical-align: top; }
