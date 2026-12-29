@@ -26,13 +26,12 @@ const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(displ
 const SCHEME_OPTIONS = [{ value: 'system', label: 'Theo máy' }, { value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }]
 const scheme = computed({ get: () => colorScheme.value, set: setColorScheme })
 
-// Nhãn vai trò dùng chung (lib/permissions.js) cộng vai trò mặc định Nhân viên. Vai trò không có nhãn thì bỏ qua,
-// để dòng vai trò không có dấu phẩy thừa. Có vai trò khác thì bỏ "Nhân viên" (ai cũng là nhân viên).
-const ROLE_TEXT = { employee: 'Nhân viên', ...ROLE_LABEL }
-const roleLine = computed(() => {
-  const names = (me.value?.roles ?? []).map((r) => ROLE_TEXT[r]).filter(Boolean)
-  const others = names.filter((n) => n !== ROLE_TEXT.employee)
-  return (others.length ? others : names).join(', ')
+// Chức vụ là cấp bậc, không phải chức danh công việc (người dùng chốt 29/12/2026). Phòng Nhân sự và Kế toán là phòng,
+// không phải cấp, nên ai không thuộc Ban Giám đốc hay trưởng bộ phận đều ghi "Nhân viên". Trùng tên team thì không lặp lại.
+const level = computed(() => {
+  const roles = me.value?.roles ?? []
+  const label = ROLE_LABEL[['director', 'manager'].find((r) => roles.includes(r))] ?? 'Nhân viên'
+  return label === me.value?.department ? '' : label
 })
 
 async function logout() {
@@ -60,14 +59,14 @@ async function resetDemo() {
 <template>
   <AppBar title="Cá nhân" large />
   <main id="main" class="page page--with-tabs">
-    <!-- Thẻ của bạn là lối vào Hồ sơ nhân viên (16/12/2026): thay cho dòng "Hồ sơ nhân viên" lặp lại tên, chức danh. -->
+    <!-- Thẻ của bạn là lối vào Hồ sơ nhân viên (16/12/2026): thay cho dòng "Hồ sơ nhân viên" lặp lại tên, chức danh.
+         Ba dòng theo cách gọi của THG: tên, team, mã nhân sự · chức vụ (người dùng chốt 29/12/2026). -->
     <RouterLink v-if="me" :to="{ name: 'employee' }" class="me">
       <span class="avatar avatar--xl" aria-hidden="true">{{ initials(me.name) }}</span>
       <span class="me__body">
         <span class="me__name">{{ me.name }}</span>
-        <span class="me__sub">{{ me.designation }}</span>
-        <span class="me__dept">{{ me.department }}</span>
-        <span class="meta num">{{ me.id }}<template v-if="roleLine"> · {{ roleLine }}</template></span>
+        <span v-if="me.department" class="me__sub">{{ me.department }}</span>
+        <span class="meta num">{{ [me.id, level].filter(Boolean).join(' · ') }}</span>
         <span class="visually-hidden">. Xem hồ sơ nhân viên</span>
       </span>
       <ChevronRight :size="20" class="row__chev me__chev" aria-hidden="true" />
@@ -161,7 +160,6 @@ async function resetDemo() {
 .me__chev { flex: none; }
 .me__name { font-size: var(--fs-entity); font-weight: 600; line-height: var(--lh-entity); }
 .me__sub { font-weight: 500; }
-.me__dept { color: var(--text-2); font-size: var(--fs-secondary); line-height: var(--lh-secondary); }
 @container page (inline-size < 15em) { .me { flex-direction: column; align-items: start; } }
 .row--btn { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .foot { text-align: center; padding-block: 8px; }

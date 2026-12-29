@@ -223,7 +223,7 @@ Nhãn dùng trong file:
 
 ### Cá nhân và Hồ sơ
 
-Khối xám chứa avatar chữ cái cỡ vừa (56px ở cỡ chữ mặc định), tên, chức danh, bộ phận và mã nhân viên. Không dùng ảnh chân dung lớn.
+Khối xám chứa avatar chữ cái cỡ vừa (56px ở cỡ chữ mặc định). Thẻ ở tab Cá nhân có ba dòng: tên, team (Department), mã nhân sự · chức vụ (người dùng chốt 29/12/2026). Chức vụ là cấp bậc: Ban Giám đốc, Trưởng bộ phận, còn lại là Nhân viên; trùng tên team thì bỏ. Màn Hồ sơ ghi tên, chức danh, bộ phận; mã nằm ở mục Công việc. Không dùng ảnh chân dung lớn.
 
 ### Đánh giá
 
@@ -356,9 +356,9 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
 ### Quản lý → Nhân viên (Ban Giám đốc, 14/12/2026)
 
 - **Danh sách** (`EmployeeAdminListView.vue`): ô tìm (icon kính lúp trong ô, nhãn hiện) và chọn bộ phận, xếp hai cột khi đủ rộng, một cột dưới 26em. Bộ lọc nằm trong URL (`q`, `bp`) nên quay lại vẫn giữ. Dòng meta "16 nhân viên đang làm việc" hoặc "3 trên 16 nhân viên khớp bộ lọc". Nhóm theo bộ phận, mỗi nhóm một `.group` hàng `.item`: avatar, tên, chức danh, dòng meta là vai trò. Ai cũng là Nhân viên nên người chỉ có vai trò đó không có dòng meta, người có vai trò khác nổi lên. Người chưa có User ghi "Chưa có tài khoản đăng nhập".
-- **Chi tiết** (`EmployeeAdminView.vue`): thẻ đầu (avatar, tên, chức danh, bộ phận · mã), rồi ba mục: Vai trò trên app (công tắc từng vai trò, dòng phụ là mô tả hoặc lý do khóa), Bộ phận và người quản lý (hai `select` trong `form-card`), Quyền theo tính năng (công tắc từng quyền, dòng phụ là nguồn: "Có theo vai trò …", "Bật riêng cho người này", "Tắt riêng cho người này"; không có theo vai trò thì để trống). Bật vai trò Ban Giám đốc hiện `notice--info` "không bị chấm công".
+- **Chi tiết** (`EmployeeAdminView.vue`): thẻ đầu (avatar, tên, chức danh, bộ phận · mã, dòng "Vai trò: …" chỉ để xem vì vai trò gán trong Frappe Desk, người dùng chốt 29/12/2026), rồi hai mục: Bộ phận và người quản lý (hai `select` trong `form-card`, không có tiêu đề mục vì lặp lại nhãn ô, người dùng chốt 29/12/2026), Quyền theo tính năng (công tắc từng quyền, dòng phụ là nguồn: "Có theo vai trò …", "Bật riêng cho người này", "Tắt riêng cho người này"; không có theo vai trò thì để trống).
 - Công tắc dùng chung `.toggle-switch` (chuyển từ `ReminderSetting.vue` sang `base.css`; không đặt tên `.switch` vì `Segmented` ở Tin tức và Tuyển dụng đã dùng class đó để canh lề, trùng tên làm vỡ hai thanh chọn này). Cả dòng là vùng chạm vì nhãn gắn với công tắc.
-- Thanh hành động chỉ hiện khi có thay đổi: "Hoàn tác" (phụ) và "Lưu thay đổi" (chính). Lưu mở sheet liệt kê thay đổi bằng kết quả ("Thêm vai trò Phòng Nhân sự", "Bật quyền …", "Quản lý trực tiếp: A → B", tên giữ một dòng) rồi mới ghi. Rời màn khi chưa lưu thì hỏi "Bỏ thay đổi chưa lưu?".
+- Thanh hành động chỉ hiện khi có thay đổi: "Hoàn tác" (phụ) và "Lưu thay đổi" (chính). Lưu mở sheet liệt kê thay đổi bằng kết quả ("Bật quyền …", "Quản lý trực tiếp: A → B", tên giữ một dòng) rồi mới ghi. Rời màn khi chưa lưu thì hỏi "Bỏ thay đổi chưa lưu?".
 
 ### Ban Giám đốc: chỉ quản lý (14/12/2026)
 

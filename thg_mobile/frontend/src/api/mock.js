@@ -1996,7 +1996,7 @@ export async function decideApplicant(id, decision, interview = null, reviewer =
 }
 
 // ---------- Quản lý nhân viên (Ban Giám đốc, 14/12/2026) ----------
-// Gắn vai trò, đổi người quản lý trực tiếp, đổi bộ phận, bật/tắt riêng từng quyền. Giống api.py (update_employee_admin).
+// Đổi người quản lý trực tiếp, đổi bộ phận, bật/tắt riêng từng quyền; vai trò chỉ đọc. Giống api.py (update_employee_admin).
 const ROLE_KEYS = APP_ROLES.map((r) => r.key)
 const byName = (a, b) => a.name.localeCompare(b.name, 'vi')
 function effectiveRoles(e) {
@@ -2044,11 +2044,7 @@ export async function updateEmployeeAdmin(id, changes = {}) {
   if (!e) throw new Error('Không tìm thấy nhân viên này')
   const self = e.id === state.me.id
   const next = structuredClone(e)
-  if (changes.roles) {
-    if (!e.hasUser) throw new Error('Nhân viên này chưa có tài khoản đăng nhập. Nhờ quản trị Frappe tạo User rồi gắn vai trò.')
-    next.roles = ROLE_KEYS.filter((k) => changes.roles.includes(k))
-    if (self && e.roles.includes('director') && !next.roles.includes('director')) throw new Error('Bạn không tự gỡ vai trò Ban Giám đốc của mình được')
-  }
+  if ('roles' in changes) throw new Error('Vai trò chỉ đổi được trong Frappe Desk. Nhờ quản trị Frappe.')
   if ('reportsTo' in changes) {
     let m = changes.reportsTo || ''
     const seen = new Set()

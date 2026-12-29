@@ -1,11 +1,10 @@
 <script setup>
-import { FEATURES } from '@/lib/features.js'
-// Quản lý → Nhân viên → một người (Ban Giám đốc, 14/12/2026): vai trò trên app, bộ phận, người quản lý trực tiếp
-// và quyền theo tính năng. Quyền mặc định đi theo vai trò; bật hoặc tắt riêng thì lưu thành ngoại lệ của người đó.
-// Đổi xong bấm Lưu, xem lại danh sách thay đổi rồi mới ghi, vì mỗi công tắc là một quyền thật trên Frappe HR.
+// Quản lý → Nhân viên → một người (Ban Giám đốc, 14/12/2026): bộ phận, người quản lý trực tiếp và quyền
+// theo tính năng. Quyền mặc định đi theo vai trò; bật hoặc tắt riêng thì lưu thành ngoại lệ của người đó.
+// Vai trò chỉ để xem, gán trong Frappe Desk (người dùng chốt 29/12/2026). Bấm Lưu thì xem lại thay đổi rồi mới ghi.
 import { computed, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ChevronDown, CircleAlert, Info, LoaderCircle } from '@/lib/icons.js'
+import { ChevronDown, CircleAlert, LoaderCircle } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
@@ -13,42 +12,30 @@ import { api } from '@/api/index.js'
 import { session, toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { initials } from '@/lib/format.js'
-import { APP_ROLES, PERMS, ROLE_LABEL } from '@/lib/permissions.js'
+import { PERMS, ROLE_LABEL } from '@/lib/permissions.js'
 
 const route = useRoute()
 const router = useRouter()
 const { data: e, error, loading, run } = useAsync(() => api.getEmployeeAdmin(route.params.id))
 
-const form = reactive({ roles: [], department: '', reportsTo: '', overrides: {} })
+const form = reactive({ department: '', reportsTo: '', overrides: {} })
 function reset(x = e.value) {
   if (!x) return
-  form.roles = [...x.roles]
   form.department = x.department
   form.reportsTo = x.reportsTo
   form.overrides = Object.fromEntries(x.perms.filter((p) => p.override != null).map((p) => [p.key, p.override]))
 }
 watch(e, (x) => reset(x), { immediate: true })
 
-// Vai trò đang có hiệu lực theo form: Nhân viên luôn có; Trưởng bộ phận tự có khi có người báo cáo trực tiếp.
+// Vai trò đang có hiệu lực: Nhân viên luôn có; Trưởng bộ phận tự có khi có người báo cáo trực tiếp.
 const effRoles = computed(() => {
-  const r = new Set(['employee', ...form.roles])
+  const r = new Set(['employee', ...(e.value?.roles ?? [])])
   if (e.value?.hasReports) r.add('manager')
   return r
 })
-const byRole = (key, roles = effRoles.value) => PERMS.find((p) => p.key === key).roles.some((r) => roles.has(r))
+const roleNames = computed(() => Object.keys(ROLE_LABEL).filter((k) => effRoles.value.has(k)).map((k) => ROLE_LABEL[k]).join(', ') || 'Nhân viên')
+const byRole = (key) => PERMS.find((p) => p.key === key).roles.some((r) => effRoles.value.has(r))
 const effective = (key) => form.overrides[key] ?? byRole(key)
-const hasRoleOn = (k) => effRoles.value.has(k)
-
-function roleLock(k) {
-  const x = e.value
-  if (!x.hasUser) return 'Cần tài khoản đăng nhập trước'
-  if (k === 'manager' && x.hasReports) return 'Tự có vì đang có người báo cáo trực tiếp'
-  if (k === 'director' && x.self && x.roles.includes('director')) return 'Không tự gỡ vai trò của chính mình'
-  return ''
-}
-function toggleRole(k, on) {
-  form.roles = on ? [...new Set([...form.roles, k])] : form.roles.filter((r) => r !== k)
-}
 function permLock(key) {
   if (key === 'employees.manage' && e.value.self && effective(key)) return 'Không tự tắt quyền của chính mình'
   return ''
@@ -67,12 +54,10 @@ function permSource(key) {
 }
 
 // ----- Thay đổi so với bản đang lưu -----
-const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x))
 const changes = computed(() => {
   const x = e.value
   if (!x) return {}
   const c = {}
-  if (!sameSet(form.roles, x.roles)) c.roles = [...form.roles]
   if (form.department !== x.department) c.department = form.department
   if (form.reportsTo !== x.reportsTo) c.reportsTo = form.reportsTo
   const ov = {}
@@ -91,28 +76,22 @@ const dirty = computed(() => Object.keys(changes.value).length > 0)
 const keep = (t) => t.replace(/ /g, '\u00A0')
 const nameOf = (id) => keep(id ? e.value.options.managers.find((m) => m.id === id)?.name ?? id : 'Không có')
 const deptOf = (v) => e.value.options.departments.find((d) => d.value === v)?.label ?? v
-// Tóm tắt cho bước xác nhận: nói bằng kết quả (thêm vai trò, bật quyền), không bằng cách lưu.
+// Tóm tắt cho bước xác nhận: nói bằng kết quả (bật quyền, đổi bộ phận), không bằng cách lưu.
 const summary = computed(() => {
   const x = e.value
   if (!x || !dirty.value) return []
   const out = []
-  for (const r of APP_ROLES) {
-    const was = x.roles.includes(r.key)
-    const now = form.roles.includes(r.key)
-    if (was !== now) out.push(`${now ? 'Thêm' : 'Bỏ'} vai trò ${r.label}`)
-  }
   if ('department' in changes.value) out.push(`Bộ phận: ${deptOf(x.department) || 'chưa có'} → ${deptOf(form.department)}`)
   if ('reportsTo' in changes.value) out.push(`Trưởng bộ phận: ${nameOf(x.reportsTo)} → ${nameOf(form.reportsTo)}`)
   for (const p of x.perms) {
     const now = effective(p.key)
     const label = `${p.label.charAt(0).toLowerCase()}${p.label.slice(1)}`
     if (now !== p.effective) out.push(`${now ? 'Bật' : 'Tắt'} quyền ${label}`)
-    // Quyền vẫn như cũ nhưng thành ngoại lệ (ví dụ thêm vai trò Phòng Nhân sự mà tắt riêng quyền đăng bản tin).
+    // Quyền vẫn như cũ nhưng thành ngoại lệ, hoặc ngược lại.
     else if (changes.value.overrides?.[p.key] != null) out.push(`${now ? 'Bật' : 'Tắt'} riêng quyền ${label}`)
   }
   return out
 })
-const directorOn = computed(() => form.roles.includes('director'))
 // Quyền riêng (16/12/2026): luôn thu gọn khi mở màn, vì quyền đã đi theo vai trò; dòng phụ nói có ngoại lệ hay không.
 const hasOverrides = computed(() => Object.keys(form.overrides).length > 0)
 
@@ -172,43 +151,17 @@ function discard() {
           <h1 class="head__name">{{ e.name }}</h1>
           <p class="head__job">{{ e.designation || 'Chưa có chức danh' }}</p>
           <p class="meta num">{{ [e.departmentLabel, e.id].filter(Boolean).join(' · ') }}<template v-if="e.self"> · tài khoản của bạn</template></p>
+          <p class="meta">Vai trò: {{ roleNames }}</p>
         </div>
       </header>
 
       <p v-if="!e.hasUser" class="notice notice--warn">
         <CircleAlert :size="18" aria-hidden="true" />
-        <span>Chưa có tài khoản đăng nhập nên chưa gắn được vai trò và quyền. Nhờ quản trị Frappe tạo User trước; bộ phận và trưởng bộ phận vẫn đổi được.</span>
+        <span>Chưa có tài khoản đăng nhập nên chưa bật được quyền riêng. Nhờ quản trị Frappe tạo User trước.</span>
       </p>
 
-      <section class="section" aria-labelledby="r-title">
-        <h2 id="r-title" class="section__title">Vai trò trên app</h2>
-
-        <div class="group">
-          <div v-for="r in APP_ROLES" :key="r.key" class="row toggle">
-            <label class="row__body" :for="`role-${r.key}`">
-              <span class="row__title">{{ r.label }}</span>
-              <span class="row__sub">{{ roleLock(r.key) || r.desc }}</span>
-            </label>
-            <input
-              :id="`role-${r.key}`"
-              type="checkbox"
-              switch
-              role="switch"
-              class="toggle-switch"
-              :checked="hasRoleOn(r.key)"
-              :disabled="!!roleLock(r.key)"
-              @change="toggleRole(r.key, $event.target.checked)"
-            />
-          </div>
-        </div>
-        <p v-if="directorOn" class="notice notice--info">
-          <Info :size="18" aria-hidden="true" />
-          <span>Ban Giám đốc không bị chấm công: không có bảng công, không nhắc chấm công, không tính đi muộn.</span>
-        </p>
-      </section>
-
-      <section class="section" aria-labelledby="o-title">
-        <h2 id="o-title" class="section__title">Bộ phận và trưởng bộ phận</h2>
+      <!-- Không có tiêu đề mục: hai nhãn ô bên dưới đã nói đủ (người dùng chốt 29/12/2026). -->
+      <section class="section" aria-label="Bộ phận và trưởng bộ phận">
         <div class="form-card">
           <div class="field">
             <label class="field__label" for="adm-dept">Bộ phận</label>
@@ -280,7 +233,7 @@ function discard() {
   </BottomSheet>
 
   <BottomSheet ref="leaveSheet" title="Bỏ thay đổi chưa lưu?">
-    <p class="lead">Vai trò, quyền, bộ phận và trưởng bộ phận giữ như cũ.</p>
+    <p class="lead">Bộ phận, trưởng bộ phận và quyền riêng giữ như cũ.</p>
     <template #footer>
       <div class="btn-row">
         <button type="button" class="btn btn--danger" @click="discard">Xác nhận</button>

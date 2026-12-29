@@ -47,7 +47,7 @@ const items = computed(() => {
       sub: hasAnyRole(['manager', 'hr', 'director']) ? '' : 'Bàn giao tài chính khi nghỉ việc',
     })
   }
-  // Ban Giám đốc (quyền employees.manage): danh sách nhân viên, vai trò và quyền.
+  // Ban Giám đốc (quyền employees.manage): danh sách nhân viên, bộ phận và quyền riêng.
   if (can('employees.manage')) list.push({ to: 'manage-employees', icon: UserList, title: 'Nhân viên' })
   return list
 })

@@ -118,10 +118,9 @@ PERMS = {
     "applicants.manage": ("Sàng lọc hồ sơ ứng tuyển, mời phỏng vấn", ("hr",)),
     "applicants.decide": ("Duyệt hồ sơ ứng tuyển", ("director",)),
     "assets.manage": ("Quản lý tài sản: thêm, cấp, thu hồi", ("hr",)),
-    "employees.manage": ("Quản lý nhân viên, vai trò và quyền", ("director",)),
+    "employees.manage": ("Quản lý nhân viên và quyền riêng", ("director",)),
 }
-# Vai trò trên app ↔ role Frappe. Gắn vai trò thì thêm role đầu tiên; gỡ thì gỡ mọi role trong nhóm
-# (trừ System Manager, app không bao giờ đụng tới).
+# Vai trò trên app ↔ role Frappe. App chỉ đọc; gán và gỡ vai trò trong Frappe Desk (người dùng chốt 29/12/2026).
 APP_ROLE_FRAPPE = {
     "manager": ("Leave Approver",),
     "hr": ("HR User", "HR Manager"),
@@ -4240,9 +4239,9 @@ def schedule_exit_interview(name, at, place):
 
 
 # ---------------------------------------------------------------- quản lý nhân viên (Ban Giám đốc, 14/12/2026)
-# Quyền employees.manage (mặc định Ban Giám đốc): xem danh sách toàn công ty, gắn vai trò (role Frappe trên User),
-# đổi người quản lý trực tiếp và bộ phận, bật/tắt quyền theo tính năng. Không gỡ được quyền quản lý nhân viên
-# hay vai trò Ban Giám đốc của chính mình, để không tự khóa.
+# Quyền employees.manage (mặc định Ban Giám đốc): xem danh sách toàn công ty, xem vai trò (gán trong Desk),
+# đổi người quản lý trực tiếp và bộ phận, bật/tắt quyền theo tính năng. Không tắt được quyền quản lý nhân viên
+# của chính mình, để không tự khóa.
 def _strip_company(n):
     return (n or "").rsplit(" - ", 1)[0]
 
@@ -4320,22 +4319,9 @@ def update_employee_admin(name, changes):
     e = frappe.get_doc("Employee", name)
     is_self = e.name == me
 
+    # Bản app cũ còn trong bộ nhớ máy có thể vẫn gửi roles: báo rõ, không lặng lẽ bỏ qua.
     if "roles" in c:
-        want = set(c["roles"] or []) & set(APP_ROLE_FRAPPE)
-        if not e.user_id:
-            frappe.throw(_("Nhân viên này chưa có tài khoản đăng nhập. Nhờ quản trị Frappe tạo User rồi gắn vai trò."))
-        have = set(_app_roles(_user_roles([e.user_id]).get(e.user_id)))
-        if is_self and "director" in have and "director" not in want:
-            frappe.throw(_("Bạn không tự gỡ vai trò Ban Giám đốc của mình được"))
-        if want != have:
-            u = frappe.get_doc("User", e.user_id)
-            u.flags.ignore_permissions = True
-            add = [APP_ROLE_FRAPPE[k][0] for k in want - have]
-            remove = [r for k in have - want for r in APP_ROLE_FRAPPE[k]]
-            if add:
-                u.add_roles(*add)
-            if remove:
-                u.remove_roles(*remove)
+        frappe.throw(_("Vai trò chỉ đổi được trong Frappe Desk. Nhờ quản trị Frappe."), frappe.PermissionError)
 
     if "reportsTo" in c or "department" in c:
         reports_to = c.get("reportsTo", e.reports_to) or None

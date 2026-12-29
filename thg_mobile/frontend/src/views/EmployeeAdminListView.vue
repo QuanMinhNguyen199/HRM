@@ -1,6 +1,6 @@
 <script setup>
 // Quản lý → Nhân viên (Ban Giám đốc, 14/12/2026). Tìm theo tên, chức danh hoặc mã, lọc theo bộ phận,
-// mở một người để gắn vai trò, đổi người quản lý, bộ phận và quyền. Danh sách nhóm theo bộ phận.
+// mở một người để xem vai trò, đổi người quản lý, bộ phận và quyền riêng. Danh sách nhóm theo bộ phận.
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronRight, UserList } from '@/lib/icons.js'
