@@ -90,6 +90,6 @@ def run_checkout():
         deadline = checkout_deadline(day, now)
         if deadline:
             emit([person.user_id], "Employee", person.name, "Bạn chưa chấm công ra",
-                 f"Giờ đủ công hôm nay là {day['requiredOut']}. Hãy chấm công ra nếu bạn chuẩn bị rời nơi làm việc.",
+                 f"Giờ ra dự kiến hôm nay là {day['requiredOut']}. Hãy chấm công ra nếu bạn chuẩn bị rời nơi làm việc.",
                  event=f"attendance-out:{day['date']}", reminder="attendance-out", expires=deadline,
                  route={"name": "attendance", "query": {"ngay": day["date"]}})

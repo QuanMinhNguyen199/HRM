@@ -471,7 +471,6 @@ const reqLine = (r) => `${r.department} · cần ${r.positions} người`
           <h2 id="l-title" class="visually-hidden">Quỹ phép năm của nhóm</h2>
           <p class="meta legend">
             <span class="key key--used" aria-hidden="true"></span> Đã dùng
-            <span class="key key--pending" aria-hidden="true"></span> Chờ duyệt
             <span class="key key--left" aria-hidden="true"></span> Còn lại
           </p>
 
@@ -486,10 +485,9 @@ const reqLine = (r) => `${r.department} · cần ${r.positions} người`
                 v-if="m.remaining != null"
                 class="bar"
                 role="img"
-                :aria-label="`Đã dùng ${fmtNumber(m.used)}, chờ duyệt ${fmtNumber(m.pending)}, còn lại ${fmtNumber(m.remaining)} trên ${fmtNumber(m.allocated)} ngày`"
+                :aria-label="`Đã dùng ${fmtNumber(m.used)}, còn lại ${fmtNumber(Math.max(0, m.remaining))} trên ${fmtNumber(m.allocated)} ngày`"
               >
                 <span class="bar__used" :style="{ inlineSize: `${(m.used / m.allocated) * 100}%` }" />
-                <span class="bar__pending" :style="{ inlineSize: `${(m.pending / m.allocated) * 100}%` }" />
               </div>
             </div>
           </div>
@@ -538,7 +536,6 @@ const reqLine = (r) => `${r.department} · cần ${r.positions} người`
 .key { inline-size: 10px; block-size: 10px; border-radius: 2px; margin-inline-start: 8px; }
 .key:first-child { margin-inline-start: 0; }
 .key--used { background: var(--data-used); }
-.key--pending { background: var(--data-pending); }
 .key--left { background: var(--skeleton); }
 
 .bal { padding: 12px 16px; }
@@ -549,5 +546,4 @@ const reqLine = (r) => `${r.department} · cần ${r.positions} người`
 .bal__left strong { color: var(--ink); }
 .bar { display: flex; block-size: 8px; border-radius: 4px; background: var(--skeleton); overflow: hidden; }
 .bar__used { background: var(--data-used); }
-.bar__pending { background: var(--data-pending); }
 </style>

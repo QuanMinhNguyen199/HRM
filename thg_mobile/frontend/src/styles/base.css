@@ -351,7 +351,7 @@ html, * { scrollbar-width: none; }
 .section__go:active { background-color: var(--interactive-pressed); }
 @media (forced-colors: active) { .section__go { border-color: CanvasText; } }
 /* Giờ chấm công thật (máy chấm công ghi nhận): đậm; xanh khi đúng giờ, đỏ khi vào muộn hoặc về sớm (người dùng chốt
-   11/12/2026). Giờ hệ thống tính ra (dự kiến đủ công) xám, nhẹ hơn. Không chỉ dựa vào màu: chip trạng thái và
+   11/12/2026). Giờ hệ thống tính ra (giờ ra dự kiến) xám, nhẹ hơn. Không chỉ dựa vào màu: chip trạng thái và
    câu "muộn n phút", "về sớm n phút" nói cùng nghĩa; nhãn "Dự kiến" phân biệt giờ dự kiến. */
 .time { font-weight: 600; }
 .time--ok { color: var(--approved-text); }

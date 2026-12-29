@@ -54,6 +54,8 @@ const STATUS = {
   off: { label: 'Nghỉ cuối tuần', short: 'Nghỉ', tone: 'neutral' },
   weekend: { label: 'Đi làm cuối tuần', short: 'Đi làm', tone: 'approved' },
 }
+// Ngày vừa vào muộn vừa ra sớm: trạng thái là 'late', nhãn ghi đủ cả hai (người dùng 29/12/2026).
+const dayLabel = (a) => (a.lateMinutes && a.earlyMinutes ? 'Đi muộn, về sớm' : STATUS[a.status].label)
 const NO_TIMES = new Set(['wfh', 'leave', 'holiday', 'off'])
 // Giờ của ngày nghỉ nửa ngày đã duyệt là giờ thực tế, không đánh giá đúng hay sai giờ nên không tô xanh/đỏ.
 const timeClass = (a, minutes) => (isHalfStatus(a.status) || a.weekend ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
@@ -188,7 +190,7 @@ const sel = computed(() => byDate.value.get(selected.value))
               <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" />
               <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
               <span class="cal__short" aria-hidden="true">{{ STATUS[c.rec.status].short }}</span>
-              <span class="visually-hidden">{{ fmtDateShort(c.date) }}<template v-if="c.date === todayStr()">, hôm nay</template>: {{ STATUS[c.rec.status].label }}</span>
+              <span class="visually-hidden">{{ fmtDateShort(c.date) }}<template v-if="c.date === todayStr()">, hôm nay</template>: {{ dayLabel(c.rec) }}</span>
             </label>
             <span v-else class="cal__day cal__day--none" :class="{ 'is-today': c.date === todayStr() }">
               <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
@@ -201,14 +203,14 @@ const sel = computed(() => byDate.value.get(selected.value))
         <div v-if="sel" class="detail" aria-live="polite">
           <div class="detail__head">
             <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
-            <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="STATUS[sel.status].label" />
+            <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="dayLabel(sel)" />
           </div>
           <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
           <dl v-if="!NO_TIMES.has(sel.status)" class="detail__times num">
             <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
             <div>
               <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
-              <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt><dd class="time--forecast">{{ requiredOutLabel(sel) }}</dd></template>
+              <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Giờ ra dự kiến</dt><dd class="time--forecast">{{ requiredOutLabel(sel) }}</dd></template>
               <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
             </div>
           </dl>
@@ -236,7 +238,7 @@ const sel = computed(() => byDate.value.get(selected.value))
         <div class="group">
           <div v-for="a in attention" :key="a.date" class="item">
             <span class="item__title num">{{ fmtDateShort(a.date) }}</span>
-            <StatusChip v-if="a.status !== 'working'" :tone="STATUS[a.status].tone" :label="STATUS[a.status].label" />
+            <StatusChip v-if="a.status !== 'working'" :tone="STATUS[a.status].tone" :label="dayLabel(a)" />
             <span v-if="attentionLine(a)" class="item__line num">{{ attentionLine(a) }}</span>
             <span v-if="attentionNote(a)" class="item__meta">{{ attentionNote(a) }}</span>
           </div>

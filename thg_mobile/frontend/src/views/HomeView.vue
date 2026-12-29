@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowUpRight, Bell, ChevronRight, ClockIn, DoorOpen, ClockOut, Inbox, MessageSquareQuote, Plus, UserPlus, UserList, ClipboardCheck } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import States from '@/components/States.vue'
@@ -21,6 +21,16 @@ import logoDark from '@/assets/thg-logo-on-dark.png'
 import { resolvedScheme } from '@/lib/theme.js'
 
 const { data, error, loading, run } = useAsync(() => api.getHome())
+
+// App để nền qua đêm: mở lại vào ngày mới thì tải lại, không giữ giờ chấm công và số phút muộn của hôm qua.
+// Tải lỗi thì giữ ngày cũ để lần mở sau thử lại.
+let loadedOn = todayStr()
+async function refreshNewDay() {
+  const day = todayStr()
+  if (document.visibilityState === 'visible' && day !== loadedOn && (await run())) loadedOn = day
+}
+onMounted(() => document.addEventListener('visibilitychange', refreshNewDay))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshNewDay))
 
 const tasks = computed(() => {
   const d = data.value
@@ -57,6 +67,12 @@ const upcoming = computed(() => {
   if (!u || u.status !== 'approved') return null
   return upcomingLeaveParts(u.fields)
 })
+
+// Đi muộn, về sớm của hôm nay cho ghi chú ở khối Chấm công. Về sớm chỉ có sau khi đã chấm ra.
+const offTimes = computed(() => [
+  { label: 'đi muộn', minutes: data.value?.today?.lateMinutes },
+  { label: 'về sớm', minutes: data.value?.today?.earlyMinutes },
+].filter((o) => o.minutes))
 
 const WEEKEND_TODAY = { wfh: 'làm từ xa', off: 'nghỉ', holiday: 'nghỉ lễ', leave: 'nghỉ phép', present: 'công tác' }
 // Cơm trưa hôm nay (15/12/2026): chỉ hôm nay, không hiện ngày mai (người dùng chốt). Trước giờ chốt bật/tắt được;
@@ -205,7 +221,7 @@ async function toggleLunch(e) {
               <dd class="time" :class="data.today.earlyMinutes ? 'time--off' : 'time--ok'">{{ data.today.out }}</dd>
             </template>
             <template v-else-if="data.today.requiredOut">
-              <dt><ClockOut :size="16" aria-hidden="true" />Dự kiến đủ công</dt>
+              <dt><ClockOut :size="16" aria-hidden="true" />Giờ ra dự kiến</dt>
               <dd class="time--forecast">{{ requiredOutLabel(data.today) }}</dd>
             </template>
             <template v-else>
@@ -215,10 +231,10 @@ async function toggleLunch(e) {
           </div>
           </dl>
           <DayLeaveNote :day="data.today" today />
-          <!-- Quỹ 2 giờ tính lại từ ngày 25 mỗi tháng (kỳ lương, đổi 22/12/2026). Trang chủ chỉ nhắc khi đã vượt quỹ (người dùng 16/12/2026);
-               quỹ còn lại xem ở Cá nhân → Chấm công. -->
-          <p v-if="data.late?.over" class="att__note meta">
-            Vượt quỹ đi muộn tháng này <strong class="att__over">{{ fmtDuration(data.late.over) }}</strong>
+          <!-- Quỹ 2 giờ tính lại từ ngày 25 mỗi tháng (kỳ lương, đổi 22/12/2026). Còn quỹ thì không nhắc; đã vượt quỹ mà hôm nay vào muộn
+               hoặc ra sớm thì ghi số phút của hôm nay, khớp hai giờ ở trên (người dùng 29/12/2026). Tổng vượt quỹ xem ở Bảng công. -->
+          <p v-if="data.late?.over && offTimes.length" class="att__note meta">
+            Hôm nay <template v-for="(o, i) in offTimes" :key="o.label"><template v-if="i">, </template>{{ o.label }} <strong class="att__over nowrap">{{ fmtDuration(o.minutes) }}</strong></template>
           </p>
         </div>
       </section>

@@ -268,7 +268,7 @@ export function buildDemo() {
   ]
   const teamToday = [
     { ...ha, today: { status: 'present', in: '08:12' } },
-    { ...huy, today: { status: 'present', in: '08:29' } },
+    { ...huy, today: { status: 'present', in: '09:12' } },
     { ...lan, today: { status: 'wfh', in: '08:40' } },
     { ...long, today: { status: 'leave', note: 'Nghỉ có phép' } },
     { ...bao, today: { status: 'absent' } },
@@ -320,6 +320,10 @@ export function buildDemo() {
     if (!today) continue
     Object.assign(today, { in: m.today.in ?? null, out: null, status: m.today.status === 'wfh' || m.today.status === 'leave' ? m.today.status : undefined })
   }
+  // Tài khoản Nhân viên: ngày làm việc trước vào 11:05 (muộn 125 phút) nên hết quỹ 2 giờ, hôm nay vào 09:12. Trang chủ của
+  // người này hiện "Hôm nay đi muộn 12 phút" (29/12/2026). Ngày đầu kỳ lương thì quỹ vừa tính lại nên không hiện.
+  const huyLast = companyLogs[huy.id].filter((r) => r.date < todayStr()).at(-1)
+  if (huyLast) Object.assign(huyLast, { in: '11:05', out: '22:05', status: undefined })
   // Hôm nay: một người ở bộ phận khác vào muộn, một người chưa chấm công.
   const t23 = companyLogs['GEO-DEMO-23'].find((r) => r.date === todayStr())
   if (t23) Object.assign(t23, { in: '09:17', out: null, status: undefined })

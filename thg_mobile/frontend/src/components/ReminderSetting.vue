@@ -56,7 +56,7 @@ async function togglePush(e) {
 const KINDS = {
   attendance: {
     icon: BellRinging, title: 'Nhắc chấm công',
-    sub: () => '8:45 nếu chưa chấm vào · Đến giờ đủ công nếu chưa chấm ra',
+    sub: () => '8:45 nếu chưa chấm vào · Đến giờ ra dự kiến nếu chưa chấm ra',
     get: (s) => ({ enabled: !!s.enabled, company: s.companyEnabled }),
     patch: (s, enabled) => ({ ...s, enabled }),
     save: (body) => api.setReminder(body),
