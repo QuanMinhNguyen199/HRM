@@ -203,7 +203,7 @@ async function exportPeriod() {
 .sum__value { font-size: var(--fs-group); line-height: var(--lh-group); }
 .sum__value strong { font-size: var(--fs-stat); font-weight: 600; }
 .sum .notice { margin-block-start: 8px; }
-.grp + .grp { margin-block-start: 16px; }
+.grp + .grp { margin-block-start: 20px; }
 .grp__title--count { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .people { list-style: none; margin: 0; padding: 0; }
 .amt { text-align: end; white-space: nowrap; }

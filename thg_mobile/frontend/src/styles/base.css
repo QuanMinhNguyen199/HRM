@@ -316,6 +316,9 @@ html, * { scrollbar-width: none; }
   padding-block: 8px 32px;
   padding-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right));
 }
+/* Khe tối thiểu giữa hai khối liền nhau trên trang: 12px. Độ ưu tiên 0 nên class nào tự đặt margin thì theo class đó; margin
+   dọc gộp lại, chỗ đã rộng hơn 12px giữ nguyên. Khối mới thêm vào trang không còn dính sát khối trước (29/12/2026). */
+:where(.page > * + *) { margin-block-start: 12px; }
 /* Thanh tab / thanh hành động nổi ở đáy: chừa đúng chiều cao thanh (đo bằng v-bar-height, đã gồm khoảng hở với đáy màn)
    cộng 8px. Khoảng cộng thêm này là phần trang cuộn được dù nội dung đã nằm trọn phía trên thanh, nên giữ nhỏ
    (người dùng 16/12/2026: màn vừa đủ mà vẫn cuộn được; trước đây cộng 24px). */
@@ -330,7 +333,7 @@ html, * { scrollbar-width: none; }
 .stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; min-inline-size: 0; }
 .section__head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin-block-end: 8px; padding-inline: 4px;
+  margin-block-end: 10px; padding-inline: 4px;
 }
 /* Tiêu đề nhóm trong một mục (Đi muộn, Chờ xác nhận, nhóm theo ngày…): một cỡ chung cho mọi màn, nhỏ hơn tiêu đề mục. */
 .grp__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); margin: 0 0 8px; padding-inline: 4px; }
@@ -400,6 +403,8 @@ html, * { scrollbar-width: none; }
   gap: 2px;
   font-size: var(--fs-label); font-weight: 600; line-height: var(--lh-label); color: var(--brand-red-dark); text-decoration: none;
   display: inline-flex; align-items: center; min-block-size: var(--target-size); padding-inline: 8px; margin-inline-end: -8px;
+  /* Vùng chạm vẫn 48px nhưng không đẩy hàng tiêu đề cao lên: mục có link cách thẻ bên dưới bằng mục không có link (29/12/2026). */
+  margin-block: -10px;
   flex-shrink: 0; white-space: nowrap;
   border-radius: var(--r-pill);
 }
@@ -622,6 +627,8 @@ dd { margin-inline-start: 0; }
 .field { display: grid; gap: 6px; min-inline-size: 0; }
 /* Ô nhập xếp chồng trong bottom sheet: cách nhau như trong .form-card (gap 20px), để nhãn ô sau không dính vào ô trước. */
 .sheet__body > .field + .field { margin-block-start: 20px; }
+/* Phần tử cuối trong sheet không cộng thêm margin dưới: lề của thân sheet đã đủ tách khỏi hàng nút (29/12/2026). */
+dialog.sheet .sheet__body > :last-child { margin-block-end: 0; }
 /* Ô chọn lịch hẹn (SlotPicker: ngày + giờ) bọc trong fieldset có legend thay cho nhãn. */
 .slot-field { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .slot-field legend { padding: 0; margin-block-end: 6px; }

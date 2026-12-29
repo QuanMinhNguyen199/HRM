@@ -2,7 +2,7 @@
 import { clearDrafts } from '@/composables/useFormGuard.js'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle, ForkKnife, Flag } from '@/lib/icons.js'
+import { ChevronRight, Award, Wallet, Smartphone, RotateCcw, LogOut, LoaderCircle, ForkKnife, Flag, Devices } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ReminderSetting from '@/components/ReminderSetting.vue'
@@ -84,6 +84,11 @@ async function resetDemo() {
         <RouterLink :to="{ name: 'pay' }" class="row row--has-icon">
           <span class="row__icon" aria-hidden="true"><Wallet :size="20" /></span>
           <span class="row__body"><span class="row__title">Lương và ngày công</span></span>
+          <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
+        </RouterLink>
+        <RouterLink :to="{ name: 'assets' }" class="row row--has-icon">
+          <span class="row__icon" aria-hidden="true"><Devices :size="20" /></span>
+          <span class="row__body"><span class="row__title">Tài sản được cấp</span></span>
           <ChevronRight :size="20" class="row__chev" aria-hidden="true" />
         </RouterLink>
         <RouterLink :to="{ name: 'lunch' }" class="row row--has-icon">

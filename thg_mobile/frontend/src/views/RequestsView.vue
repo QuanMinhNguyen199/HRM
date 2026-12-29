@@ -104,8 +104,8 @@ const options = computed(() => [
 .create { margin-block: 8px 8px; }
 .create > .btn--primary { flex: 3; }
 .create > .btn--secondary { flex: 2; }
-.month + .month { margin-block-start: 18px; }
-.switch { margin-block-end: 12px; }
+.month + .month { margin-block-start: 20px; }
+.switch { margin-block-end: 16px; }
 .sentinel { min-block-size: 1px; margin-block-start: 12px; }
 .month__title { font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); padding: 0 4px 8px; line-height: var(--lh-meta); }
 </style>

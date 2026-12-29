@@ -3,6 +3,7 @@
 import { buildDemo, DEMO_HOLIDAY_NAMES, DEMO_HOLIDAYS } from '@/data/demo.js'
 import w49 from '@/data/newsletter-w49.js'
 import { jobs as seedJobs } from '@/data/jobs.js'
+import { buildAssets } from '@/data/assets.js'
 import { weightedScore } from '@/data/appraisal.js'
 import { todayStr, nowIso, addDays, fmtPlainDateTime, isFutureLocal, nowMinutes, isWeekend, compareDates, pd, prevWorkingDay } from '@/lib/dates.js'
 import { EMAIL_TEMPLATES, renderTemplate } from '@/data/emailTemplates.js'
@@ -492,6 +493,83 @@ export async function getEmployee() {
 export async function listPayslips() {
   await delay()
   return clone((state.payslips ?? []).map(({ id, from, to, emailedAt }) => ({ id, from, to, emailedAt })))
+}
+// ---------- Tài sản ----------
+// Cùng quy tắc với THGAsset (thg_asset.py): mỗi mã một người giữ, ngừng dùng thì không cấp, ngày không ở tương lai.
+const assetList = () => (state.assets ??= buildAssets(state.directory))
+const assetRow = ({ id, name, status, holder, holderId, issuedOn }) => ({ id, name, status, holder, holderId, issuedOn })
+export async function listMyAssets() {
+  await delay()
+  return assetList().filter((a) => a.holderId === state.me.id).sort((a, b) => b.issuedOn.localeCompare(a.issuedOn))
+    .map(({ id, name, description, issuedOn }) => ({ id, name, description, issuedOn }))
+}
+function assetOf(id) {
+  requirePerm('assets.manage', 'Bạn chưa được cấp quyền quản lý tài sản')
+  const a = assetList().find((x) => x.id === id)
+  if (!a) throw new Error(`Không tìm thấy tài sản ${id}`)
+  return a
+}
+export async function listAssets() {
+  requirePerm('assets.manage', 'Bạn chưa được cấp quyền quản lý tài sản')
+  await delay()
+  return assetList().map(assetRow).sort((a, b) => a.id.localeCompare(b.id))
+}
+export async function getAsset(id) {
+  await delay()
+  return clone(assetOf(id))
+}
+export async function listAssetPeople() {
+  requirePerm('assets.manage', 'Bạn chưa được cấp quyền quản lý tài sản')
+  await delay()
+  return state.directory.map(({ id, name, department }) => ({ id, name, department: department || '' })).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+}
+export async function createAsset({ code, name, description }) {
+  requirePerm('assets.manage', 'Bạn chưa được cấp quyền quản lý tài sản')
+  await delay()
+  const id = code?.trim()
+  if (!id || !name?.trim()) throw new Error('Nhập mã và tên tài sản')
+  if (assetList().some((a) => a.id.toLowerCase() === id.toLowerCase())) throw new Error(`Mã ${id} đã có. Mỗi mã chỉ dùng cho một tài sản.`)
+  const a = { id, name: name.trim(), description: description?.trim() ?? '', status: 'available', holder: '', holderId: '', issuedOn: null, history: [] }
+  assetList().push(a)
+  save()
+  return clone(a)
+}
+export async function updateAsset(id, { name, description, disabled }) {
+  await delay()
+  const a = assetOf(id)
+  if (!name?.trim()) throw new Error('Nhập tên tài sản')
+  if (disabled && a.holderId) throw new Error(`${a.id} đang do ${a.holder} giữ. Thu hồi trước khi ngừng dùng.`)
+  Object.assign(a, { name: name.trim(), description: description?.trim() ?? '', status: disabled ? 'retired' : a.holderId ? 'issued' : 'available' })
+  save()
+  return clone(a)
+}
+export async function issueAsset(id, { employee, issuedOn, note }) {
+  await delay()
+  const a = assetOf(id)
+  if (a.status === 'retired') throw new Error(`${a.id} đã ngừng dùng nên không cấp được.`)
+  if (a.holderId) throw new Error(`${a.id} đang do ${a.holder} giữ. Thu hồi trước khi cấp cho người khác.`)
+  const person = dirOf(employee)
+  if (!person) throw new Error(`Không tìm thấy nhân viên ${employee}.`)
+  const date = issuedOn || todayStr()
+  if (date > todayStr()) throw new Error('Ngày cấp không được sau hôm nay.')
+  const last = a.history.map((h) => h.returnedOn).filter(Boolean).sort().at(-1)
+  if (last && date < last) throw new Error(`Ngày cấp không được trước lần thu hồi gần nhất (${last.split('-').reverse().join('/')}).`)
+  Object.assign(a, { status: 'issued', holder: person.name, holderId: person.id, issuedOn: date })
+  a.history.push({ employee: person.name, issuedOn: date, issuedBy: state.me.name, issueNote: note?.trim() ?? '', returnedOn: null, returnedBy: '', returnNote: '' })
+  save()
+  return clone(a)
+}
+export async function returnAsset(id, { returnedOn, note }) {
+  await delay()
+  const a = assetOf(id)
+  if (!a.holderId) throw new Error(`${a.id} chưa cấp cho ai.`)
+  const date = returnedOn || todayStr()
+  if (date > todayStr()) throw new Error('Ngày thu hồi không được sau hôm nay.')
+  if (date < a.issuedOn) throw new Error(`Ngày thu hồi không được trước ngày cấp (${a.issuedOn.split('-').reverse().join('/')}).`)
+  Object.assign(a.history.at(-1), { returnedOn: date, returnedBy: state.me.name, returnNote: note?.trim() ?? '' })
+  Object.assign(a, { status: 'available', holder: '', holderId: '', issuedOn: null })
+  save()
+  return clone(a)
 }
 export async function getPayslip(id) {
   await delay()
@@ -1410,10 +1488,13 @@ export async function getJob(id) {
 }
 export async function getJobFormOptions() {
   await delay(120, 220)
-  // Mục "Cách ứng tuyển" của tin gần nhất có mục này: form tin mới điền sẵn.
-  const apply = jobsSync().flatMap((j) => j.sections ?? []).find((s) => s.heading?.trim().toLowerCase() === 'cách ứng tuyển')
-  const applyText = apply ? apply.text ?? (apply.items ?? []).join('\n') : ''
-  return clone({ departments: state.departments, designations: state.designations, locations: state.locations, reviewers: reviewerOptions(), applyText })
+  // Nội dung chung của các tin đã đăng, form tin mới điền sẵn. Cùng quy tắc với _section_defaults ở api.py: Cách ứng tuyển lấy
+  // của tin gần nhất; Giới thiệu và Quyền lợi chỉ lấy khi ít nhất hai tin dùng cùng một nội dung (tránh chép phần viết riêng).
+  const texts = (heading) => jobsSync().slice(0, 10).flatMap((j) => j.sections ?? [])
+    .filter((s) => s.heading?.trim().toLowerCase() === heading).map((s) => s.text || (s.items ?? []).join('\n')).filter(Boolean)
+  const shared = (heading) => texts(heading).find((t, i, all) => all.indexOf(t) !== all.lastIndexOf(t)) ?? ''
+  const sectionDefaults = { intro: shared('giới thiệu'), benefits: shared('quyền lợi'), apply: texts('cách ứng tuyển')[0] ?? '' }
+  return clone({ departments: state.departments, designations: state.designations, locations: state.locations, reviewers: reviewerOptions(), sectionDefaults })
 }
 function checkReviewer(id) {
   if (!id) throw new Error('Chọn trưởng bộ phận cho ý kiến hồ sơ')

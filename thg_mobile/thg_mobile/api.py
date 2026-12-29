@@ -117,6 +117,7 @@ PERMS = {
     # Ban Giám đốc duyệt hoặc từ chối.
     "applicants.manage": ("Sàng lọc hồ sơ ứng tuyển, mời phỏng vấn", ("hr",)),
     "applicants.decide": ("Duyệt hồ sơ ứng tuyển", ("director",)),
+    "assets.manage": ("Quản lý tài sản: thêm, cấp, thu hồi", ("hr",)),
     "employees.manage": ("Quản lý nhân viên, vai trò và quyền", ("director",)),
 }
 # Vai trò trên app ↔ role Frappe. Gắn vai trò thì thêm role đầu tiên; gỡ thì gỡ mọi role trong nhóm
@@ -1806,6 +1807,100 @@ def list_payslips():
             for x in slips if x.name in sent]
 
 
+@frappe.whitelist()
+def list_my_assets():
+    """Tài sản người đang đăng nhập đang giữ. Không trả ghi chú và lịch sử cấp: phần đó của Phòng Nhân sự trong Desk."""
+    rows = frappe.get_all("THG Asset", filters={"employee": _employee()},
+                          fields=["name", "asset_name", "description", "issued_on"], order_by="issued_on desc, name asc")
+    return [{"id": r.name, "name": r.asset_name, "description": r.description or "",
+             "issuedOn": _d(r.issued_on) if r.issued_on else None} for r in rows]
+
+
+# Quản lý → Tài sản (29/12/2026): Phòng Nhân sự thêm, cấp, thu hồi ngay trên app. Cùng bản ghi THG Asset và cùng quy tắc với
+# Desk (issue_to, take_back). Quyền theo assets.manage của app nên các lệnh lưu bỏ qua quyền doctype.
+ASSET_STATUS = {"Chưa cấp": "available", "Đã cấp": "issued", "Ngừng dùng": "retired"}
+
+
+def _asset_row(a):
+    return {"id": a.name, "name": a.asset_name, "status": ASSET_STATUS.get(a.status, "available"), "holder": a.employee_name or "",
+            "holderId": a.employee or "", "issuedOn": _d(a.issued_on)}
+
+
+def _asset_doc(name, for_update=False):
+    _require_perm("assets.manage")
+    if not frappe.db.exists("THG Asset", name):
+        frappe.throw(_("Không tìm thấy tài sản {0}").format(name), frappe.DoesNotExistError)
+    return frappe.get_doc("THG Asset", name, for_update=for_update)
+
+
+def _asset(doc):
+    return {**_asset_row(doc), "description": doc.description or "", "history": [
+        {"employee": h.employee_name or h.employee, "issuedOn": _d(h.issued_on), "issuedBy": _user_name(h.issued_by),
+         "issueNote": h.issue_note or "", "returnedOn": _d(h.returned_on), "returnedBy": _user_name(h.returned_by),
+         "returnNote": h.return_note or ""} for h in doc.history]}
+
+
+@frappe.whitelist()
+def list_assets():
+    _require_perm("assets.manage")
+    return [_asset_row(a) for a in frappe.get_all(
+        "THG Asset", fields=["name", "asset_name", "status", "employee", "employee_name", "issued_on"],
+        order_by="name asc", limit_page_length=0)]
+
+
+@frappe.whitelist()
+def get_asset(name):
+    return _asset(_asset_doc(name))
+
+
+@frappe.whitelist()
+def list_asset_people():
+    """Nhân viên đang làm việc, để chọn người nhận."""
+    _require_perm("assets.manage")
+    return [{"id": e.name, "name": e.employee_name, "department": (e.department or "").rsplit(" - ", 1)[0]} for e in frappe.get_all(
+        "Employee", filters={"status": "Active"}, fields=["name", "employee_name", "department"], order_by="employee_name asc",
+        limit_page_length=0)]
+
+
+@frappe.whitelist(methods=["POST"])
+def create_asset(code, name, description=None):
+    _require_perm("assets.manage")
+    code, name = (code or "").strip(), (name or "").strip()
+    if not code or not name:
+        frappe.throw(_("Nhập mã và tên tài sản"))
+    if frappe.db.exists("THG Asset", code):
+        frappe.throw(_("Mã {0} đã có. Mỗi mã chỉ dùng cho một tài sản.").format(code))
+    doc = frappe.get_doc({"doctype": "THG Asset", "asset_code": code, "asset_name": name,
+                          "description": (description or "").strip()}).insert(ignore_permissions=True)
+    return _asset(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def update_asset(asset, name, description=None, disabled=0):
+    doc = _asset_doc(asset, for_update=True)
+    if not (name or "").strip():
+        frappe.throw(_("Nhập tên tài sản"))
+    doc.asset_name, doc.description, doc.disabled = name.strip(), (description or "").strip(), cint(disabled)
+    doc.save(ignore_permissions=True)
+    return _asset(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def issue_asset(asset, employee, issued_on=None, note=None):
+    doc = _asset_doc(asset, for_update=True)
+    doc.issue_to(employee, issued_on, note)
+    doc.save(ignore_permissions=True)
+    return _asset(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def return_asset(asset, returned_on=None, note=None):
+    doc = _asset_doc(asset, for_update=True)
+    doc.take_back(returned_on, note)
+    doc.save(ignore_permissions=True)
+    return _asset(doc)
+
+
 def _slip_lines(rows):
     # Bỏ thành phần thống kê (không tính vào tổng) và dòng bằng 0.
     return [{"label": r.salary_component, "amount": flt(r.amount)} for r in rows
@@ -3065,18 +3160,25 @@ def get_job_form_options():
         # Địa điểm làm việc: lấy từ Branch nếu THG dùng; chưa xác nhận.
         "locations": frappe.get_all("Branch", pluck="name", order_by="name"),
         "reviewers": _reviewer_options(),
-        # Mục "Cách ứng tuyển" của tin đăng gần nhất: form tin mới điền sẵn, vì nội dung này gần như không đổi.
-        "applyText": _last_apply_text(),
+        # Nội dung gần như không đổi giữa các tin: form tin mới điền sẵn.
+        "sectionDefaults": _section_defaults(),
     }
 
 
-def _last_apply_text():
+def _section_defaults():
+    """Nội dung chung lấy từ 10 tin đăng gần nhất. Cách ứng tuyển lấy của tin gần nhất. Giới thiệu và Quyền lợi chỉ lấy khi ít
+    nhất hai tin dùng cùng một nội dung, để không chép phần viết riêng cho một vị trí sang tin khác."""
+    texts = {"giới thiệu": [], "quyền lợi": [], "cách ứng tuyển": []}
     for raw in frappe.get_all("THG Job Post", filters={"status": "Published"}, pluck="sections_json",
                               order_by="creation desc", limit=10):
         for s in frappe.parse_json(raw or "[]") or []:
-            if (s.get("heading") or "").strip().lower() == "cách ứng tuyển":
-                return s.get("text") or "\n".join(s.get("items") or [])
-    return ""
+            found = texts.get((s.get("heading") or "").strip().lower())
+            text = s.get("text") or "\n".join(s.get("items") or [])
+            if found is not None and text:
+                found.append(text)
+    shared = lambda heading: next((t for t in texts[heading] if texts[heading].count(t) > 1), "")
+    return {"intro": shared("giới thiệu"), "benefits": shared("quyền lợi"),
+            "apply": next(iter(texts["cách ứng tuyển"]), "")}
 
 
 def _reviewer_options():

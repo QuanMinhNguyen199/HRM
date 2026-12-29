@@ -46,7 +46,8 @@ const sections = computed(() => {
   return [...known, ...list.filter((x) => !jobFieldOf(x.heading)).map((x) => ({ ...x, key: x.heading }))]
 })
 // Yêu cầu ngắn (một tên công nghệ, một kỹ năng) hiện thành thẻ để quét nhanh; câu dài giữ dạng gạch đầu dòng.
-const asTags = (s) => s.key === 'reqs' && s.items?.length > 1 && s.items.every((it) => it.length <= 40 && !/[,.;:]/.test(it))
+// Dấu phẩy và dấu chấm trong tên ("SQL, Python", "Node.js") vẫn là thẻ, để mục Yêu cầu của các tin trông như nhau (29/12/2026).
+const asTags = (s) => s.key === 'reqs' && s.items?.length > 1 && s.items.every((it) => it.length <= 40 && !/[;:]|\.$/.test(it))
 
 const removeSheet = ref(null)
 const removing = ref(false)

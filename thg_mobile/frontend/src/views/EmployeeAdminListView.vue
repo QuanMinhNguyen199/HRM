@@ -3,12 +3,13 @@
 // mở một người để gắn vai trò, đổi người quản lý, bộ phận và quyền. Danh sách nhóm theo bộ phận.
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronRight, MagnifyingGlass, UserList } from '@/lib/icons.js'
+import { ChevronRight, UserList } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
+import SearchInput from '@/components/SearchInput.vue'
 import States from '@/components/States.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { initials } from '@/lib/format.js'
+import { fold, initials } from '@/lib/format.js'
 import { ROLE_LABEL } from '@/lib/permissions.js'
 
 const route = useRoute()
@@ -25,7 +26,6 @@ const dept = computed({
   set: (v) => router.replace({ query: { ...route.query, bp: v || undefined } }),
 })
 
-const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 const departments = computed(() => [...new Set((data.value ?? []).map((e) => e.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')))
 const rows = computed(() => {
   const needle = fold(q.value.trim())
@@ -64,10 +64,7 @@ const clear = () => router.replace({ query: {} })
       <div class="filters" role="search">
         <div class="field">
           <label class="field__label" for="emp-q">Tìm nhân viên</label>
-          <div class="search">
-            <MagnifyingGlass :size="20" class="search__icon" aria-hidden="true" />
-            <input id="emp-q" v-model="q" type="search" class="input search__input" placeholder="Tên, chức danh hoặc mã" autocomplete="off" enterkeyhint="search" />
-          </div>
+          <SearchInput id="emp-q" v-model="q" placeholder="Tên, chức danh hoặc mã" />
         </div>
         <div class="field">
           <label class="field__label" for="emp-dept">Bộ phận</label>
@@ -78,8 +75,9 @@ const clear = () => router.replace({ query: {} })
         </div>
       </div>
 
-      <States v-if="!rows.length" :icon="UserList" title="Không tìm thấy nhân viên" text="Thử tên khác hoặc chọn Tất cả bộ phận." />
-      <button v-if="!rows.length && filtered" type="button" class="btn btn--secondary btn--block" @click="clear">Xóa bộ lọc</button>
+      <States v-if="!rows.length" :icon="UserList" title="Không tìm thấy nhân viên" text="Thử tên khác hoặc chọn Tất cả bộ phận.">
+        <button v-if="filtered" type="button" class="btn btn--secondary" @click="clear">Xóa bộ lọc</button>
+      </States>
 
       <section v-for="[name, list] in groups" :key="name" class="section" :aria-label="name">
         <h2 class="section__title">{{ name }}</h2>
@@ -100,8 +98,4 @@ const clear = () => router.replace({ query: {} })
 <style scoped>
 .filters { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
 @container page (inline-size < 26em) { .filters { grid-template-columns: minmax(0, 1fr); } }
-.search { position: relative; }
-.search__icon { position: absolute; inset-inline-start: 14px; inset-block-start: 50%; translate: 0 -50%; color: var(--text-3); pointer-events: none; }
-.search__input { padding-inline-start: 44px; }
-.chips-meta { margin-block-start: 12px; }
 </style>

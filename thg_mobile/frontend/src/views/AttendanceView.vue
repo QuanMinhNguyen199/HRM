@@ -329,5 +329,5 @@ label.cal__day::before { content: ''; position: absolute; inset: -2px; }
 .item__line b:not(.time) { font-weight: 400; }
 @container page (inline-size < 15em) { .detail__times { grid-template-columns: 1fr; } }
 
-.fix { margin-block-start: 20px; text-wrap: balance; text-align: center; }
+.fix { margin-block-start: 16px; text-wrap: balance; text-align: center; }
 </style>

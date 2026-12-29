@@ -1,0 +1,176 @@
+{
+ "doctype": "DocType",
+ "name": "THG Asset",
+ "module": "THG Mobile",
+ "custom": 0,
+ "engine": "InnoDB",
+ "description": "Tài sản Phòng Nhân sự cấp cho nhân viên, quản lý theo mã.",
+ "autoname": "field:asset_code",
+ "naming_rule": "By fieldname",
+ "allow_rename": 1,
+ "allow_import": 1,
+ "track_changes": 1,
+ "title_field": "asset_code",
+ "search_fields": "asset_name,status,employee_name",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "asset_code",
+  "asset_name",
+  "column_break_main",
+  "status",
+  "disabled",
+  "holder_section",
+  "employee",
+  "employee_name",
+  "column_break_holder",
+  "issued_on",
+  "note_section",
+  "description",
+  "history_section",
+  "history"
+ ],
+ "fields": [
+  {
+   "fieldname": "asset_code",
+   "fieldtype": "Data",
+   "label": "Mã tài sản",
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "in_standard_filter": 1,
+   "bold": 1,
+   "length": 140,
+   "description": "Mã dán trên tài sản. Mỗi mã chỉ dùng cho một tài sản."
+  },
+  {
+   "fieldname": "asset_name",
+   "fieldtype": "Data",
+   "label": "Tên tài sản",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Chưa cấp\nĐã cấp\nNgừng dùng",
+   "default": "Chưa cấp",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Ngừng dùng",
+   "default": "0",
+   "no_copy": 1,
+   "description": "Tài sản hỏng, mất hoặc đã thanh lý. Mã này sẽ không cấp được nữa."
+  },
+  {
+   "fieldname": "holder_section",
+   "fieldtype": "Section Break",
+   "label": "Người đang giữ"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Nhân viên",
+   "options": "Employee",
+   "read_only_depends_on": "eval:!doc.__islocal",
+   "no_copy": 1,
+   "in_standard_filter": 1,
+   "description": "Để trống nếu chưa cấp. Sau khi lưu, dùng nút Cấp và Thu hồi để thay đổi."
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Tên nhân viên",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_holder",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "issued_on",
+   "fieldtype": "Date",
+   "label": "Ngày cấp",
+   "read_only_depends_on": "eval:!doc.__islocal",
+   "depends_on": "employee",
+   "no_copy": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "note_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Mô tả",
+   "description": "Số serial, cấu hình hoặc phụ kiện đi kèm."
+  },
+  {
+   "fieldname": "history_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "history",
+   "fieldtype": "Table",
+   "label": "Lịch sử cấp",
+   "options": "THG Asset Log",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "email": 0,
+   "share": 0
+  }
+ ]
+}

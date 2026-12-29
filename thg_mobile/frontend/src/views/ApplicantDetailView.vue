@@ -334,7 +334,7 @@ async function confirmDecide() {
 .text-card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); padding: 12px 16px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 16px; }
-.job-link { margin-block-start: 12px; }
+.job-link { margin-block-start: 16px; }
 .send-error { margin-block-end: 12px; }
 .aside { padding: 8px 4px 0; }
 .mail { margin-block-start: 4px; border-radius: var(--r-inner); background: var(--surface); }

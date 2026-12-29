@@ -31,6 +31,7 @@ export {
   PhSignIn as ClockIn,
   PhSignOut as ClockOut,
   PhCompass as Compass,
+  PhDevices as Devices, // tài sản được cấp
   PhArrowSquareOut as ExternalLink,
   PhEye as Eye,
   PhEyeSlash as EyeOff,
@@ -83,4 +84,18 @@ export {
   PhSignIn as SignIn, // nút Đăng nhập bằng tài khoản công ty
   PhMagnifyingGlass as MagnifyingGlass, // tìm nhân viên
   PhFileXls as FileXls, // xuất Excel chấm công
+  // Loại tài sản, suy từ tên tài sản (lib/assets.js)
+  PhCamera as Camera,
+  PhDesktopTower as DesktopTower,
+  PhDeviceTablet as Tablet,
+  PhHardDrives as HardDrive,
+  PhHeadphones as Headphones,
+  PhIdentificationBadge as IdBadge,
+  PhKeyboard as Keyboard,
+  PhMonitor as Monitor,
+  PhMotorcycle as Motorcycle,
+  PhMouse as Mouse,
+  PhPackage as Package,
+  PhPrinter as Printer,
+  PhSimCard as SimCard,
 } from '@phosphor-icons/vue'

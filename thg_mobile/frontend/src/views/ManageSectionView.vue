@@ -193,7 +193,7 @@ async function confirmBulk() {
       ids.push(r.id)
       if (r.fields.pairId) covered.add(r.fields.pairId)
     }
-    const res = await api.decideRequests(ids, bulkDecision.value, bulkNote.value)
+    const res = await api.decideRequests(ids, bulkDecision.value, bulkDecision.value === 'rejected' ? bulkNote.value : '')
     const total = selectedRows.value.length
     bulkSheet.value.close()
     bulkNote.value = ''
@@ -509,15 +509,13 @@ const reqLine = (r) => `${r.department} · cần ${r.positions} người`
   <!-- Tiêu đề nói thao tác và số đơn, nút chỉ ghi Xác nhận (24/12/2026). -->
   <BottomSheet ref="bulkSheet" :title="`${bulkDecision === 'rejected' ? 'Từ chối' : 'Duyệt'} ${selectedRows.length} đơn`">
     <p class="lead bulk-lead">{{ selectedRows.length }} đơn của {{ bulkNames }}.</p>
-    <div class="field">
-      <label class="field__label" for="bulk-note">
-        {{ bulkDecision === 'rejected' ? 'Lý do từ chối' : 'Ghi chú' }}
-        <span v-if="bulkDecision === 'rejected'" class="field__req" aria-hidden="true">*</span>
-      </label>
-      <textarea id="bulk-note" v-model="bulkNote" class="textarea" rows="3" maxlength="500" :required="bulkDecision === 'rejected'" :aria-invalid="!!bulkError || undefined" aria-describedby="bulk-err" @input="bulkError = ''" />
-
+    <!-- Duyệt thì chỉ xác nhận, không ghi chú; chỉ từ chối mới có ô lý do (người dùng chốt 29/12/2026). -->
+    <div v-if="bulkDecision === 'rejected'" class="field">
+      <label class="field__label" for="bulk-note">Lý do từ chối <span class="field__req" aria-hidden="true">*</span></label>
+      <textarea id="bulk-note" v-model="bulkNote" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!bulkError || undefined" aria-describedby="bulk-err" @input="bulkError = ''" />
       <span v-if="bulkError" id="bulk-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ bulkError }}</span>
     </div>
+    <p v-else-if="bulkError" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ bulkError }}</p>
     <template #footer>
       <button type="button" class="btn btn--block" :class="bulkDecision === 'rejected' ? 'btn--danger' : 'btn--primary'" :disabled="bulkBusy" @click="confirmBulk">
         <LoaderCircle v-if="bulkBusy" :size="18" class="spin" aria-hidden="true" />

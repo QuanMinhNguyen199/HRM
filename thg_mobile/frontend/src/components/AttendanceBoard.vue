@@ -215,9 +215,10 @@ defineExpose({ canExport, exporting, exportLabel, exportMonth })
 <style scoped>
 .dept { margin-block-end: 16px; }
 .export-error { margin-block-end: 16px; }
-.stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 4px; }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 12px; }
 .stepper__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; text-wrap: balance; }
 .grp { margin-block-start: 16px; }
+.grp + .grp { margin-block-start: 20px; }
 .calm { display: flex; align-items: center; gap: 8px; margin-block-start: 12px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); color: var(--text-2); }
 .calm svg { flex: none; color: var(--approved-text, var(--text-2)); }
 .rest { margin-block-start: 16px; }

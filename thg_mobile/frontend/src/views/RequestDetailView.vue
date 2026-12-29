@@ -146,7 +146,7 @@ async function confirmDecide() {
   deciding.value = true
   try {
     const both = together.value
-    const updated = await api.decideRequest(r.value.id, decision.value, note.value)
+    const updated = await api.decideRequest(r.value.id, decision.value, decision.value === 'rejected' ? note.value : '')
     r.value = { ...updated, mine: false, canDecide: false }
     decideSheet.value.close()
     note.value = ''
@@ -261,14 +261,13 @@ async function confirmDecide() {
       <Info :size="18" aria-hidden="true" />
       <span>Áp dụng cho cả 2 đơn: phần phép năm và phần nghỉ không lương. Phòng Nhân sự nhận thông báo.</span>
     </p>
-    <div class="field">
-      <label class="field__label" for="decide-note">
-        {{ decision === 'approved' ? 'Ghi chú (không bắt buộc)' : 'Lý do từ chối' }}
-        <span v-if="decision === 'rejected'" class="field__req" aria-hidden="true">*</span>
-      </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
+    <!-- Duyệt thì chỉ xác nhận, không ghi chú; chỉ từ chối mới có ô lý do (người dùng chốt 29/12/2026). -->
+    <div v-if="decision === 'rejected'" class="field">
+      <label class="field__label" for="decide-note">Lý do từ chối <span class="field__req" aria-hidden="true">*</span></label>
+      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
       <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
+    <p v-else-if="noteError" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ noteError }}</p>
     <template #footer>
       <button type="button" class="btn btn--block" :class="decision === 'approved' ? 'btn--primary' : 'btn--danger'" :disabled="deciding" @click="confirmDecide">
         <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />
@@ -292,9 +291,9 @@ async function confirmDecide() {
 }
 .head__title { font-size: var(--fs-entity); font-weight: 600; text-wrap: balance; margin-block-end: 4px; line-height: var(--lh-entity); }
 .pre { white-space: pre-wrap; }
-.sheet-lead { margin-block-end: 14px; }
+.sheet-lead { margin-block-end: 16px; }
 .cancel { margin-block-start: 24px; }
-.sheet-pair { margin-block-end: 14px; }
+.sheet-pair { margin-block-end: 16px; }
 .pair-sub { display: block; color: var(--text-2); font-weight: 400; font-size: var(--fs-secondary); }
 
 .file-link { display: inline-flex; align-items: center; gap: 6px; min-block-size: var(--target-size); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

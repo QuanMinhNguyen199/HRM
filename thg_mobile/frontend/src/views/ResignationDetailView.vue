@@ -79,7 +79,7 @@ async function confirmDecide() {
   deciding.value = true
   const was = r.value.status
   try {
-    r.value = await api.decideResignation(r.value.id, decision.value, note.value)
+    r.value = await api.decideResignation(r.value.id, decision.value, decision.value === 'rejected' ? note.value : '')
     decideSheet.value.close()
     note.value = ''
     toast(decision.value === 'rejected' ? 'Đã từ chối đơn' : STEP_DONE[was], 'success')
@@ -320,15 +320,13 @@ async function saveSchedule() {
       <CircleAlert :size="18" aria-hidden="true" />
       <span>Báo trước thiếu: {{ r.notice.given }}/{{ r.notice.required }}&nbsp;{{ unitText(r.notice.unit) }}.</span>
     </p>
-    <div class="field">
-      <label class="field__label" for="decide-note">
-        {{ decision === 'rejected' ? 'Lý do từ chối' : 'Ghi chú' }}
-        <span v-if="decision === 'rejected'" class="field__req" aria-hidden="true">*</span>
-      </label>
-      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" :required="decision === 'rejected'" :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
-
+    <!-- Duyệt thì chỉ xác nhận, không ghi chú; chỉ từ chối mới có ô lý do (người dùng chốt 29/12/2026). -->
+    <div v-if="decision === 'rejected'" class="field">
+      <label class="field__label" for="decide-note">Lý do từ chối <span class="field__req" aria-hidden="true">*</span></label>
+      <textarea id="decide-note" v-model="note" class="textarea" rows="3" maxlength="500" required :aria-invalid="!!noteError || undefined" aria-describedby="decide-err" @input="noteError = ''" />
       <span v-if="noteError" id="decide-err" class="field__error" role="alert"><CircleAlert :size="16" aria-hidden="true" />{{ noteError }}</span>
     </div>
+    <p v-else-if="noteError" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ noteError }}</p>
     <template #footer>
       <button type="button" class="btn btn--block" :class="decision === 'rejected' ? 'btn--danger' : 'btn--primary'" :disabled="deciding" @click="confirmDecide">
         <LoaderCircle v-if="deciding" :size="18" class="spin" aria-hidden="true" />

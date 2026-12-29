@@ -21,6 +21,9 @@ export function fmtDuration(minutes) {
   return `${h} giờ ${m} phút`
 }
 
+// Bỏ dấu và viết thường để tìm kiếm: "do quang" khớp "Đỗ Quang".
+export const fold = (s = '') => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+
 export function initials(name = '') {
   const parts = name.trim().split(/\s+/)
   const last = parts.at(-1) ?? ''

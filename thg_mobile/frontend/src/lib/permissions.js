@@ -7,7 +7,7 @@ import { FEATURES } from '@/lib/features.js'
 const RES = FEATURES.resignation
 export const APP_ROLES = [
   { key: 'manager', label: 'Trưởng bộ phận', desc: 'Duyệt đơn của nhóm, đánh giá, gửi đề nghị tuyển dụng, cho ý kiến hồ sơ ứng tuyển' },
-  { key: 'hr', label: 'Phòng Nhân sự', desc: RES ? 'Chấm công công ty, tuyển dụng, bản tin, bước Phòng Nhân sự của đơn nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin' },
+  { key: 'hr', label: 'Phòng Nhân sự', desc: RES ? 'Chấm công công ty, tuyển dụng, bản tin, tài sản, bước Phòng Nhân sự của đơn nghỉ việc' : 'Chấm công công ty, tuyển dụng, bản tin, tài sản' },
   { key: 'director', label: 'Ban Giám đốc', desc: RES ? 'Duyệt đơn của trưởng bộ phận, đề nghị tuyển dụng và hồ sơ ứng tuyển, duyệt cuối đơn nghỉ việc, quản lý nhân viên. Không bị chấm công' : 'Duyệt đơn của trưởng bộ phận, đề nghị tuyển dụng và hồ sơ ứng tuyển, quản lý nhân viên. Không bị chấm công' },
   { key: 'accounts', label: 'Kế toán', desc: RES ? 'Theo dõi phiếu xác nhận ngày công, kiểm bàn giao tài chính khi nghỉ việc' : 'Theo dõi phiếu xác nhận ngày công' },
 ]
@@ -22,6 +22,7 @@ export const PERMS = [
   // Hồ sơ ứng tuyển (người dùng chốt 25/12/2026): Phòng Nhân sự sàng lọc và mời phỏng vấn, Ban Giám đốc duyệt.
   { key: 'applicants.manage', label: 'Sàng lọc hồ sơ ứng tuyển, mời phỏng vấn', roles: ['hr'] },
   { key: 'applicants.decide', label: 'Duyệt hồ sơ ứng tuyển', roles: ['director'] },
+  { key: 'assets.manage', label: 'Quản lý tài sản: thêm, cấp, thu hồi', roles: ['hr'] },
   { key: 'employees.manage', label: 'Quản lý nhân viên, vai trò và quyền', roles: ['director'] },
 ]
 

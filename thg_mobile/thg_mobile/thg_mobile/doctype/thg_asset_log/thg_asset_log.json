@@ -1,0 +1,86 @@
+{
+ "doctype": "DocType",
+ "name": "THG Asset Log",
+ "module": "THG Mobile",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "description": "Một lượt cấp tài sản cho nhân viên. Do nút Cấp và Thu hồi ghi.",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "issued_on",
+  "issued_by",
+  "issue_note",
+  "returned_on",
+  "returned_by",
+  "return_note"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Mã nhân viên",
+   "options": "Employee",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Người nhận",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "issued_on",
+   "fieldtype": "Date",
+   "label": "Ngày cấp",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "issued_by",
+   "fieldtype": "Link",
+   "label": "Người cấp",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú khi cấp",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "returned_on",
+   "fieldtype": "Date",
+   "label": "Ngày thu hồi",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "returned_by",
+   "fieldtype": "Link",
+   "label": "Người thu hồi",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "return_note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú khi thu hồi",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ],
+ "permissions": []
+}

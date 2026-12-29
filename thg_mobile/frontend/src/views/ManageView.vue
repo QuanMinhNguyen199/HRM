@@ -4,7 +4,7 @@
 // (người dùng chọn 14/12/2026); số việc xem khi mở mục. Dòng phụ chỉ có khi nói thêm điều tên mục chưa nói
 // (DESIGN.md, Bớt dòng phụ; 16/12/2026).
 import { computed } from 'vue'
-import { ChevronRight, Inbox, UsersThree, Award, Clock, UserPlus, DoorOpen, UserList, ClipboardCheck, ForkKnife } from '@/lib/icons.js'
+import { ChevronRight, Inbox, UsersThree, Award, Clock, UserPlus, DoorOpen, UserList, ClipboardCheck, ForkKnife, Devices } from '@/lib/icons.js'
 import { FEATURES } from '@/lib/features.js'
 import AppBar from '@/components/AppBar.vue'
 import AlertText from '@/components/AlertText.vue'
@@ -38,6 +38,8 @@ const items = computed(() => {
   if (allowed(['hr', 'accounts'])) list.push({ to: 'manage-lunch', icon: ForkKnife, title: 'Cơm trưa' })
   // Phiếu xác nhận ngày công: Kế toán hoặc người có quyền chấm công toàn công ty phát hành và theo dõi.
   if (allowed(['attendance.company', 'accounts'])) list.push({ to: 'manage-workdays', icon: ClipboardCheck, title: 'Ngày công', todo: t.workdays })
+  // Tài sản cấp cho nhân viên, tra theo mã (29/12/2026).
+  if (can('assets.manage')) list.push({ to: 'manage-assets', icon: Devices, title: 'Tài sản' })
   // Đơn xin nghỉ việc: người duyệt ba bước, và Kế toán theo dõi phần bàn giao tài chính.
   if (FEATURES.resignation && hasAnyRole(['manager', 'hr', 'director', 'accounts'])) {
     list.push({

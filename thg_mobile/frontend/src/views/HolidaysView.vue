@@ -63,6 +63,6 @@ const past = computed(() => (data.value?.periods ?? []).filter((p) => p.to < dat
 <style scoped>
 /* Thanh chọn năm: cách khối bên dưới 16px (trạng thái rỗng, đang tải, lỗi không có lề trên như .section). */
 .year { background: var(--surface); border-radius: var(--r-lg); padding: 4px; margin-block-end: 16px; }
-.year + .section { margin-block-start: 12px; }
+.year + .section { margin-block-start: 16px; }
 .note { margin-block-start: 16px; padding-inline: 4px; }
 </style>

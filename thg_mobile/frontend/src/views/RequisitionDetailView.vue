@@ -233,8 +233,8 @@ async function confirmCancel() {
 .text-card { box-shadow: var(--shadow-card); background: var(--surface); border-radius: var(--r-lg); padding: 12px 16px; }
 .pre { white-space: pre-wrap; }
 .sheet-lead { margin-block-end: 16px; }
-.job-link { margin-block-start: 12px; }
-.cancel { margin-block-start: 28px; }
+.job-link { margin-block-start: 16px; }
+.cancel { margin-block-start: 24px; }
 
 .check { display: flex; align-items: center; gap: 12px; min-block-size: 48px; margin-block-start: 8px; font-weight: 500; }
 .check input { inline-size: 22px; block-size: 22px; margin: 0; }

@@ -58,6 +58,11 @@ const routes = [
   // Ban Giám đốc quản lý nhân viên: vai trò, người quản lý, bộ phận, quyền theo tính năng (14/12/2026).
   { path: '/quan-ly/nhan-vien', name: 'manage-employees', component: () => import('@/views/EmployeeAdminListView.vue'), meta: { role: 'employees.manage' } },
   { path: '/quan-ly/nhan-vien/:id', name: 'employee-admin', component: () => import('@/views/EmployeeAdminView.vue'), meta: { role: 'employees.manage' } },
+  // Tài sản (29/12/2026): Phòng Nhân sự tìm theo mã, thêm, cấp, thu hồi. Dùng chung dữ liệu với THG Asset trong Desk.
+  { path: '/quan-ly/tai-san', name: 'manage-assets', component: () => import('@/views/AssetAdminListView.vue'), meta: { role: 'assets.manage' } },
+  { path: '/quan-ly/tai-san/moi', name: 'asset-new', component: () => import('@/views/AssetFormView.vue'), meta: { role: 'assets.manage' } },
+  { path: '/quan-ly/tai-san/:id', name: 'asset', component: () => import('@/views/AssetAdminView.vue'), meta: { role: 'assets.manage' } },
+  { path: '/quan-ly/tai-san/:id/sua', name: 'asset-edit', component: () => import('@/views/AssetFormView.vue'), meta: { role: 'assets.manage' } },
   { path: '/quan-ly/don/:id', name: 'approval-detail', component: () => import('@/views/RequestDetailView.vue'), meta: { role: ['manager', 'director', 'attendance.company'] } },
 
   { path: '/danh-gia', name: 'appraisal', component: () => import('@/views/AppraisalView.vue') },
@@ -77,6 +82,7 @@ const routes = [
   { path: '/ca-nhan/ho-so', name: 'employee', component: () => import('@/views/EmployeeView.vue') },
   { path: '/ca-nhan/cham-cong', name: 'attendance', component: () => import('@/views/AttendanceView.vue'), meta: { tracked: true } },
   { path: '/ca-nhan/nghi-le', name: 'holidays', component: () => import('@/views/HolidaysView.vue') },
+  { path: '/ca-nhan/tai-san', name: 'assets', component: () => import('@/views/AssetsView.vue') },
   { path: '/ca-nhan/luong', name: 'pay', component: () => import('@/views/PayView.vue') },
   { path: '/ca-nhan/luong/:id', name: 'payslip', component: () => import('@/views/PayslipView.vue') },
   // Cơm trưa (15/12/2026): mọi tài khoản đăng ký; Phòng Nhân sự, Kế toán xem số suất.

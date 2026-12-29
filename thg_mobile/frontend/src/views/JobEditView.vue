@@ -71,8 +71,8 @@ async function load() {
     if (guard.restored.value) return
     // Tin mới: điền sẵn địa điểm đầu tiên trong danh sách của Frappe HR, HR sửa được.
     if (!job && !form.location) form.location = o.locations?.[0] ?? ''
-    // Cách ứng tuyển gần như không đổi giữa các tin: tin mới điền sẵn theo tin gần nhất.
-    if (!job && !form.body.apply) form.body.apply = o.applyText ?? ''
+    // Giới thiệu, Quyền lợi, Cách ứng tuyển gần như không đổi giữa các tin: tin mới điền sẵn theo các tin đã đăng.
+    if (!job) for (const f of FIELDS) if (f.common && !form.body[f.key]) form.body[f.key] = o.sectionDefaults?.[f.key] ?? ''
     if (job) {
       Object.assign(form, {
         title: job.title, department: job.department, location: job.location,
@@ -87,7 +87,7 @@ async function load() {
       Object.assign(form, {
         title: req.designation, department: req.department, positions: req.positions, summary: '',
         reviewerId: reviewerIdByName(req.requestedBy),
-        body: { ...form.body, reqs: req.description ?? '', apply: o.applyText ?? '' },
+        body: { ...form.body, reqs: req.description ?? '' },
       })
     }
     initial = JSON.stringify(form)
@@ -107,7 +107,7 @@ function validate() {
   if (!form.location.trim()) errors.location = 'Nhập địa điểm làm việc.'
   if (form.positions !== '' && !(Number(form.positions) >= 1)) errors.positions = 'Số lượng phải từ 1 trở lên.'
   if (!form.reviewerId) errors.reviewer = 'Chọn trưởng bộ phận cho ý kiến hồ sơ.'
-  for (const f of FIELDS) if (f.required && !form.body[f.key].trim()) errors[f.key] = `Nhập ${f.heading.toLowerCase()}.`
+  for (const f of FIELDS) if (!form.body[f.key].trim()) errors[f.key] = `Nhập ${f.heading.toLowerCase()}.`
   return Object.keys(errors).length === 0
 }
 
@@ -124,7 +124,7 @@ async function submit() {
   const data = {
     title: form.title, department: form.department, location: form.location,
     positions: form.positions === '' ? null : Number(form.positions), deadline: form.deadline, summary: form.summary,
-    // Thứ tự như trang careers: 1–5, rồi Địa điểm làm việc, rồi Cách ứng tuyển. Mục trống không gửi.
+    // Thứ tự như trang careers: 1–5, rồi Địa điểm làm việc, rồi Cách ứng tuyển.
     sections: [
       ...FIELDS.filter((f) => f.key !== 'apply').map((f) => fromBody(f.heading, form.body[f.key], f.list)),
       { heading: LOCATION_HEADING, text: form.location.trim() },
@@ -234,9 +234,9 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
 
       <div class="form-card">
         <div v-for="f in FIELDS" :key="f.key" class="field">
-          <label class="field__label" :for="`f-${f.key}`">{{ f.heading }}<span v-if="f.required" class="field__req" aria-hidden="true"> *</span></label>
+          <label class="field__label" :for="`f-${f.key}`">{{ f.heading }} <span class="field__req" aria-hidden="true">*</span></label>
           <textarea
-            :id="`f-${f.key}`" v-model="form.body[f.key]" class="textarea" :rows="f.rows ?? 4" :required="f.required"
+            :id="`f-${f.key}`" v-model="form.body[f.key]" class="textarea" :rows="f.rows ?? 4" required
             :aria-invalid="!!err(f.key) || undefined" :aria-describedby="err(f.key) ? `f-${f.key}-err` : undefined"
             @input="clearErr(f.key)"
           />
@@ -270,5 +270,5 @@ const backTo = computed(() => (editId ? { name: 'job', params: { id: editId } } 
 
 <style scoped>
 .stack { display: grid; gap: 12px; }
-.sections-title { margin: 20px 0 0; }
+.sections-title { margin: 16px 0 0; }
 </style>

@@ -19,12 +19,16 @@ const props = defineProps({
 const emit = defineEmits(['input', 'pick'])
 
 const norm = (t = '') => t.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')
+const fold = (t) => norm(t).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
 const focused = ref(false)
 const list = computed(() => {
   const q = norm(model.value)
   const all = [...new Set(props.options.filter(Boolean))]
   if (q && all.some((o) => norm(o) === q)) return []
-  return (q ? all.filter((o) => norm(o).includes(q)) : all).slice(0, props.max)
+  if (!q) return all.slice(0, props.max)
+  // Khớp đúng dấu trước; không có thì tìm không dấu ("do quang" ra "Đỗ Quang").
+  const exact = all.filter((o) => norm(o).includes(q))
+  return (exact.length ? exact : all.filter((o) => fold(o).includes(fold(q)))).slice(0, props.max)
 })
 const shown = computed(() => focused.value && list.value.length > 0)
 
