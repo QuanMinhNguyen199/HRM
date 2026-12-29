@@ -2526,9 +2526,9 @@ def _wd_publish(month, employee=None, by=None):
         user = frappe.db.get_value("Employee", emp, "user_id")
         if by and employee:
             _wd_notify([user], f"Phiếu ngày công kỳ {label} đã được tính lại", name,
-                       "Việc tiếp theo: kiểm tra và xác nhận lại ngày công")
+                       "Kiểm tra và xác nhận lại ngày công")
         else:
-            _wd_notify([user], f"Phiếu ngày công kỳ {label} đã có", name, "Việc tiếp theo: kiểm tra và xác nhận ngày công")
+            _wd_notify([user], f"Phiếu ngày công kỳ {label}", name, "Kiểm tra và xác nhận ngày công")
     return {"count": created}
 
 

@@ -348,6 +348,7 @@ Người dùng yêu cầu: nhắc khi quên chấm công (có rung), Phòng Nhâ
   - Bản minh họa có nút "Gửi thử một lần nhắc".
 - **Rung**: thông báo đẩy dùng mẫu rung 200-100-200ms. Android rung theo cài đặt của máy. iOS không cho web tự chọn rung, máy tự quyết.
 - **Thông báo**: thêm hai loại có icon riêng: nhắc (chuông reo) và đã sửa giờ (đồng hồ). Bấm vào sẽ mở Cá nhân → Chấm công.
+- **Dòng thông báo cao bằng nhau (người dùng chốt 29/12/2026):** phần chữ cao đúng hai dòng, dưới là thời gian. Tiêu đề một dòng thì có thêm một dòng nội dung; tiêu đề dài chiếm cả hai dòng thì không hiện nội dung. Chữ hệ thống rất to thì thôi giới hạn.
 
 ## 5. Chuyển động
 

@@ -320,10 +320,12 @@ export function buildDemo() {
     if (!today) continue
     Object.assign(today, { in: m.today.in ?? null, out: null, status: m.today.status === 'wfh' || m.today.status === 'leave' ? m.today.status : undefined })
   }
-  // Tài khoản Nhân viên: ngày làm việc trước vào 11:05 (muộn 125 phút) nên hết quỹ 2 giờ, hôm nay vào 09:12. Trang chủ của
-  // người này hiện "Hôm nay đi muộn 12 phút" (29/12/2026). Ngày đầu kỳ lương thì quỹ vừa tính lại nên không hiện.
+  // Tài khoản Nhân viên: ngày làm việc trước vào 11:05 (muộn 125 phút) nên hết quỹ 2 giờ, hôm nay vào 09:12, ra 17:50.
+  // Trang chủ của người này hiện "Hôm nay đi muộn 12 phút, về sớm 40 phút" (29/12/2026). Ngày đầu kỳ lương thì quỹ vừa tính lại nên không hiện.
   const huyLast = companyLogs[huy.id].filter((r) => r.date < todayStr()).at(-1)
   if (huyLast) Object.assign(huyLast, { in: '11:05', out: '22:05', status: undefined })
+  const huyToday = companyLogs[huy.id].find((r) => r.date === todayStr())
+  if (huyToday) huyToday.out = '17:50'
   // Hôm nay: một người ở bộ phận khác vào muộn, một người chưa chấm công.
   const t23 = companyLogs['GEO-DEMO-23'].find((r) => r.date === todayStr())
   if (t23) Object.assign(t23, { in: '09:17', out: null, status: undefined })
@@ -415,7 +417,7 @@ export function buildDemo() {
   const notifications = [
     // Thông báo riêng của trưởng bộ phận minh họa (recipient): tài khoản khác không thấy (23/12/2026).
     { id: 'n1', recipient: me.name, kind: 'approval', title: 'Phạm Thu Hà gửi đơn nghỉ phép', body: `2 ngày, chờ bạn duyệt`, at: approvals[0].createdAt, read: false, to: { name: 'approval-detail', params: { id: approvals[0].id } } },
-    { id: 'n2', kind: 'newsletter', title: 'Bản tin AI/LLM tuần 49 đã phát hành', body: `${w49.sections.reduce((n, s) => n + s.articles.length, 0)} bài trong ${w49.sections.length} chuyên mục`, at: instantAgo({ hours: 26 }), read: false, to: { name: 'issue', params: { id: '2026-W49' } } },
+    { id: 'n2', kind: 'newsletter', title: 'Bản tin mới đã phát hành', body: w49.title, at: instantAgo({ hours: 26 }), read: false, to: { name: 'issue', params: { id: '2026-W49' } } },
     { id: 'n3', recipient: me.name, kind: 'appraisal', title: 'Bạn được giao nhận xét thử việc', body: 'Phạm Thu Hà · hạn trong 4 ngày', at: instantAgo({ days: 2 }), read: false, to: { name: 'feedback', params: { id: 'DEMO-PF-01' } } },
     { id: 'n4', recipient: me.name, kind: 'result', title: 'Đơn làm thêm giờ đã được duyệt', body: myRequests[1].approver, at: instantAgo({ days: 2, hours: 20 }), read: true, to: { name: 'request', params: { id: myRequests[1].id } } },
     { id: 'n5', recipient: me.name, kind: 'result', title: 'Đơn sửa giờ vào – ra bị từ chối', body: 'Xem lý do từ người duyệt', at: instantAgo({ days: 8, hours: 18 }), read: true, to: { name: 'request', params: { id: myRequests[3].id } } },

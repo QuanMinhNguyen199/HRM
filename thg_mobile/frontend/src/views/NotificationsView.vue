@@ -93,8 +93,10 @@ async function markAll() {
           <button type="button" class="row row--has-icon n" :class="{ 'n--unread': !n.read }" @click="open(n)">
             <span class="row__icon" :class="{ 'row__icon--brand': !n.read }" aria-hidden="true"><component :is="iconOf(n)" :size="20" /></span>
             <span class="row__body">
-              <span class="row__title">{{ n.title }}</span>
-              <span v-if="n.body" class="row__sub">{{ n.body }}</span>
+              <span class="n__text">
+                <span class="row__title">{{ n.title }}</span>
+                <span v-if="n.body" class="row__sub">{{ n.body }}</span>
+              </span>
               <span class="meta when">{{ relativeTime(n.at) }}</span>
             </span>
             <span v-if="!n.read" class="dot"><span class="visually-hidden">Chưa đọc</span></span>
@@ -111,6 +113,20 @@ async function markAll() {
 .list { list-style: none; padding: 0; margin: 0; }
 .n { inline-size: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .n--unread .row__title { font-weight: 600; }
+/* Mọi dòng cao bằng nhau (người dùng 29/12/2026). Phần chữ cao đúng hai dòng: tiêu đề một dòng thì có thêm dòng nội dung;
+   tiêu đề dài thì chiếm cả hai dòng, dòng nội dung bị cắt khỏi khung (trình đọc màn hình vẫn đọc). Không có nội dung thì
+   tiêu đề và thời gian nằm giữa dòng. */
+.n { --n-text: calc(var(--fs-row) * var(--lh-row) * 2); min-block-size: calc(var(--n-text) + var(--fs-meta) * var(--lh-meta) + 26px); }
+.n__text { display: block; min-inline-size: 0; max-block-size: var(--n-text); overflow: clip; }
+.n__text .row__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.n__text .row__sub { display: block; margin-block-start: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n .row__body { grid-template-columns: minmax(0, 1fr); } /* nội dung dài không nới cột đè lên chấm đỏ */
+/* Chữ hệ thống rất to: thôi giới hạn, hiện đủ chữ. */
+@container page (inline-size < 15em) {
+  .n__text { max-block-size: none; }
+  .n__text .row__title { display: block; }
+  .n__text .row__sub { white-space: normal; }
+}
 .dot { flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--brand-red-ui); }
 .when::first-letter { text-transform: uppercase; }
 </style>
