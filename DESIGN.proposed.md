@@ -197,7 +197,7 @@ Nhãn dùng trong file:
 
 ### Chấm công
 
-- **Lịch Chấm công theo kỳ lương (30/12/2026, người dùng chốt):** Tháng 12/2026 là 25/11 – 24/12/2026, có dòng khoảng ngày dưới tên tháng; ô lịch chỉ ghi số ngày ("25", không ghi "25/11"), áp cho cả lịch Cơm trưa. Tên tháng luôn hai chữ số ("Tháng 01/2027"). Ô chọn kỳ ở Quản lý → Cơm trưa và Ngày công ghi kèm khoảng ngày: "Tháng 12/2026 (25/11 – 24/12)". Khối "Thông tin tháng" và "Ngày cần để ý" đổi theo kỳ đang xem trên lịch; quỹ đi muộn luôn là của kỳ đang chạy.
+- **Lịch Chấm công theo kỳ lương (30/12/2026, người dùng chốt):** Tháng 12/2026 là 25/11 – 24/12/2026, có dòng khoảng ngày dưới tên tháng; ô lịch chỉ ghi số ngày ("25", không ghi "25/11"), riêng mùng 1 kèm tháng ("1/12"), áp cho cả lịch Cơm trưa và hàng ngày của file Excel Quỹ cơm. Tên tháng luôn hai chữ số ("Tháng 01/2027"). Ô chọn kỳ ở Quản lý → Cơm trưa và Ngày công ghi kèm khoảng ngày: "Tháng 12/2026 (25/11 – 24/12)". Khối "Thông tin tháng" và "Ngày cần để ý" đổi theo kỳ đang xem trên lịch; quỹ đi muộn luôn là của kỳ đang chạy.
 - **Lịch tháng đủ T2–CN** (đổi ngày 25/12/2026, người dùng chốt; trước đó chỉ T2–T6). Thứ Bảy tự ghi "Từ xa", Chủ nhật ghi "Nghỉ" với ô viền mảnh, nhẹ hơn ngày nghỉ phép. Có giờ chấm công cuối tuần thì ghi "Đi làm" và hiện giờ, không đánh giá muộn, sớm. Bảy cột ở 360px: ô rộng khoảng 41px, vùng chạm phủ thêm khe thành khoảng 45px; nhãn hai chữ ("Nghỉ chiều", "Đang làm") xuống hai dòng, không thu nhỏ chữ.
 - **Ô ngày:**
   - Có nền theo trạng thái và nhãn ngắn ("Đủ", "Muộn", "Sớm", "Thiếu", "WFH", "Vắng", "Nghỉ", "Đang làm").

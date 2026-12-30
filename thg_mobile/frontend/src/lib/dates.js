@@ -32,6 +32,12 @@ export function nextWorkingDay(s) {
   return d
 }
 
+// Số trong ô lịch: chỉ ghi ngày, riêng mùng 1 kèm tháng để thấy chỗ sang tháng mới ("30", "1/12", "2").
+export function calDay(s) {
+  const d = pd(s)
+  return d.day === 1 ? `1/${d.month}` : String(d.day)
+}
+
 export function fmtDate(s) {
   if (!s) return ''
   const d = pd(s)

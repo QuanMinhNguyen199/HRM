@@ -7,7 +7,7 @@ import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, fmtRange, addDays, pd, relativeTime } from '@/lib/dates.js'
+import { calDay, fmtDateShort, fmtDateLong, todayStr, fmtMonth, fmtRange, addDays, pd, relativeTime } from '@/lib/dates.js'
 import { fmtDuration, fmtNumber } from '@/lib/format.js'
 import { isHalfStatus, halfOff, requiredOutLabel } from '@/lib/attendance.js'
 import { currentPayMonth, payPeriod } from '@/lib/workdays.js'
@@ -122,7 +122,7 @@ const cells = computed(() => {
   const out = []
   for (let k = 0; k < pd(from).dayOfWeek - 1; k++) out.push({ key: `pad-${k}` })
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    out.push({ key: date, date, day: pd(date).day, rec: byDate.value.get(date) })
+    out.push({ key: date, date, day: calDay(date), rec: byDate.value.get(date) })
   }
   return out
 })
@@ -189,12 +189,12 @@ const sel = computed(() => byDate.value.get(selected.value))
               :class="[`cal__day--${c.rec.status === 'off' ? 'off' : STATUS[c.rec.status].tone}`, { 'is-today': c.date === todayStr() }]"
             >
               <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" />
-              <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
+              <span class="cal__num num" :class="{ 'cal__num--month': c.day.includes('/') }" aria-hidden="true">{{ c.day }}</span>
               <span class="cal__short" aria-hidden="true">{{ STATUS[c.rec.status].short }}</span>
               <span class="visually-hidden">{{ fmtDateShort(c.date) }}<template v-if="c.date === todayStr()">, hôm nay</template>: {{ dayLabel(c.rec) }}</span>
             </label>
             <span v-else class="cal__day cal__day--none" :class="{ 'is-today': c.date === todayStr() }">
-              <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
+              <span class="cal__num num" :class="{ 'cal__num--month': c.day.includes('/') }" aria-hidden="true">{{ c.day }}</span>
               <span class="visually-hidden">{{ fmtDateShort(c.date) }}: không có dữ liệu</span>
             </span>
           </template>
@@ -281,7 +281,9 @@ const sel = computed(() => byDate.value.get(selected.value))
   background: var(--field); color: var(--ink); cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
-.cal__num { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.cal__num { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; white-space: nowrap; }
+/* "1/12" ở mùng 1: phóng to chữ thì dừng ở cỡ vừa ô; chiều cao dòng giữ như các ô khác. */
+.cal__num--month { font-size: min(var(--fs-body), 5cqi); line-height: calc(1.3 * var(--fs-body)); }
 /* Bảy cột ở 360px: ô rộng khoảng 41px, nhãn hai chữ ("Nghỉ chiều", "Đang làm") xuống hai dòng thay vì thu nhỏ chữ. */
 .cal__short { font-size: 0.6875rem; font-weight: 600; line-height: 1.2; text-align: center; }
 /* Vùng chạm phủ cả khe giữa hai ô. */

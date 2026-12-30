@@ -24,3 +24,11 @@ test('cuối tuần đã đăng ký được ghi và cộng trong file Quỹ cơ
   assert.deepEqual(second.slice(3, 6).map((c) => c.v), [1, '', ''])
   assert.equal(first[4].s, STYLE.boxOff)
 })
+
+test('hàng ngày của file Quỹ cơm chỉ ghi số ngày, riêng mùng 1 kèm tháng', () => {
+  const head = (from, to) => lunchSheets({ month: to.slice(0, 7), from, to, holidays: [], total: 0, price: { employee: 15000 }, rows: [] })[0].rows[2].slice(3, -3).map((c) => c.v)
+  const dec = head('2026-11-25', '2026-12-24')
+  assert.equal(dec.length, 30)
+  assert.deepEqual(dec.slice(0, 8), [25, 26, 27, 28, 29, 30, '1/12', 2])
+  assert.deepEqual(head('2026-12-25', '2027-01-24').slice(5, 9), [30, 31, '1/1', 2])
+})

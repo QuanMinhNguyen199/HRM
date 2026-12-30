@@ -12,7 +12,7 @@ import { api } from '@/api/index.js'
 import { toast } from '@/stores/session.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useCutoffRefresh } from '@/composables/useCutoffRefresh.js'
-import { fmtDateShort, fmtMonth, fmtRange, pd } from '@/lib/dates.js'
+import { calDay, fmtDateShort, fmtMonth, fmtRange, pd } from '@/lib/dates.js'
 import { fmtMoney } from '@/lib/format.js'
 import { shiftMonth } from '@/lib/workdays.js'
 import { LUNCH_MARK, lunchMark, reasonLabel, saveLunchDays } from '@/lib/lunch.js'
@@ -50,7 +50,7 @@ const cells = computed(() => {
     ...Array.from({ length: lead }, (_, k) => ({ key: `pad-${k}` })),
     ...days.map((d) => ({
       ...d, key: d.date, open: !d.locked && !d.reason, mark: lunchMark(d), today: d.date === l.value.today,
-      day: pd(d.date).day,
+      day: calDay(d.date),
     })),
   ]
 })
@@ -172,12 +172,12 @@ async function undo(dates, eat) {
               <span v-if="!c.date" aria-hidden="true" />
               <label v-else-if="c.open" class="cal__day is-open" :class="[`is-${c.mark}`, { 'is-today': c.today, 'is-busy': busy.has(c.date) }]">
                 <input type="checkbox" class="visually-hidden" :checked="c.eat" :disabled="busy.has(c.date)" @change="toggle(c, $event.target)" />
-                <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
+                <span class="cal__num num" :class="{ 'cal__num--month': c.day.includes('/') }" aria-hidden="true">{{ c.day }}</span>
                 <component :is="LUNCH_MARK[c.mark].icon" :size="20" :weight="c.eat ? 'fill' : 'regular'" class="cal__icon" aria-hidden="true" />
                 <span class="visually-hidden">{{ srText(c) }}</span>
               </label>
               <button v-else type="button" class="cal__day is-closed" :class="[`is-${c.mark}`, { 'is-today': c.today }]" aria-disabled="true" @click="explain(c)">
-                <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
+                <span class="cal__num num" :class="{ 'cal__num--month': c.day.includes('/') }" aria-hidden="true">{{ c.day }}</span>
                 <component v-if="c.mark !== 'off'" :is="LUNCH_MARK[c.mark].icon" :size="20" class="cal__icon" aria-hidden="true" />
                 <span v-else class="cal__blank" aria-hidden="true" />
                 <span class="visually-hidden">{{ srText(c) }}</span>
@@ -242,6 +242,8 @@ async function undo(dates, eat) {
   transition: background-color 150ms ease, opacity 150ms ease, border-color 150ms ease;
 }
 .cal__num { font-size: var(--fs-label); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+/* "1/12" ở mùng 1: phóng to chữ thì dừng ở cỡ vừa ô; chiều cao dòng giữ như các ô khác. */
+.cal__num--month { font-size: min(var(--fs-label), 5cqi); line-height: calc(1.2 * var(--fs-label)); }
 .cal__icon { flex: none; }
 .cal__blank { block-size: 20px; }
 /* Vùng chạm phủ cả khe giữa hai ô, vì ở máy 360px ô chỉ rộng khoảng 41px. */

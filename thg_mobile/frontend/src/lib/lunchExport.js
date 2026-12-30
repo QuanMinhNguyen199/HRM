@@ -2,15 +2,15 @@
 // Theo mẫu của Kế toán (Moodboard/Docs/formatTCT), cột ngày chạy theo kỳ lương 25 tháng trước – 24 tháng này
 // (người dùng chốt 16/12/2026) để khớp khoản trừ trên phiếu lương. Một sheet, chỉ bảng chi tiết (Kế toán góp ý
 // 16/12/2026: không cần bảng tổng hợp):
-//   Tiêu đề trên các cột ngày: tên chương trình, dòng dưới "(Từ ngày … đến ngày …)"; ô ngày chỉ ghi số ngày
-//   (25, 26, …, 1, 2, …) vì khoảng thời gian đã có ở tiêu đề.
+//   Tiêu đề trên các cột ngày: tên chương trình, dòng dưới "(Từ ngày … đến ngày …)"; ô ngày chỉ ghi số ngày,
+//   riêng mùng 1 kèm tháng (25, 26, …, 1/12, 2, …) như lịch trong app (người dùng chốt 30/12/2026).
 //   Cột: STT, Mã nhân viên, Tên nhân viên, mỗi ngày một cột (1 = có ăn, 0 = không ăn với mọi lý do: tự bỏ, làm từ
 //   xa, nghỉ, lễ, công tác; trống = cuối tuần không đăng ký, hoặc chưa tới giờ chốt), TỔNG, Đơn giá thu hồi (đồng/người/suất), Thành tiền.
 //   Dòng 4 cộng số suất từng ngày. Cuối tuần, ngày lễ tô xám. Không có tổng trừ lương (người dùng chốt 16/12/2026).
 // Ô tổng dùng công thức như mẫu; số chuẩn để trả lương vẫn là số trong app (sửa sai làm trong app, không sửa file).
 // Dữ liệu là api.getLunchPeriod, giống nhau ở bản minh họa và Frappe.
 import { buildXlsx, colName, saveFile, STYLE } from './xlsx.js'
-import { addDays, fmtDate, pd } from './dates.js'
+import { addDays, calDay, fmtDate, pd } from './dates.js'
 import { monthLabel } from './workdays.js'
 
 export const LUNCH_TITLE = 'BẢNG TÍNH - THU HỒI TIỀN CƠM TRƯA THEO CHƯƠNG TRÌNH "ĐỒNG HÀNH, ĐÓNG GÓP CÙNG DOANH NGHIỆP ĐỂ CHI TRẢ SUẤT ĂN TRƯA CHO NHÂN VIÊN"'
@@ -38,8 +38,8 @@ export function lunchSheets(data) {
     ...overDays(LUNCH_TITLE),
     { v: 'TỔNG', ...head }, { v: 'Đơn giá thu hồi\n(đồng/người/suất)', ...head }, { v: 'Thành tiền', ...head }]
   const row2 = [head, head, head, ...overDays(`(Từ ngày ${fmtDate(data.from)} đến ngày ${fmtDate(data.to)})`), head, head, head]
-  // Số ngày ghi dạng số (Excel không báo "số lưu dạng chữ").
-  const row3 = [head, head, head, ...days.map((d) => ({ v: pd(d).day, s: off(d) ? STYLE.boxHeaderOff : STYLE.boxHeader })), head, head, head]
+  // Số ngày ghi dạng số (Excel không báo "số lưu dạng chữ"); "1/12" ghi dạng chữ để Excel không đổi thành ngày.
+  const row3 = [head, head, head, ...days.map((d) => ({ v: pd(d).day === 1 ? calDay(d) : pd(d).day, s: off(d) ? STYLE.boxHeaderOff : STYLE.boxHeader })), head, head, head]
   // Số suất từng ngày (để đối chiếu với số suất đã đặt), tổng suất cả kỳ và tổng tiền thu hồi cả kỳ (Phòng Nhân sự, 16/12/2026).
   const perDay = days.map((d) => people.filter((r) => r.marks?.[d] === 1).length)
   const rowSum = [{ v: '', s: STYLE.boxTotal }, { v: '', s: STYLE.boxTotal }, { v: 'Số suất theo ngày', s: STYLE.boxTotal },
@@ -73,7 +73,7 @@ export function lunchSheets(data) {
     ...[signRow, signRow + 1].flatMap((r) => [`B${r}:C${r}`, `${col(cTotal)}${r}:${col(cAmount)}${r}`])]
   return [{
     name: `Quỹ cơm kỳ ${monthLabel(data.month).replace('/', '.')}`,
-    cols: [6, 14, 24, ...days.map(() => 4.3), 8, 17, 13],
+    cols: [6, 14, 24, ...days.map(() => 5), 8, 17, 13],
     // Tiêu đề dài xuống hai dòng trong vùng cột ngày; Excel không tự giãn dòng có ô gộp nên đặt sẵn chiều cao.
     rows, merges, freeze: { rows: HEAD_ROWS + 1, cols: 3 }, heights: { 1: 32 },
   }]
