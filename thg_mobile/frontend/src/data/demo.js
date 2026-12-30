@@ -1,6 +1,7 @@
 // DỮ LIỆU MINH HỌA. Tên người, mã nhân viên, email, số điện thoại, loại nghỉ và số dư đều là giả lập,
 // không phải dữ liệu Frappe HR của THG. Ngày tháng được tạo theo ngày hiện tại để bản demo luôn "mới".
 import { todayStr, addDays, isWeekend, instantAgo, workingDaysBetween, minutesBetween, pd } from '@/lib/dates.js'
+import { currentPayMonth, payPeriod, shiftMonth } from '@/lib/workdays.js'
 import { probationTemplate, staffTemplate, teamLeadTemplate, probationCriteria, weightedScore } from './appraisal.js'
 import w49 from './newsletter-w49.js'
 
@@ -203,11 +204,12 @@ export function buildDemo() {
     mk('wfh', personas.hr, 'approved', { reasonType: 'Work From Home', from: W(-4), to: W(-4), reason: 'Chờ sửa điện tại nhà' }, { days: 6 }, { approver: personas.hr.reportsTo }),
   )
 
-  // Chấm công 30 ngày gần nhất của tôi. Chỉ lưu giờ vào – ra; trạng thái đi muộn, về sớm do adapter tính theo
+  // Chấm công của tôi: trọn kỳ lương trước và kỳ đang chạy. Chỉ lưu giờ vào – ra; trạng thái đi muộn, về sớm do adapter tính theo
   // quy tắc giờ công (lib/attendance.js). Ngày thường: vào 08:10–08:29, ra sau khi đủ 9,5 tiếng.
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
   const attendance = []
-  for (let i = 0; i < 30; i++) {
+  const logStart = payPeriod(shiftMonth(currentPayMonth(), -1))[0]
+  for (let i = 0; D(-i) >= logStart; i++) {
     const date = D(-i)
     if (offDay(date)) continue
     let row
@@ -292,14 +294,13 @@ export function buildDemo() {
   // Log máy chấm công từ đầu tháng tới hôm nay, theo một quy luật cố định cho từng người:
   // phần lớn ngày vào 8:05–8:35 và ra sau khi đủ 9,5 tiếng; vài người hay muộn hoặc về sớm để danh sách có nội dung.
   const HABIT = { 'GEO-DEMO-15': 'late', 'GEO-DEMO-23': 'late', 'GEO-DEMO-24': 'early', 'GEO-DEMO-25': 'forget' }
-  // Đủ 35 ngày để phủ cả kỳ lương hiện tại (25 tháng trước → 24 tháng này): đổi tài khoản thử thì bảng công cá nhân
+  // Từ đầu kỳ lương trước để phủ trọn kỳ trước và kỳ đang chạy (30/12/2026): đổi tài khoản thử thì bảng công cá nhân
   // lấy từ đây (mock.js, login).
-  const monthStart = D(-35)
   const companyLogs = {}
   for (const p of roster) {
     const rows = []
     const seed = Number(p.id.slice(-2))
-    for (let d = monthStart; d <= todayStr(); d = addDays(d, 1)) {
+    for (let d = logStart; d <= todayStr(); d = addDays(d, 1)) {
       if (offDay(d)) continue
       const k = Number(d.slice(8)) + seed
       const isToday = d === todayStr()

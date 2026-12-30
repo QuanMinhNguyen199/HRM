@@ -17,7 +17,7 @@ import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { fmtDate, fmtDateLong, fmtDateTime, todayStr, addDays } from '@/lib/dates.js'
 import { fmtMoney, initials } from '@/lib/format.js'
-import { currentPayMonth, monthLabel, shiftMonth } from '@/lib/workdays.js'
+import { currentPayMonth, monthLabel, periodOption, shiftMonth } from '@/lib/workdays.js'
 import { reasonLabel } from '@/lib/lunch.js'
 
 const view = useQueryState('xem', ['day', 'period'], 'day')
@@ -165,7 +165,7 @@ async function exportPeriod() {
       <div class="field pick">
         <label class="field__label" for="ky">Kỳ lương</label>
         <select id="ky" v-model="month" class="select num">
-          <option v-for="m in months" :key="m" :value="m">Tháng {{ monthLabel(m) }}</option>
+          <option v-for="m in months" :key="m" :value="m">{{ periodOption(m) }}</option>
         </select>
       </div>
       <States v-if="periodLoading && !periodData" kind="loading" :rows="3" />

@@ -7,10 +7,10 @@ import States from '@/components/States.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
-import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, pd, relativeTime } from '@/lib/dates.js'
+import { fmtDateShort, fmtDateLong, todayStr, fmtMonth, fmtRange, addDays, pd, relativeTime } from '@/lib/dates.js'
 import { fmtDuration, fmtNumber } from '@/lib/format.js'
 import { isHalfStatus, halfOff, requiredOutLabel } from '@/lib/attendance.js'
-import { currentPayMonth, shiftMonth } from '@/lib/workdays.js'
+import { currentPayMonth, payPeriod } from '@/lib/workdays.js'
 import DayLeaveNote from '@/components/DayLeaveNote.vue'
 import HolidayItem from '@/components/HolidayItem.vue'
 
@@ -61,15 +61,15 @@ const NO_TIMES = new Set(['wfh', 'leave', 'holiday', 'off'])
 const timeClass = (a, minutes) => (isHalfStatus(a.status) || a.weekend ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
 
 const byDate = computed(() => new Map((data.value ?? []).map((a) => [a.date, a])))
-// Tổng hợp theo kỳ lương đang chạy (người dùng 22/12/2026, thay cho 30 ngày gần nhất): ngày 25 tháng trước tới
-// hôm nay, kỳ kết thúc ngày 24 (cùng cách tính với phiếu ngày công và cơm trưa, lib/workdays.js).
-const payMonth = currentPayMonth()
-const periodFrom = `${shiftMonth(payMonth, -1)}-25`
-const periodTo = `${payMonth}-24`
+// Lịch và tổng hợp cùng một kỳ lương (người dùng 30/12/2026): ngày 25 tháng trước tới ngày 24 tháng này, gọi theo
+// tháng kết thúc kỳ, như phiếu ngày công và cơm trưa (lib/workdays.js). Đổi kỳ trên lịch thì tổng hợp đổi theo.
+const month = ref(currentPayMonth())
+const period = computed(() => payPeriod(month.value))
+const inPeriod = (date) => date >= period.value[0] && date <= period.value[1]
 // Thứ Bảy tính nửa công, Chủ nhật và ngày lễ không tính, như công chuẩn trên phiếu ngày công (_wd_summaries).
 const dayWeight = (a) => (!a.weekend ? 1 : pd(a.date).dayOfWeek === 6 ? 0.5 : 0)
 const summary = computed(() => {
-  const list = (data.value ?? []).filter((a) => a.status !== 'holiday' && a.status !== 'off' && a.date >= periodFrom && a.date <= periodTo)
+  const list = (data.value ?? []).filter((a) => a.status !== 'holiday' && a.status !== 'off' && inPeriod(a.date))
   return {
     days: list.reduce((n, a) => n + dayWeight(a), 0),
     short: list.filter((a) => a.shortMinutes > 0).length,
@@ -77,8 +77,8 @@ const summary = computed(() => {
   }
 })
 // Ngày cần để ý: đi muộn, về sớm, thiếu giờ ra, vắng; ngày có đơn nghỉ đang chờ, bảng công ghi nửa ngày mà không có
-// đơn, và ngày nghỉ nửa ngày đã qua mà thiếu log của buổi phải làm.
-const attention = computed(() => (data.value ?? []).filter((a) => STATUS[a.status]?.attention || a.pendingLeave || a.halfMark || a.halfGap))
+// đơn, và ngày nghỉ nửa ngày đã qua mà thiếu log của buổi phải làm. Theo kỳ đang xem, như lịch và tổng hợp.
+const attention = computed(() => (data.value ?? []).filter((a) => inPeriod(a.date)).filter((a) => STATUS[a.status]?.attention || a.pendingLeave || a.halfMark || a.halfGap))
 function attentionNote(a) {
   if (a.halfGap === 'none') return 'Không có giờ vào – ra'
   if (a.halfGap === 'out') return 'Thiếu giờ ra'
@@ -95,36 +95,34 @@ function attentionLine(a) {
   return parts.join(' · ')
 }
 
-// Các tháng có dữ liệu, mới nhất trước.
-const months = computed(() => [...new Set((data.value ?? []).map((a) => a.date.slice(0, 7)))].sort().reverse())
-const month = ref('')
+// Các kỳ lương có dữ liệu, mới nhất trước.
+const months = computed(() => [...new Set((data.value ?? []).map((a) => currentPayMonth(a.date)))].sort().reverse())
 const selected = ref('')
 watch(data, (list) => {
   if (!list?.length) return
   // Mở từ thông báo "Phòng Nhân sự đã sửa giờ" (?ngay=): chọn sẵn ngày đó.
   const asked = typeof route.query.ngay === 'string' && byDate.value.has(route.query.ngay) ? route.query.ngay : ''
-  if (!month.value) month.value = asked ? asked.slice(0, 7) : months.value[0]
-  if (!selected.value) selected.value = asked || (byDate.value.has(todayStr()) ? todayStr() : list.map((a) => a.date).sort().at(-1))
+  if (selected.value) return
+  selected.value = asked || (byDate.value.has(todayStr()) ? todayStr() : list.map((a) => a.date).sort().at(-1))
+  month.value = currentPayMonth(selected.value)
 }, { immediate: true })
 const monthIdx = computed(() => months.value.indexOf(month.value))
-// step -1: tháng trước, +1: tháng sau.
+// step -1: kỳ trước, +1: kỳ sau.
 function goMonth(step) {
   const m = months.value[monthIdx.value - step]
   if (!m) return
   month.value = m
-  const days = (data.value ?? []).map((a) => a.date).filter((d) => d.startsWith(m)).sort()
-  if (!selected.value.startsWith(m)) selected.value = step > 0 ? days[0] : days.at(-1)
+  const days = (data.value ?? []).map((a) => a.date).filter(inPeriod).sort()
+  if (!inPeriod(selected.value)) selected.value = step > 0 ? days[0] : days.at(-1)
 }
 
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const cells = computed(() => {
-  if (!month.value) return []
-  const first = pd(`${month.value}-01`)
+  const [from, to] = period.value
   const out = []
-  for (let k = 0; k < first.dayOfWeek - 1; k++) out.push({ key: `pad-${k}` })
-  for (let d = first; d.month === first.month; d = d.add({ days: 1 })) {
-    const date = d.toString()
-    out.push({ key: date, date, day: d.day, rec: byDate.value.get(date) })
+  for (let k = 0; k < pd(from).dayOfWeek - 1; k++) out.push({ key: `pad-${k}` })
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    out.push({ key: date, date, day: pd(date).day, rec: byDate.value.get(date) })
   }
   return out
 })
@@ -157,7 +155,7 @@ const sel = computed(() => byDate.value.get(selected.value))
       </section>
 
       <section class="sum" aria-labelledby="sum-title">
-        <h2 id="sum-title" class="late__title num">Thông tin {{ fmtMonth(`${payMonth}-01`).toLowerCase() }}</h2>
+        <h2 id="sum-title" class="late__title num">Thông tin {{ fmtMonth(`${month}-01`).toLowerCase() }}</h2>
         <dl class="stats">
           <div><dt>Ngày công</dt><dd>{{ fmtNumber(summary.days) }}</dd></div>
           <div><dt>Thiếu giờ</dt><dd>{{ summary.short }}</dd></div>
@@ -167,11 +165,14 @@ const sel = computed(() => byDate.value.get(selected.value))
 
       <section class="section cal" aria-labelledby="cal-title">
         <div class="cal__head">
-          <button type="button" class="icon-btn" :disabled="monthIdx >= months.length - 1" aria-label="Tháng trước" @click="goMonth(-1)">
+          <button type="button" class="icon-btn" :disabled="monthIdx >= months.length - 1" aria-label="Kỳ trước" @click="goMonth(-1)">
             <ChevronLeft :size="20" aria-hidden="true" />
           </button>
-          <h2 id="cal-title" class="cal__title num" aria-live="polite">{{ fmtMonth(`${month}-01`) }}</h2>
-          <button type="button" class="icon-btn" :disabled="monthIdx <= 0" aria-label="Tháng sau" @click="goMonth(1)">
+          <div class="cal__name">
+            <h2 id="cal-title" class="cal__title num" aria-live="polite">{{ fmtMonth(`${month}-01`) }}</h2>
+            <p class="meta num">{{ fmtRange(period[0], period[1]) }}</p>
+          </div>
+          <button type="button" class="icon-btn" :disabled="monthIdx <= 0" aria-label="Kỳ sau" @click="goMonth(1)">
             <ChevronRight :size="20" aria-hidden="true" />
           </button>
         </div>
@@ -260,13 +261,14 @@ const sel = computed(() => byDate.value.get(selected.value))
 .bar__used { background: var(--data-used); }
 
 .cal__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
+.cal__name { text-align: center; }
 .cal__title { font-size: var(--fs-group); font-weight: 600; line-height: var(--lh-group); text-align: center; }
 /* Chữ hệ thống rất to: "Tháng 12/2026" không vừa giữa hai nút (đo: tràn từ khoảng 170% ở 360px).
    Tên tháng lên hàng riêng, hai nút xuống hàng dưới, thay vì tách "Tháng" và số ra hai dòng. */
 .cal { container: cal / inline-size; }
 @container cal (inline-size < 12rem) {
   .cal__head { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: 4px; }
-  .cal__title { grid-column: 1 / -1; grid-row: 1; }
+  .cal__name { grid-column: 1 / -1; grid-row: 1; }
 }
 .cal__grid {
   display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px;

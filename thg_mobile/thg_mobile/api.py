@@ -1426,14 +1426,15 @@ def get_holidays(year=None):
 
 @frappe.whitelist()
 def get_attendance():
-    """Bảng công 30 ngày của tôi, luôn gồm cả kỳ lương đang chạy từ ngày 25 tháng trước (màn Chấm công tổng hợp theo
-    kỳ lương). Trả cả ngày lễ (status "holiday" kèm tên trong Holiday List) và cuối tuần (thứ Bảy tự ghi làm từ xa, Chủ
+    """Bảng công của tôi: trọn kỳ lương trước và kỳ đang chạy tới hôm nay (màn Chấm công xem lịch và tổng hợp theo kỳ
+    25 tháng trước – 24 tháng này, người dùng chốt 30/12/2026). Trả cả ngày lễ (status "holiday" kèm tên trong Holiday List) và cuối tuần (thứ Bảy tự ghi làm từ xa, Chủ
     nhật nghỉ, _weekend_item) để lịch đủ bảy cột; các tổng hợp khác không dùng hàm này."""
     me = _employee()
     if me in _untracked([me]):
         return []
     end = nowdate()
-    start = str(min(getdate(add_days(end, -29)), _pay_bounds(_pay_month(end))[0]))
+    running_from = _pay_bounds(_pay_month(end))[0]
+    start = str(_pay_bounds(_pay_month(add_days(running_from, -1)))[0])
     names = _holiday_names(me, start, end)
     rows = []
     for r in _rows_by_employee([me], start, end, with_off=True).get(me, []):  # mới nhất trước

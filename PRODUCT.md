@@ -113,7 +113,7 @@ App dùng dữ liệu Frappe HR thật của THG (số dư phép, loại nghỉ,
 |---|---|---|
 | Nhân viên | Thông tin nhân viên | Chỉ có tên tính năng |
 | Nghỉ phép | Đăng ký nghỉ (cả ngày hoặc nửa ngày, nhiều kỳ), số dư phép, loại nghỉ | Bỏ nghỉ theo giờ ngày 11/12/2026 |
-| Chấm công | Giờ vào – ra 30 ngày, đi muộn sau 9:00, về sớm khi chưa đủ 9,5 tiếng, quỹ 2 giờ mỗi kỳ lương (25 tháng trước – 24 tháng này) | Chốt ngày 11/12/2026, kỳ tính quỹ đổi ngày 22/12/2026, xem mục "Chưa quyết định" số 13 |
+| Chấm công | Giờ vào – ra kỳ lương trước và kỳ đang chạy, lịch và tổng hợp chia theo kỳ 25–24 (người dùng chốt 30/12/2026), đi muộn sau 9:00, về sớm khi chưa đủ 9,5 tiếng, quỹ 2 giờ mỗi kỳ lương (25 tháng trước – 24 tháng này) | Chốt ngày 11/12/2026, kỳ tính quỹ đổi ngày 22/12/2026, xem mục "Chưa quyết định" số 13 |
 | Chấm công | Đăng ký công tác/WFH, sửa giờ vào–ra, đăng ký OT. **Bỏ đơn đổi ca (14/12/2026):** THG không có chính sách làm ngoài giờ hành chính, làm thêm gửi đơn OT | Có ảnh màn tab và màn OT |
 | Duyệt đơn | Quản lý yêu cầu: tab Yêu cầu / Thẩm định / Phê duyệt, bộ lọc, danh sách | Có ảnh màn hình tham chiếu |
 | Quản lý bộ phận | Thông tin CBNV cấp dưới, chấm công bộ phận, quỹ phép bộ phận | Chấm công bộ phận đã dựng ngày 11/12/2026, xem mục "Chưa quyết định" số 14 |

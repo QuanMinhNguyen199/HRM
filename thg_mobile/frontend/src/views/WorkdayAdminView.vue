@@ -10,7 +10,7 @@ import { api } from '@/api/index.js'
 import { useAsync } from '@/composables/useAsync.js'
 import { useQueryState } from '@/composables/useQueryState.js'
 import { fmtNumber, initials } from '@/lib/format.js'
-import { monthLabel } from '@/lib/workdays.js'
+import { periodOption } from '@/lib/workdays.js'
 
 const periods = useAsync(() => api.listWorkdayPeriods())
 // Các kỳ đã có phiếu, cộng kỳ vừa kết thúc (phòng khi job chưa chạy).
@@ -50,7 +50,7 @@ const workLine = (r) => [
       <div class="field pick">
         <label class="field__label" for="ky">Kỳ lương</label>
         <select id="ky" v-model="month" class="select num">
-          <option v-for="m in months" :key="m" :value="m">Tháng {{ monthLabel(m) }}</option>
+          <option v-for="m in months" :key="m" :value="m">{{ periodOption(m) }}</option>
         </select>
       </div>
 

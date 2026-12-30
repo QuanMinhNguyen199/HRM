@@ -42,20 +42,16 @@ function goMonth(n) {
   run()
 }
 
-// Ô lịch: ngày đầu kỳ và ngày 1 ghi kèm tháng để biết lịch đã sang tháng mới.
 const cells = computed(() => {
   const days = l.value?.days ?? []
   if (!days.length) return []
   const lead = pd(days[0].date).dayOfWeek - 1
   return [
     ...Array.from({ length: lead }, (_, k) => ({ key: `pad-${k}` })),
-    ...days.map((d, i) => {
-      const p = pd(d.date)
-      return {
-        ...d, key: d.date, open: !d.locked && !d.reason, mark: lunchMark(d), today: d.date === l.value.today,
-        withMonth: i === 0 || p.day === 1, label: i === 0 || p.day === 1 ? `${p.day}/${p.month}` : String(p.day),
-      }
-    }),
+    ...days.map((d) => ({
+      ...d, key: d.date, open: !d.locked && !d.reason, mark: lunchMark(d), today: d.date === l.value.today,
+      day: pd(d.date).day,
+    })),
   ]
 })
 // Chú giải chỉ gồm các dấu có trong kỳ đang xem. Cuối tuần đã qua mà không đăng ký thì ô chỉ có số ngày, không cần chú giải.
@@ -176,12 +172,12 @@ async function undo(dates, eat) {
               <span v-if="!c.date" aria-hidden="true" />
               <label v-else-if="c.open" class="cal__day is-open" :class="[`is-${c.mark}`, { 'is-today': c.today, 'is-busy': busy.has(c.date) }]">
                 <input type="checkbox" class="visually-hidden" :checked="c.eat" :disabled="busy.has(c.date)" @change="toggle(c, $event.target)" />
-                <span class="cal__num num" :class="{ 'cal__num--month': c.withMonth }" aria-hidden="true">{{ c.label }}</span>
+                <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
                 <component :is="LUNCH_MARK[c.mark].icon" :size="20" :weight="c.eat ? 'fill' : 'regular'" class="cal__icon" aria-hidden="true" />
                 <span class="visually-hidden">{{ srText(c) }}</span>
               </label>
               <button v-else type="button" class="cal__day is-closed" :class="[`is-${c.mark}`, { 'is-today': c.today }]" aria-disabled="true" @click="explain(c)">
-                <span class="cal__num num" :class="{ 'cal__num--month': c.withMonth }" aria-hidden="true">{{ c.label }}</span>
+                <span class="cal__num num" aria-hidden="true">{{ c.day }}</span>
                 <component v-if="c.mark !== 'off'" :is="LUNCH_MARK[c.mark].icon" :size="20" class="cal__icon" aria-hidden="true" />
                 <span v-else class="cal__blank" aria-hidden="true" />
                 <span class="visually-hidden">{{ srText(c) }}</span>
@@ -246,8 +242,6 @@ async function undo(dates, eat) {
   transition: background-color 150ms ease, opacity 150ms ease, border-color 150ms ease;
 }
 .cal__num { font-size: var(--fs-label); font-weight: 600; line-height: 1.2; white-space: nowrap; }
-/* Bảy cột: nhãn kèm tháng ("25/11") không được rộng hơn ô khi phóng to chữ; số ngày thường vẫn phóng to theo máy. */
-.cal__num--month { font-size: min(var(--fs-label), 3.6cqi); }
 .cal__icon { flex: none; }
 .cal__blank { block-size: 20px; }
 /* Vùng chạm phủ cả khe giữa hai ô, vì ở máy 360px ô chỉ rộng khoảng 41px. */

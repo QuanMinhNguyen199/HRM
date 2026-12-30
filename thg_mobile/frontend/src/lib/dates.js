@@ -48,11 +48,11 @@ export function fmtDateLong(s) {
   return `${WEEKDAY_LONG[d.dayOfWeek]}, ${pad(d.day)}/${pad(d.month)}/${d.year}`
 }
 
-// "Tháng 11/2026": kỳ lương gọi theo tháng của ngày kết thúc kỳ.
+// "Tháng 01/2027" (hai chữ số, như phiếu ngày công, thông báo và Excel): kỳ lương gọi theo tháng của ngày kết thúc kỳ.
 export function fmtMonth(s) {
   const d = pd(s)
   // Khoảng trắng không ngắt: "Tháng" không bị tách khỏi số khi chữ to.
-  return `Tháng\u00A0${d.month}/${d.year}`
+  return `Tháng\u00A0${pad(d.month)}/${d.year}`
 }
 
 export function fmtRange(a, b) {
