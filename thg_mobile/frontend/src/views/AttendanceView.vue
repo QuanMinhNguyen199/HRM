@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Clock, CircleAlert, ChevronLeft, ChevronRight, ClockIn, ClockOut, Info } from '@/lib/icons.js'
 import AppBar from '@/components/AppBar.vue'
@@ -127,6 +127,24 @@ const cells = computed(() => {
   return out
 })
 const sel = computed(() => byDate.value.get(selected.value))
+
+// Đổi ngày (31/12/2026): chi tiết trượt vào theo hướng thời gian để người dùng thấy phần dưới lịch vừa cập nhật.
+// Lần hiện đầu tiên thì không chạy hiệu ứng.
+const slide = ref('')
+watch(selected, (d, prev) => { slide.value = !prev ? '' : d > prev ? 'next' : 'prev' })
+const detailEl = ref(null)
+// Chạm một ngày mà chi tiết còn khuất dưới màn hình hoặc thanh tab: cuộn vừa đủ để thấy, không đẩy ô vừa chạm khuất
+// dưới thanh trên. Đổi kỳ thì không cuộn, để hai nút mũi tên đứng yên dưới ngón tay.
+async function revealDetail(e) {
+  const cell = e.target.closest('.cal__day')
+  await nextTick()
+  if (!detailEl.value || !cell) return
+  const pad = getComputedStyle(document.documentElement)
+  const hidden = detailEl.value.getBoundingClientRect().bottom - (innerHeight - (parseFloat(pad.scrollPaddingBottom) || 0))
+  const room = cell.getBoundingClientRect().top - (parseFloat(pad.scrollPaddingTop) || 0)
+  const top = Math.min(hidden, room)
+  if (top > 0) scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
 </script>
 
 <template>
@@ -188,7 +206,7 @@ const sel = computed(() => byDate.value.get(selected.value))
               class="cal__day"
               :class="[`cal__day--${c.rec.status === 'off' ? 'off' : STATUS[c.rec.status].tone}`, { 'is-today': c.date === todayStr() }]"
             >
-              <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" />
+              <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" @change="revealDetail" />
               <span class="cal__num num" :class="{ 'cal__num--month': c.day.includes('/') }" aria-hidden="true">{{ c.day }}</span>
               <span class="cal__short" aria-hidden="true">{{ STATUS[c.rec.status].short }}</span>
               <span class="visually-hidden">{{ fmtDateShort(c.date) }}<template v-if="c.date === todayStr()">, hôm nay</template>: {{ dayLabel(c.rec) }}</span>
@@ -201,26 +219,28 @@ const sel = computed(() => byDate.value.get(selected.value))
         </fieldset>
 
         <!-- Chi tiết ngày đang chọn, nói bằng chữ. -->
-        <div v-if="sel" class="detail" aria-live="polite">
-          <div class="detail__head">
-            <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
-            <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="dayLabel(sel)" />
-          </div>
-          <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
-          <dl v-if="!NO_TIMES.has(sel.status)" class="detail__times num">
-            <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
-            <div>
-              <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
-              <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Giờ ra dự kiến</dt><dd class="time--forecast">{{ requiredOutLabel(sel) }}</dd></template>
-              <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
+        <div v-if="sel" ref="detailEl" class="detail" aria-live="polite">
+          <div :key="sel.date" class="detail__body" :class="slide && `detail__body--${slide}`">
+            <div class="detail__head">
+              <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
+              <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="dayLabel(sel)" />
             </div>
-          </dl>
-          <DayLeaveNote :day="sel" />
-          <p v-if="sel.adjusted" class="notice notice--info detail__adj">
-            <Info :size="18" aria-hidden="true" />
-            <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
-              <span class="num">Log máy: vào {{ sel.machine?.in ?? '—' }}, ra {{ sel.machine?.out ?? '—' }}.</span></span>
-          </p>
+            <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
+            <dl v-if="!NO_TIMES.has(sel.status)" class="detail__times num">
+              <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
+              <div>
+                <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
+                <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Giờ ra dự kiến</dt><dd class="time--forecast">{{ requiredOutLabel(sel) }}</dd></template>
+                <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
+              </div>
+            </dl>
+            <DayLeaveNote :day="sel" />
+            <p v-if="sel.adjusted" class="notice notice--info detail__adj">
+              <Info :size="18" aria-hidden="true" />
+              <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
+                <span class="num">Log máy: vào {{ sel.machine?.in ?? '—' }}, ra {{ sel.machine?.out ?? '—' }}.</span></span>
+            </p>
+          </div>
         </div>
       </section>
 
@@ -324,7 +344,13 @@ label.cal__day::before { content: ''; position: absolute; inset: -2px; }
 }
 
 .detail__holiday { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; }
-.detail { margin-block-start: 16px; background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; display: grid; gap: 12px; }
+.detail { margin-block-start: 16px; background: var(--surface); border-radius: var(--r-lg); padding: 16px 20px; }
+.detail__body { display: grid; gap: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .detail__body--next { animation: day-in 240ms ease-out; --from: 24px; }
+  .detail__body--prev { animation: day-in 240ms ease-out; --from: -24px; }
+}
+@keyframes day-in { from { opacity: 0; translate: var(--from) 0; } }
 .detail__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .detail__date { font-weight: 600; font-size: var(--fs-row); line-height: var(--lh-row); }
 .detail__times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
