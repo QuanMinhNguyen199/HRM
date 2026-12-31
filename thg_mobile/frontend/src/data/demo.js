@@ -23,6 +23,13 @@ export const DEMO_HOLIDAY_NAMES = {
 export const DEMO_HOLIDAYS = Object.keys(DEMO_HOLIDAY_NAMES)
 // Ngày làm việc của dữ liệu minh họa: bỏ cuối tuần và ngày lễ (như bảng công trên server).
 const offDay = (d) => isWeekend(d) || DEMO_HOLIDAYS.includes(d)
+// Ngày làm việc thứ n tính lùi từ hôm qua. Khác W(-n): hai số khác nhau luôn ra hai ngày khác nhau, nên đơn mẫu của cùng
+// một người không dồn vào một ngày (trước đây đơn nghỉ và đơn sửa giờ cùng rơi vào thứ Sáu).
+function B(n) {
+  let d = todayStr()
+  while (n > 0) { d = addDays(d, -1); if (!offDay(d)) n-- }
+  return d
+}
 
 export function buildDemo() {
   const me = {
@@ -161,9 +168,9 @@ export function buildDemo() {
 
   const myRequests = [
     mk('leave', me, 'open', leaveFields('Nghỉ có phép', W(8), W(8), 'Việc gia đình'), { hours: 20 }, { approver: me.reportsTo }),
-    mk('ot', me, 'approved', { date: W(-3), fromTime: '18:00', toTime: '21:00', minutes: minutesBetween('18:00', '21:00'), reason: 'Triển khai bản cập nhật hệ thống ngoài giờ' }, { days: 3 }, { approver: me.reportsTo }),
-    mk('wfh', me, 'approved', { reasonType: 'Work From Home', from: W(-6), to: W(-6), reason: 'Chờ thợ sửa điện tại nhà' }, { days: 8 }, { approver: me.reportsTo }),
-    mk('checkin', me, 'rejected', { date: W(-10), timeIn: '08:25', timeOut: '17:40', reason: 'Quên chấm công ra' }, { days: 9 }, { approver: personas.hr.name, note: 'Dữ liệu máy chấm công đã có giờ ra 17:40, không cần sửa.' }),
+    mk('ot', me, 'approved', { date: B(3), fromTime: '18:00', toTime: '21:00', minutes: minutesBetween('18:00', '21:00'), reason: 'Triển khai bản cập nhật hệ thống ngoài giờ' }, { days: 3 }, { approver: me.reportsTo }),
+    mk('wfh', me, 'approved', { reasonType: 'Work From Home', from: B(6), to: B(6), reason: 'Chờ thợ sửa điện tại nhà' }, { days: 8 }, { approver: me.reportsTo }),
+    mk('checkin', me, 'rejected', { date: B(9), timeIn: '08:10', timeOut: '17:40', reason: 'Quên chấm công ra' }, { days: 7 }, { approver: personas.hr.name, note: 'Dữ liệu máy chấm công đã có giờ ra 17:40, không cần sửa.' }),
     mk('leave', me, 'cancelled', leaveFields('Nghỉ bù', W(-15), W(-15), 'Nghỉ bù sau đợt OT'), { days: 18 }, { approver: me.reportsTo }),
   ]
 
@@ -172,14 +179,14 @@ export function buildDemo() {
     // Đang thử việc nên chưa có phép năm: đơn gửi thành nghỉ không lương.
     mk('leave', ha, 'open', leaveFields('Nghỉ không lương', W(3), W(4), 'Về quê dự đám cưới người thân'), { hours: 3 }),
     // Nghỉ đột xuất báo muộn quá 08:00 hôm sau: khi duyệt trừ phép x1,5.
-    mk('leave', long, 'open', leaveFields('Nghỉ có phép', W(-2), W(-2), 'Con ốm đột xuất, phải đưa đi khám', { notice: 'sudden', late: true, deductDays: 1.5, handover: 'Hoàng Gia Bảo nhận việc gấp' }), { hours: 7 }),
-    mk('ot', huy, 'open', { date: W(-1), fromTime: '18:30', toTime: '22:00', minutes: minutesBetween('18:30', '22:00'), reason: 'Xử lý sự cố cụm Kubernetes' }, { hours: 5 }),
+    mk('leave', long, 'open', leaveFields('Nghỉ có phép', B(2), B(2), 'Con ốm đột xuất, phải đưa đi khám', { notice: 'sudden', late: true, deductDays: 1.5, handover: 'Hoàng Gia Bảo nhận việc gấp' }), { hours: 7 }),
+    mk('ot', huy, 'open', { date: B(1), fromTime: '18:30', toTime: '22:00', minutes: minutesBetween('18:30', '22:00'), reason: 'Xử lý sự cố cụm Kubernetes' }, { hours: 5 }),
     mk('wfh', lan, 'open', { reasonType: 'On Duty', from: W(2), to: W(3), reason: 'Khảo sát dữ liệu tại văn phòng khách hàng' }, { hours: 26 }),
     // Đơn sửa giờ vào – ra do Phòng Nhân sự duyệt, không qua trưởng bộ phận (14/12/2026).
-    mk('checkin', bao, 'open', { date: W(-2), timeIn: '', timeOut: '17:55', reason: 'Máy chấm công lỗi khi ra về, khoảng 17:55' }, { days: 1, hours: 4 }, { approver: 'Phòng Nhân sự' }),
-    mk('checkin', ha, 'open', { date: W(-1), timeIn: '', timeOut: '17:35', reason: 'Quên chấm công ra' }, { hours: 9 }, { approver: 'Phòng Nhân sự' }),
-    mk('checkin', huy, 'approved', { date: W(-5), timeIn: '08:05', timeOut: '', reason: 'Quên chấm công vào' }, { days: 4 }, { approver: personas.hr.name }),
-    mk('leave', huy, 'approved', leaveFields('Nghỉ có giấy chứng nhận bệnh viện', W(-4), W(-4), 'Sốt, đã đi khám', { notice: 'after', certificate: { name: 'giay-chung-nhan-minh-hoa.jpg', url: null } }), { days: 4 }),
+    mk('checkin', bao, 'open', { date: B(2), timeIn: '', timeOut: '17:55', reason: 'Máy chấm công lỗi khi ra về, khoảng 17:55' }, { days: 1, hours: 4 }, { approver: 'Phòng Nhân sự' }),
+    mk('checkin', ha, 'open', { date: B(1), timeIn: '', timeOut: '17:35', reason: 'Quên chấm công ra' }, { hours: 9 }, { approver: 'Phòng Nhân sự' }),
+    mk('checkin', huy, 'approved', { date: B(5), timeIn: '08:05', timeOut: '', reason: 'Quên chấm công vào' }, { days: 4 }, { approver: personas.hr.name }),
+    mk('leave', huy, 'approved', leaveFields('Nghỉ có giấy chứng nhận bệnh viện', B(4), B(4), 'Sốt, đã đi khám', { notice: 'after', certificate: { name: 'giay-chung-nhan-minh-hoa.jpg', url: null } }), { days: 4 }),
     mk('leave', bao, 'rejected', leaveFields('Nghỉ có phép', W(-1), W(1), 'Du lịch'), { days: 6 }, { note: 'Trùng đợt nghiệm thu với khách hàng, đề nghị dời sang tuần sau.' }),
   ]
 
@@ -215,11 +222,12 @@ export function buildDemo() {
     let row
     if (i === 0) row = { date, in: '08:24', out: null }
     else if (date === myRequests[2].fields.from) row = { date, status: 'wfh', in: '08:31', out: '18:05' }
-    else if (i === 1) row = { date, in: '09:22', out: '18:30' } // vào muộn 22 phút
+    else if (date === myRequests[1].fields.date) row = { date, in: '08:20', out: '21:05' } // ngày có đơn OT 18:00–21:00
+    else if (date === myRequests[3].fields.date) row = { date, in: '08:10', out: '17:40' } // khớp ghi chú từ chối đơn sửa giờ
+    else if (date === B(1)) row = { date, in: '09:22', out: '18:30' } // vào muộn 22 phút
     else if (i % 11 === 4) row = { date, in: '08:47', out: '17:52' } // về sớm 25 phút
     else if (i === 8) row = { date, in: '08:40', out: '17:40' } // về sớm 30 phút
     else if (i === 9) row = { date, in: '09:05', out: '18:45' } // vào muộn 5 phút, ra sau 18:30 không bù
-    else if (date === myRequests[3].fields.date) row = { date, in: '08:25', out: '18:00' }
     else {
       const start = 8 * 60 + 10 + ((i * 7) % 20)
       row = { date, in: hhmm(start), out: hhmm(start + 570 + ((i * 5) % 25)) }
@@ -232,9 +240,9 @@ export function buildDemo() {
   const halfLeave = (session, date, status, extra = {}) =>
     mk('leave', me, status, leaveFields('Nghỉ có phép', date, date, extra.reason ?? 'Việc cá nhân', { halfDay: true, halfDaySession: session, totalDays: 0.5, deductDays: 0.5 }),
       { days: extra.ago ?? 14 }, { approver: me.reportsTo, note: extra.note })
-  const used = new Set([myRequests[2].fields.from, myRequests[3].fields.date, D(-1)])
+  const used = new Set([myRequests[1].fields.date, myRequests[2].fields.from, myRequests[3].fields.date, B(1)])
   const free = attendance.filter((a) => a.date < todayStr() && !used.has(a.date) && a.date !== attendance[1]?.date).map((a) => a.date)
-  // Thứ tự = ngày gần nhất trước, để năm trường hợp đầu nằm trong tháng hiện tại khi mở bảng công.
+  // Thứ tự = ngày gần nhất trước. Cách một ngày một trường hợp để không thành cả tuần nghỉ nửa ngày.
   const HALF_DEMO = [
     // [giờ vào, giờ ra, đơn]: nghỉ sáng đã duyệt, vào 13:26 không tính muộn.
     ['13:26', '18:34', (d) => halfLeave('am', d, 'approved', { reason: 'Đưa con đi tiêm phòng' })],
@@ -243,7 +251,7 @@ export function buildDemo() {
     // Nghỉ chiều đã duyệt nhưng quên chấm ra: báo "Thiếu giờ ra" ở Ngày cần để ý, không tính về sớm.
     ['08:09', null, (d) => halfLeave('pm', d, 'approved', { reason: 'Đi làm thủ tục ngân hàng' })],
     // Đơn đang chờ duyệt: chưa miễn giờ, ra 12:05 vẫn tính về sớm.
-    ['08:20', '12:05', (d) => halfLeave('pm', d, 'open', { reason: 'Việc gia đình đột xuất', ago: 1 })],
+    ['08:20', '12:05', (d) => halfLeave('pm', d, 'open', { reason: 'Việc gia đình đột xuất', ago: 5 })],
     // Đơn nửa ngày tạo trước khi app có trường buổi: hiện "Chưa xác định buổi".
     ['08:18', '12:00', (d) => halfLeave(null, d, 'approved', { reason: 'Làm thủ tục giấy tờ', ago: 20 })],
     // Attendance ghi "Half Day" nhưng không có đơn nghỉ đã duyệt: tính như ngày làm đủ, kèm ghi chú.
@@ -254,7 +262,7 @@ export function buildDemo() {
     ['08:12', '17:50', (d) => halfLeave('pm', d, 'cancelled', { reason: 'Đi ngân hàng' })],
   ]
   HALF_DEMO.forEach(([tin, tout, req, mark], k) => {
-    const date = free[k]
+    const date = free[k * 2]
     if (!date) return
     Object.assign(attendance.find((a) => a.date === date), { in: tin, out: tout, mark })
     if (req) myRequests.push(req(date))
@@ -264,9 +272,9 @@ export function buildDemo() {
 
   // Nghỉ nửa ngày của nhóm, xem ở Quản lý → Bộ phận → Chấm công (lùi vài ngày).
   const teamHalf = [
-    { who: 'GEO-DEMO-11', date: W(-2), session: 'am', status: 'approved', in: '13:31', out: '18:36' },
-    { who: 'GEO-DEMO-12', date: W(-3), session: 'pm', status: 'open', in: '08:22', out: '12:04' },
-    { who: 'GEO-DEMO-11', date: W(-4), session: 'pm', status: 'approved', in: '08:05', out: null },
+    { who: 'GEO-DEMO-11', date: B(2), session: 'am', status: 'approved', in: '13:31', out: '18:36' },
+    { who: 'GEO-DEMO-12', date: B(2), session: 'pm', status: 'open', in: '08:22', out: '12:04' },
+    { who: 'GEO-DEMO-11', date: B(4), session: 'pm', status: 'approved', in: '08:05', out: null },
   ]
   const teamToday = [
     { ...ha, today: { status: 'present', in: '08:12' } },
@@ -327,6 +335,9 @@ export function buildDemo() {
   if (huyLast) Object.assign(huyLast, { in: '11:05', out: '22:05', status: undefined })
   const huyToday = companyLogs[huy.id].find((r) => r.date === todayStr())
   if (huyToday) huyToday.out = '17:50'
+  // Đơn nghỉ đột xuất đang chờ duyệt: hôm đó không đi làm nên máy không có giờ.
+  const longOff = companyLogs[long.id].find((r) => r.date === B(2))
+  if (longOff) Object.assign(longOff, { in: null, out: null, status: undefined })
   // Hôm nay: một người ở bộ phận khác vào muộn, một người chưa chấm công.
   const t23 = companyLogs['GEO-DEMO-23'].find((r) => r.date === todayStr())
   if (t23) Object.assign(t23, { in: '09:17', out: null, status: undefined })

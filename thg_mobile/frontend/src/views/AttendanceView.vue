@@ -43,7 +43,7 @@ const STATUS = {
   working: { label: 'Chưa chấm ra', short: 'Đang làm', tone: 'neutral' },
   wfh: { label: 'Làm từ xa', short: 'Từ xa', tone: 'info' },
   absent: { label: 'Vắng', short: 'Vắng', tone: 'rejected', attention: true },
-  leave: { label: 'Nghỉ phép', short: 'Nghỉ', tone: 'neutral' },
+  leave: { label: 'Nghỉ phép', short: 'Phép', tone: 'neutral' },
   // Nghỉ nửa ngày đã duyệt (quy định 11/12/2026). Đơn cũ chưa ghi buổi: "Nghỉ nửa ngày".
   half_am: { label: 'Nghỉ sáng', short: 'Nghỉ sáng', tone: 'neutral' },
   half_pm: { label: 'Nghỉ chiều', short: 'Nghỉ chiều', tone: 'neutral' },
@@ -53,10 +53,32 @@ const STATUS = {
   // Cuối tuần (25/12/2026): thứ Bảy tự ghi làm từ xa (dùng 'wfh'), Chủ nhật nghỉ; có giờ chấm công thì ghi đi làm.
   off: { label: 'Nghỉ cuối tuần', short: 'Nghỉ', tone: 'neutral' },
   weekend: { label: 'Đi làm cuối tuần', short: 'Đi làm', tone: 'approved' },
+  // Ba trường hợp app tự tách từ trạng thái server (kindOf).
+  waiting: { label: 'Chưa chấm vào', short: 'Chưa chấm', tone: 'neutral' },
+  noin: { label: 'Thiếu giờ vào', short: 'Thiếu', tone: 'warning', attention: true },
+  duty: { label: 'Công tác', short: 'Công tác', tone: 'info' },
 }
+// Server ghi "vắng" cho mọi ngày không có giờ vào, kể cả hôm nay lúc chưa tới giờ làm và ngày chỉ thiếu lần chấm vào;
+// ngày công tác thì ghi "đủ công".
+function kindOf(a) {
+  if (a.status === 'absent') return a.out ? 'noin' : a.date === todayStr() ? 'waiting' : 'absent'
+  if (a.status === 'present' && a.excused === 'duty') return 'duty'
+  return a.status
+}
+const conf = (a) => STATUS[kindOf(a)]
 // Ngày vừa vào muộn vừa ra sớm: trạng thái là 'late', nhãn ghi đủ cả hai (người dùng 29/12/2026).
-const dayLabel = (a) => (a.lateMinutes && a.earlyMinutes ? 'Đi muộn, về sớm' : STATUS[a.status].label)
+const dayLabel = (a) => (a.lateMinutes && a.earlyMinutes ? 'Đi muộn, về sớm' : conf(a).label)
+// Ô lịch cũng ghi đủ hai lỗi, xuống hai dòng; số phút ở chi tiết ngày (người dùng 31/12/2026).
+const shortLabel = (a) => (a.lateMinutes && a.earlyMinutes ? 'Muộn, sớm' : conf(a).short)
+// Chi tiết ngày: một câu dưới giờ vào – ra, cùng cách ghi với Trang chủ. Câu này thay nhãn trạng thái của ngày đó.
+const offTimes = (a) => [{ label: 'đi muộn', minutes: a.lateMinutes }, { label: 'về sớm', minutes: a.earlyMinutes }].filter((o) => o.minutes)
 const NO_TIMES = new Set(['wfh', 'leave', 'holiday', 'off'])
+// Có khối giờ vào – ra khi ngày đó có giờ, hoặc còn phải chấm. Ngày vắng, công tác không có giờ thì không hiện hai dấu gạch.
+const showTimes = (a) => !NO_TIMES.has(a.status) && !!(a.in || a.out || isHalfStatus(a.status) || kindOf(a) === 'waiting')
+// Ô giờ còn trống: hôm nay thì chưa chấm; ngày đã qua mà có một đầu giờ thì thiếu đầu kia.
+const noTime = (a) => (a.date === todayStr() ? 'Chưa chấm' : a.in || a.out ? 'Thiếu' : '—')
+// Lý do sửa giờ: bỏ mã đơn server tự ghép ("Theo đơn X: …") và dấu chấm cuối.
+const adjustReason = (a) => (a.adjusted.request ? a.adjusted.reason.replace(/^Theo đơn [^:]+:\s*/, '') : a.adjusted.reason).replace(/[.\s]+$/, '')
 // Giờ của ngày nghỉ nửa ngày đã duyệt là giờ thực tế, không đánh giá đúng hay sai giờ nên không tô xanh/đỏ.
 const timeClass = (a, minutes) => (isHalfStatus(a.status) || a.weekend ? 'time' : ['time', minutes ? 'time--off' : 'time--ok'])
 
@@ -67,7 +89,12 @@ const month = ref(currentPayMonth())
 const period = computed(() => payPeriod(month.value))
 const inPeriod = (date) => date >= period.value[0] && date <= period.value[1]
 // Thứ Bảy tính nửa công, Chủ nhật và ngày lễ không tính, như công chuẩn trên phiếu ngày công (_wd_summaries).
-const dayWeight = (a) => (!a.weekend ? 1 : pd(a.date).dayOfWeek === 6 ? 0.5 : 0)
+// Ngày nghỉ và ngày vắng không phải ngày công, nghỉ nửa ngày tính nửa công, cũng như phiếu (31/12/2026).
+function dayWeight(a) {
+  if (a.status === 'leave' || a.status === 'absent') return 0
+  if (a.weekend) return pd(a.date).dayOfWeek === 6 && !a.holiday ? 0.5 : 0
+  return isHalfStatus(a.status) ? 0.5 : 1
+}
 const summary = computed(() => {
   const list = (data.value ?? []).filter((a) => a.status !== 'holiday' && a.status !== 'off' && inPeriod(a.date))
   return {
@@ -78,12 +105,13 @@ const summary = computed(() => {
 })
 // Ngày cần để ý: đi muộn, về sớm, thiếu giờ ra, vắng; ngày có đơn nghỉ đang chờ, bảng công ghi nửa ngày mà không có
 // đơn, và ngày nghỉ nửa ngày đã qua mà thiếu log của buổi phải làm. Theo kỳ đang xem, như lịch và tổng hợp.
-const attention = computed(() => (data.value ?? []).filter((a) => inPeriod(a.date)).filter((a) => STATUS[a.status]?.attention || a.pendingLeave || a.halfMark || a.halfGap))
+const attention = computed(() => (data.value ?? []).filter((a) => inPeriod(a.date)).filter((a) => conf(a).attention || a.pendingLeave || a.halfMark || a.halfGap))
 function attentionNote(a) {
   if (a.halfGap === 'none') return 'Không có giờ vào – ra'
   if (a.halfGap === 'out') return 'Thiếu giờ ra'
   if (a.pendingLeave) return a.pendingLeave.kind === 'full' ? 'Đơn nghỉ chờ duyệt' : `Đơn ${halfOff(a.pendingLeave.session).toLowerCase()} chờ duyệt`
   if (a.halfMark) return 'Bảng công ghi nửa ngày, chưa có đơn'
+  if (a.lateMinutes && !a.out && a.date !== todayStr()) return 'Thiếu giờ ra'
   return ''
 }
 // Một dòng nói đúng vấn đề của ngày, chỉ kèm giờ liên quan; giờ vào – ra đầy đủ đã có ở chi tiết ngày trên lịch.
@@ -91,6 +119,7 @@ function attentionLine(a) {
   const parts = []
   if (a.lateMinutes) parts.push(`Vào ${a.in}, muộn ${fmtDuration(a.lateMinutes)}`)
   if (a.earlyMinutes) parts.push(`Ra ${a.out}, sớm ${fmtDuration(a.earlyMinutes)}`)
+  if (kindOf(a) === 'noin') parts.push(`Ra ${a.out}, chưa có giờ vào`)
   if (!parts.length && a.in && !a.out && attentionNote(a) !== 'Thiếu giờ ra') parts.push(`Vào ${a.in}, chưa có giờ ra`)
   return parts.join(' · ')
 }
@@ -204,11 +233,11 @@ async function revealDetail(e) {
             <label
               v-else-if="c.rec"
               class="cal__day"
-              :class="[`cal__day--${c.rec.status === 'off' ? 'off' : STATUS[c.rec.status].tone}`, { 'is-today': c.date === todayStr() }]"
+              :class="[`cal__day--${c.rec.status === 'off' ? 'off' : conf(c.rec).tone}`, { 'is-today': c.date === todayStr() }]"
             >
               <input v-model="selected" type="radio" name="day" :value="c.date" class="visually-hidden" @change="revealDetail" />
               <span class="cal__num num" :class="{ 'cal__num--month': c.day.includes('/') }" aria-hidden="true">{{ c.day }}</span>
-              <span class="cal__short" aria-hidden="true">{{ STATUS[c.rec.status].short }}</span>
+              <span class="cal__short" aria-hidden="true">{{ shortLabel(c.rec) }}</span>
               <span class="visually-hidden">{{ fmtDateShort(c.date) }}<template v-if="c.date === todayStr()">, hôm nay</template>: {{ dayLabel(c.rec) }}</span>
             </label>
             <span v-else class="cal__day cal__day--none" :class="{ 'is-today': c.date === todayStr() }">
@@ -223,22 +252,26 @@ async function revealDetail(e) {
           <div :key="sel.date" class="detail__body" :class="slide && `detail__body--${slide}`">
             <div class="detail__head">
               <p class="detail__date num">{{ fmtDateLong(sel.date) }}<template v-if="sel.date === todayStr()"> · Hôm nay</template></p>
-              <StatusChip v-if="sel.status !== 'working'" :tone="STATUS[sel.status].tone" :label="dayLabel(sel)" />
+              <StatusChip v-if="sel.status !== 'working' && !offTimes(sel).length" :tone="conf(sel).tone" :label="dayLabel(sel)" />
             </div>
             <p v-if="sel.holiday" class="detail__holiday">{{ sel.holiday }}</p>
-            <dl v-if="!NO_TIMES.has(sel.status)" class="detail__times num">
-              <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? '—' }}</dd></div>
+            <dl v-if="showTimes(sel)" class="detail__times num">
+              <div><dt><ClockIn :size="16" aria-hidden="true" />Vào</dt><dd :class="sel.in ? timeClass(sel, sel.lateMinutes) : 'none'">{{ sel.in ?? noTime(sel) }}</dd></div>
               <div>
                 <template v-if="sel.out"><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd :class="timeClass(sel, sel.earlyMinutes)">{{ sel.out }}</dd></template>
                 <template v-else-if="sel.date === todayStr() && sel.in && sel.requiredOut"><dt><ClockOut :size="16" aria-hidden="true" />Giờ ra dự kiến</dt><dd class="time--forecast">{{ requiredOutLabel(sel) }}</dd></template>
-                <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ sel.date === todayStr() ? 'Chưa chấm' : '—' }}</dd></template>
+                <template v-else><dt><ClockOut :size="16" aria-hidden="true" />Ra</dt><dd class="none">{{ noTime(sel) }}</dd></template>
               </div>
             </dl>
+            <p v-if="offTimes(sel).length" class="detail__off meta num">
+              <template v-if="sel.date === todayStr()">Hôm nay </template><template v-for="(o, i) in offTimes(sel)" :key="o.label"><template v-if="i">, </template>{{ i || sel.date === todayStr() ? o.label : o.label[0].toUpperCase() + o.label.slice(1) }} <strong class="nowrap">{{ fmtDuration(o.minutes) }}</strong></template>
+            </p>
             <DayLeaveNote :day="sel" />
-            <p v-if="sel.adjusted" class="notice notice--info detail__adj">
+            <!-- Giờ đã sửa: chỉ ghi khi ngày đó có hiện giờ (ngày nghỉ phép thì giờ không còn ý nghĩa). -->
+            <p v-if="sel.adjusted && showTimes(sel)" class="notice notice--info detail__adj">
               <Info :size="18" aria-hidden="true" />
-              <span>{{ sel.adjusted.by }} (Phòng Nhân sự) đã sửa giờ {{ relativeTime(sel.adjusted.at) }}. Lý do: {{ sel.adjusted.reason }}
-                <span class="num">Log máy: vào {{ sel.machine?.in ?? '—' }}, ra {{ sel.machine?.out ?? '—' }}.</span></span>
+              <span class="num">{{ sel.adjusted.request ? 'Đã sửa giờ theo đơn của bạn' : `${sel.adjusted.by} (Phòng Nhân sự) đã sửa giờ` }} ({{ relativeTime(sel.adjusted.at) }}). Lý do: {{ adjustReason(sel) }}.
+                Máy chấm công ghi: {{ sel.machine?.in ? `vào ${sel.machine.in}` : 'không có giờ vào' }}, {{ sel.machine?.out ? `ra ${sel.machine.out}` : 'không có giờ ra' }}.</span>
             </p>
           </div>
         </div>
@@ -259,7 +292,7 @@ async function revealDetail(e) {
         <div class="group">
           <div v-for="a in attention" :key="a.date" class="item">
             <span class="item__title num">{{ fmtDateShort(a.date) }}</span>
-            <StatusChip v-if="a.status !== 'working'" :tone="STATUS[a.status].tone" :label="dayLabel(a)" />
+            <StatusChip v-if="a.status !== 'working'" :tone="conf(a).tone" :label="dayLabel(a)" />
             <span v-if="attentionLine(a)" class="item__line num">{{ attentionLine(a) }}</span>
             <span v-if="attentionNote(a)" class="item__meta">{{ attentionNote(a) }}</span>
           </div>
@@ -358,6 +391,8 @@ label.cal__day::before { content: ''; position: absolute; inset: -2px; }
 .detail__times dd { font-size: var(--fs-stat); font-weight: 600; line-height: var(--lh-stat); }
 .detail__times dd.time--forecast { font-weight: 500; }
 .detail__times dd.none { color: var(--text-3); font-weight: 500; font-size: var(--fs-body); padding-block: 2px; }
+.detail__off { color: var(--text-2); }
+.detail__off strong { color: var(--warning-text); }
 .item__line b:not(.time) { font-weight: 400; }
 @container page (inline-size < 15em) { .detail__times { grid-template-columns: 1fr; } }
 

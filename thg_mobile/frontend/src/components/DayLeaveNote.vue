@@ -16,8 +16,8 @@ const half = computed(() => {
   const h = props.day.half
   if (!h) return ''
   // Cách tính giờ buổi còn lại chưa chốt: chưa tính muộn/sớm, chưa trừ quỹ (PRODUCT.md mục 9).
-  if (!h.session) return 'Nghỉ nửa ngày, đơn đã duyệt nhưng chưa ghi buổi. Chưa tính đi muộn, về sớm.'
-  return `${sessionText(h.session)}, đơn đã duyệt. Chưa tính đi muộn, về sớm.`
+  if (!h.session) return 'Nghỉ nửa ngày, đơn đã duyệt nhưng chưa ghi buổi. Không tính đi muộn, về sớm.'
+  return `${sessionText(h.session)}, đơn đã duyệt. Không tính đi muộn, về sớm.`
 })
 const pending = computed(() => {
   const p = props.day.pendingLeave
