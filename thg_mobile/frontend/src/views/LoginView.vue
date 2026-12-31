@@ -4,9 +4,10 @@
 // nét mảnh; nút đỏ nằm trên tấm trắng ở vùng ngón cái. Bản minh họa: nút đăng nhập bằng tài khoản thử đang chọn.
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LoaderCircle, CircleAlert, ChevronRight, SignIn } from '@/lib/icons.js'
+import { Info, LoaderCircle, CircleAlert, ChevronRight, SignIn } from '@/lib/icons.js'
 import { api } from '@/api/index.js'
 import { session } from '@/stores/session.js'
+import { claimDrafts } from '@/composables/useFormGuard.js'
 import { FEATURES } from '@/lib/features.js'
 import { setStatusBar } from '@/lib/theme.js'
 // Khối mực luôn tối ở cả hai giao diện: dùng bản logo cho nền tối (chữ THE HE trắng ấm, phần đỏ giữ nguyên).
@@ -44,6 +45,8 @@ async function signIn() {
   try {
     if (api.isDemo) {
       session.me = await api.login(demoEmail.value, 'demo')
+      session.expired = false
+      claimDrafts(session.me.id)
       router.replace(next)
     } else {
       api.ssoLogin(next) // rời app sang trang đăng nhập; nút giữ trạng thái "Đang mở…" tới khi trang đổi
@@ -83,6 +86,7 @@ onUnmounted(() => { setStatusBar(null); removeEventListener('pageshow', onPageSh
 
     <section class="login__sheet" aria-label="Đăng nhập">
       <p v-if="error" class="notice notice--error" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ error }}</p>
+      <p v-else-if="session.expired" class="notice notice--info" role="status"><Info :size="18" aria-hidden="true" />Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục.</p>
       <button type="button" class="btn btn--primary btn--block login__btn" :disabled="busy" @click="signIn">
         <LoaderCircle v-if="busy" :size="20" class="spin" aria-hidden="true" />
         <SignIn v-else :size="20" aria-hidden="true" />

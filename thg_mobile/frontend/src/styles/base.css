@@ -818,13 +818,15 @@ button.section__link { border: 0; background: none; font-family: inherit; cursor
 
 /* ---------- Trạng thái ---------- */
 /* Trạng thái: chấm màu + chữ. Chữ mang nghĩa, màu chỉ giúp quét nhanh. */
+/* Nhãn giữ một dòng khi đủ chỗ; dài hơn khung chứa (chữ hệ thống phóng to) thì xuống dòng, không tràn ngang.
+   Bo góc = nửa chiều cao một dòng: một dòng vẫn là viên thuốc, hai dòng không bo lẹm vào chữ. Chấm nằm ở dòng đầu. */
 .chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 3px 10px 3px 8px; border-radius: var(--r-pill);
-  font-size: var(--fs-meta); font-weight: 600; line-height: var(--lh-meta); white-space: nowrap;
+  display: inline-flex; align-items: flex-start; gap: 6px; flex-shrink: 0; max-inline-size: 100%;
+  padding: 3px 10px 3px 8px; border-radius: var(--r-pill); border-radius: calc(0.5lh + 3px);
+  font-size: var(--fs-meta); font-weight: 600; line-height: var(--lh-meta);
   color: var(--neutral-text); background: var(--neutral-bg);
 }
-.chip::before { content: ''; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.chip::before { content: ''; margin-block-start: calc((1lh - 7px) / 2); inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; flex: none; }
 /* Chữ trên nền riêng của từng trạng thái: 5.61 / 4.70 / 5.73 / 6.09 / 5.48 / 4.86 / 5.53. */
 .chip--pending { color: var(--pending-text); background: var(--pending-bg); }
 .chip--approved { color: var(--approved-text); background: var(--approved-bg); }

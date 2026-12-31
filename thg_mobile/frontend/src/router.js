@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { FEATURES } from '@/lib/features.js'
-import { session, allowed, attendanceTracked, canRequestHiring, filesRequests } from '@/stores/session.js'
+import { networkError } from '@/lib/boot.js'
+import { cancelRestore, whenScrollable } from '@/lib/restoreScroll.js'
+import { session, toast, allowed, attendanceTracked, canRequestHiring, filesRequests } from '@/stores/session.js'
 import { MANAGE_ACCESS } from '@/lib/permissions.js'
 // Mục Tuyển dụng: trưởng bộ phận, Ban Giám đốc (duyệt cuối đề nghị) và người có quyền tuyển dụng.
 import { HIRING_ACCESS } from '@/lib/manageTodo.js'
@@ -100,7 +102,8 @@ export const router = createRouter({
   history: createWebHistory(__ROUTER_BASE__),
   routes,
   scrollBehavior(to, from, saved) {
-    if (saved) return saved
+    if (saved) return whenScrollable(saved)
+    cancelRestore()
     if (to.hash) return { el: to.hash }
     return { top: 0 }
   },
@@ -108,8 +111,9 @@ export const router = createRouter({
 
 router.beforeEach((to) => {
   if (!session.ready) return true
+  if (session.expired && !to.meta.public) return { name: 'login', query: { next: to.fullPath } }
   if (!to.meta.public && !session.me) return { name: 'login', query: { next: to.fullPath } }
-  if (to.name === 'login' && session.me) return { name: 'home' }
+  if (to.name === 'login' && session.me && !session.expired) return { name: 'home' }
   if (to.meta.role && !allowed(to.meta.role)) return { name: 'home' }
   if (to.name === 'requisition-new' && !canRequestHiring()) return { name: 'home' }
   // Chức năng đang tắt (lib/features.js): mở link trực tiếp hoặc từ thông báo cũ thì về Trang chủ.
@@ -122,3 +126,31 @@ router.beforeEach((to) => {
   if (FILING_ROUTES.has(to.name) && session.me && !filesRequests()) return { name: 'home' }
   return true
 })
+
+// Màn được tải khi mở lần đầu. Tải hỏng thì trước đây chạm vào không có gì xảy ra (31/12/2026):
+// - không tới được máy chủ: báo mất mạng, ở lại màn đang xem;
+// - tới được: app vừa có bản mới, file của bản cũ đã bị xóa. Mở lại trang ở đúng màn cần tới để lấy bản mới; chỉ tự mở lại
+//   một lần trong 30 giây để không lặp mãi.
+const CHUNK_ERROR = /dynamically imported module|importing a module script|unable to preload/i
+const RELOADED = 'thg-chunk-reload'
+router.onError(async (err, to) => {
+  if (!CHUNK_ERROR.test(err?.message ?? '')) return
+  const opening = !router.currentRoute.value.matched.length
+  const online = navigator.onLine && await fetch(__ROUTER_BASE__, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    .then((r) => r.ok, () => false)
+  if (!online) {
+    if (opening) session.bootError = networkError()
+    else toast('Không có kết nối mạng, chưa mở được màn này.', 'error', { key: 'chunk' })
+    return
+  }
+  let last = 0
+  try { last = Number(sessionStorage.getItem(RELOADED)) } catch {}
+  if (Date.now() - last > 30000) {
+    try { sessionStorage.setItem(RELOADED, String(Date.now())) } catch {}
+    location.assign(router.resolve(to.fullPath).href)
+  } else if (opening) session.bootError = new Error('Chưa mở được màn này. Thử lại sau ít phút.')
+  else toast('Chưa mở được màn này. Thử lại sau ít phút.', 'error', { key: 'chunk' })
+})
+
+// Đã mở được một màn thì bỏ màn lỗi lúc khởi động. Chưa hỏi được phiên (ready = false) thì vẫn giữ.
+router.afterEach((_to, _from, failure) => { if (!failure && session.ready) session.bootError = null })

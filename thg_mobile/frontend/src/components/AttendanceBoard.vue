@@ -29,8 +29,13 @@ const day = useAsync(() => api.getAttendanceDay({ date: date.value, scope: props
 const payMonth = computed(() => currentPayMonth(date.value))
 const month = useAsync(() => api.getAttendanceMonth({ month: payMonth.value, scope: props.scope, department: department.value }))
 watch([payMonth, date, department], ([m], [prevM, , prevDep]) => {
+  // Bỏ dữ liệu cũ trước khi tải: tiêu đề đã là ngày mới, không để danh sách của ngày cũ nằm dưới (31/12/2026).
+  day.data.value = null
   day.run()
-  if (m !== prevM || department.value !== prevDep) month.run()
+  if (m !== prevM || department.value !== prevDep) {
+    month.data.value = null
+    month.run()
+  }
 })
 const departments = ref([])
 watch(day.data, (v) => { if (v?.departments?.length) departments.value = v.departments })

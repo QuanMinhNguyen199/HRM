@@ -106,6 +106,7 @@ Nếu DESIGN.md đã tồn tại, không ghi đè mà không hỏi.
 
 | Skill | Vai trò trong FrappeMob | Lưu ý riêng |
 |---|---|---|
+| `grill-me` (`/grill-me`) | Rà kỹ kế hoạch, ý tưởng hoặc quyết định thiết kế cùng người dùng | Chỉ dùng khi người dùng gọi. Skill chuyển sang `grilling`: tự tra các dữ kiện có sẵn, hỏi theo vòng về những quyết định đã đủ thông tin, kèm phương án đề xuất cho từng câu. Chờ người dùng xác nhận hai bên đã hiểu thống nhất trước khi triển khai |
 | `impeccable` | **Chủ trì UX**: `init` (PRODUCT.md), flow đăng ký và duyệt, hierarchy của form dài, các trạng thái, `clarify` cho nhãn và thông báo lỗi | Đầu mỗi phiên chạy `scripts/context.mjs`. Đọc thêm `reference/ios.md` và `reference/android.md` để lấy các đảm bảo của hệ điều hành mà PWA vẫn phải giữ |
 | `apple-design` | Chuẩn mobile trên iPhone: safe area, vùng chạm 44pt, cỡ chữ hệ thống, vuốt cạnh để quay lại | Đọc `references/cross-platform.md` trước. Với từng component (tab bar, sheet, nút back, picker ngày giờ), ghi rõ theo quy ước từng nền tảng hay dùng chung một kiểu. Ghi quyết định vào DESIGN.md |
 | `modern-web-guidance` | **Bắt buộc** trước khi viết HTML/CSS/JS | Tra riêng từng mảng: web app manifest và cài đặt PWA, service worker và offline, safe area (`viewport-fit=cover`, `env(safe-area-inset-*)`), bàn phím ảo che input, form và validation, input ngày giờ, bottom sheet và dialog, push notification trên iOS PWA |

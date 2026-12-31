@@ -4,6 +4,8 @@ import { permsFor } from '@/lib/permissions.js'
 export const session = reactive({
   me: null,
   ready: false,
+  bootError: null, // chưa hỏi được phiên lúc mở app (lib/boot.js)
+  expired: false, // phiên hết khi đang dùng: router đưa mọi màn về đăng nhập
   unread: 0,
   approvalsPending: 0,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,

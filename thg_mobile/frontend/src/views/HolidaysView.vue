@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight, Flag } from '@/lib/icons.js'
 const thisYear = Number(todayStr().slice(0, 4))
 const year = ref(thisYear)
 const { data, error, loading, run } = useAsync(() => api.getHolidays(year.value))
-function go(n) { year.value += n; run() }
+function go(n) { year.value += n; data.value = null; run() } // bỏ lịch năm cũ, không để nằm dưới tên năm mới
 // Cuối năm, năm nay không còn ngày lễ nào: tự mở năm sau một lần để thấy ngay kỳ sắp tới (vẫn lùi lại được).
 let jumped = false
 watch(data, (d) => {

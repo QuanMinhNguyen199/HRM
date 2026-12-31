@@ -21,7 +21,7 @@ import { leaveWhen } from '@/lib/requests.js'
 import { FEATURES } from '@/lib/features.js'
 
 const router = useRouter()
-const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFormOptions())
+const { data: opts, error: optsError, loading, run } = useAsync(() => api.getFormOptions(), { staleNotice: false })
 
 // Chỉ nghỉ cả ngày hoặc nửa ngày (THG chốt ngày 11/12/2026, bỏ nghỉ theo giờ).
 // session: buổi nghỉ của kỳ nửa ngày, 'am' (08:00–12:00) hoặc 'pm' (13:30–18:00). Bắt buộc khi nghỉ nửa ngày.

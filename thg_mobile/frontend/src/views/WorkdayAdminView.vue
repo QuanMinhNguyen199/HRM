@@ -23,7 +23,10 @@ const months = computed(() => {
 })
 const month = useQueryState('ky', () => months.value, () => months.value[0] ?? '')
 const period = useAsync(() => (month.value ? api.getWorkdayPeriod(month.value) : null), { immediate: false })
-watch(month, (m) => m && period.run(), { immediate: true })
+watch(month, (m) => {
+  period.data.value = null // không để danh sách kỳ cũ dưới tên kỳ mới trong lúc tải
+  if (m) period.run()
+}, { immediate: true })
 
 const rows = computed(() => period.data.value?.rows ?? [])
 const GROUPS = [

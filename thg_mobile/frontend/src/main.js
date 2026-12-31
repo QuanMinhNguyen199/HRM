@@ -17,13 +17,17 @@ const { default: App } = await import('./App.vue')
 const { router } = await import('./router.js')
 const { session } = await import('./stores/session.js')
 const { api } = await import('./api/index.js')
+const { loadSession, openedPath } = await import('./lib/boot.js')
+const { onSessionExpired } = await import('./lib/sessionExpiry.js')
 
-try {
-  session.me = await api.getSession()
-} catch {
+await loadSession()
+// Hết phiên khi đang dùng: về màn đăng nhập, nhớ màn đang mở để quay lại. Giữ session.me tới khi rời màn, vì màn cũ còn dùng.
+onSessionExpired(async () => {
+  if (session.expired || !session.me) return
+  session.expired = true
+  await router.replace({ name: 'login', query: { next: router.currentRoute.value.fullPath } }).catch(() => {})
   session.me = null
-}
-session.ready = true
+})
 
 const { initTheme } = await import('./lib/theme.js')
 initTheme() // sáng/tối theo máy hoặc theo lựa chọn ở Cá nhân
@@ -39,12 +43,12 @@ app.provide('weight', 'regular')
 app.use(router)
 // Áp quy tắc đăng nhập cho URL mở đầu tiên.
 /* global __ROUTER_BASE__, __DATA_MODE__ */
-if (!session.me && !location.pathname.endsWith('/dang-nhap')) {
-  // Bỏ phần base (/thg/) để router không ghép base hai lần khi quay lại.
-  const next = '/' + location.pathname.slice(__ROUTER_BASE__.length) + location.search
+if (!session.bootError && !session.me && !location.pathname.endsWith('/dang-nhap')) {
+  const next = openedPath()
   router.replace({ name: 'login', query: next && next !== '/' ? { next } : {} })
 }
-await router.isReady()
+// Không tải được màn đầu tiên (mất mạng): router.onError đặt session.bootError, app vẫn hiện để báo lỗi.
+await router.isReady().catch(() => {})
 app.mount('#app')
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

@@ -26,7 +26,11 @@ const options = [{ value: 'day', label: 'Theo ngày' }, { value: 'period', label
 // ----- Theo ngày -----
 const dayDate = ref(todayStr())
 const { data: dayData, error: dayError, loading: dayLoading, run: loadDay } = useAsync(() => api.getLunchDay(dayDate.value), { immediate: false })
-watch([view, dayDate], ([v]) => v === 'day' && loadDay(), { immediate: true })
+// Đổi ngày thì bỏ dữ liệu ngày cũ trước khi tải, để không đọc hay sửa nhầm suất của ngày cũ dưới tiêu đề ngày mới.
+watch([view, dayDate], ([v, d], [, prev] = []) => {
+  if (d !== prev) dayData.value = null
+  if (v === 'day') loadDay()
+}, { immediate: true })
 // Xem người ăn (để đặt cơm) hoặc người không ăn (tự bỏ ăn, hay tự tính không ăn vì nghỉ, làm từ xa…).
 const who = useQueryState('ai', ['eat', 'skip'], 'eat')
 const whoOptions = computed(() => [{ value: 'eat', label: 'Có ăn' }, { value: 'skip', label: dayData.value?.workday === false ? 'Chưa đăng ký' : 'Không ăn' }])
@@ -64,7 +68,7 @@ async function setEat(p, el) {
     toast(published ? `${what}. ${synced ? 'Đã cập nhật phiếu ngày công.' : 'Chưa cập nhật được tiền trừ, thử lại.'}` : what,
       published && !synced ? 'error' : 'success',
       { key: 'lunch-edit', action: { label: 'Hoàn tác', run: () => undoEat(p, day.date, !eat) } })
-    if (!saving.value.size && !overlapped) dayData.value = day
+    if (!saving.value.size && !overlapped && day.date === dayDate.value) dayData.value = day // đã sang ngày khác thì thôi
   }
   if (!saving.value.size && overlapped) { overlapped = false; await loadDay() }
   // Dữ liệu không đổi (lỗi) thì Vue không vẽ lại công tắc: đặt lại theo danh sách mới.
@@ -85,7 +89,10 @@ const current = currentPayMonth()
 const months = Array.from({ length: 6 }, (_, i) => shiftMonth(current, -i))
 const month = useQueryState('ky', months, current)
 const { data: periodData, error: periodError, loading: periodLoading, run: loadPeriod } = useAsync(() => api.getLunchPeriod(month.value), { immediate: false })
-watch([view, month], ([v]) => v === 'period' && loadPeriod(), { immediate: true })
+watch([view, month], ([v, m], [, prev] = []) => {
+  if (m !== prev) periodData.value = null
+  if (v === 'period') loadPeriod()
+}, { immediate: true })
 const eaters = computed(() => (periodData.value?.rows ?? []).filter((r) => r.count))
 
 // Xuất Excel cả kỳ cho Kế toán (mỗi nhân viên một dòng, kể cả 0 suất). Tạo file ngay trên máy, không qua server.

@@ -2,6 +2,8 @@
 // Mỗi hàm trả về đúng hình dạng dữ liệu như mock.js, nên giao diện không phải đổi.
 // CHƯA chạy thử với instance của THG: cần kiểm tra trên dev-hrm trước khi dùng.
 
+import { sessionExpired } from '../lib/sessionExpiry.js'
+
 class ApiError extends Error {
   constructor(message, status) { super(message); this.name = status === 0 ? 'NetworkError' : 'ApiError'; this.status = status }
 }
@@ -20,11 +22,23 @@ function serverMessage(body) {
   return body?.exception?.split(':').slice(1).join(':').trim() || ''
 }
 
-async function request(path, { method = 'POST', body, form } = {}) {
+// Thời gian chờ tối đa. Mạng yếu mà không có mốc này thì nút kẹt mãi ở "Đang gửi…" (31/12/2026).
+const READ_MS = 20000
+const WRITE_MS = 45000
+const LONG_MS = 120000 // tải file, tách PDF bản tin, xuất bảng công cả công ty
+const LONG_CALLS = new Set(['create_issue_from_pdf', 'get_attendance_export'])
+const isTimeout = (e) => e?.name === 'TimeoutError' || e?.name === 'AbortError'
+const NO_NETWORK = 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'
+// Lệnh ghi quá giờ: không biết server đã nhận chưa, nên nhắc kiểm tra lại để không gửi trùng.
+const UNSURE = 'Máy chủ chưa phản hồi. Yêu cầu có thể đã được ghi nhận, hãy kiểm tra lại trước khi gửi lần nữa.'
+
+async function request(path, { method = 'POST', body, form, timeout = form ? LONG_MS : WRITE_MS, read = false } = {}) {
+  const failed = (e) => new ApiError(isTimeout(e) && !read ? UNSURE : NO_NETWORK, 0)
   let res
   try {
     res = await fetch(path, {
       method,
+      signal: AbortSignal.timeout(timeout),
       credentials: 'include',
       headers: {
         Accept: 'application/json',
@@ -33,11 +47,12 @@ async function request(path, { method = 'POST', body, form } = {}) {
       },
       body: form ?? (body ? JSON.stringify(body) : undefined),
     })
-  } catch {
-    throw new ApiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0)
+  } catch (e) {
+    throw failed(e)
   }
   let data = null
-  try { data = await res.json() } catch {}
+  // Trả lời không phải JSON (trang lỗi của máy chủ) thì xét theo mã trạng thái ở dưới; đứt mạng hoặc quá giờ giữa chừng là lỗi.
+  try { data = await res.json() } catch (e) { if (!(e instanceof SyntaxError)) throw failed(e) }
   if (res.status === 401 || res.status === 403) {
     const err = new ApiError(serverMessage(data) || 'Phiên đăng nhập đã hết, hãy đăng nhập lại', res.status)
     err.auth = true
@@ -47,11 +62,33 @@ async function request(path, { method = 'POST', body, form } = {}) {
   return data?.message
 }
 
-const call = (fn, args) => request(`/api/method/thg_mobile.api.${fn}`, { body: args ?? {} })
-export async function getSession() {
-  try { return await call('get_session') } catch (e) { if (e.auth) return null; throw e }
+// Frappe trả 403 cho cả hai trường hợp: phiên đã hết, và còn phiên nhưng không có quyền. Hỏi lại get_session để phân biệt;
+// nhiều lệnh cùng lỗi một lúc thì chỉ hỏi một lần.
+const askSession = (timeout = READ_MS) => request('/api/method/thg_mobile.api.get_session', { body: {}, read: true, timeout })
+let checking = null
+const signedOut = () => (checking ??= askSession().then(() => false, (e) => !!e.auth).finally(() => { checking = null }))
+async function signedIn(path, options) {
+  try {
+    return await request(path, options)
+  } catch (e) {
+    if (e.auth && await signedOut()) {
+      e.message = 'Phiên đăng nhập đã hết, hãy đăng nhập lại'
+      sessionExpired()
+    }
+    throw e
+  }
 }
-export const login = (usr, pwd) => request('/api/method/login', { body: { usr, pwd } }).then(() => call('get_session'))
+
+function call(fn, args) {
+  const read = /^(get|list)_/.test(fn)
+  const timeout = LONG_CALLS.has(fn) ? LONG_MS : read ? READ_MS : WRITE_MS
+  return signedIn(`/api/method/thg_mobile.api.${fn}`, { body: args ?? {}, read, timeout })
+}
+// Lúc mở app màn hình còn trống nên chờ ngắn hơn.
+export async function getSession() {
+  try { return await askSession(10000) } catch (e) { if (e.auth) return null; throw e }
+}
+export const login = (usr, pwd) => request('/api/method/login', { body: { usr, pwd } }).then(() => askSession())
 // Đăng nhập Keycloak (16/12/2026): mở trang đăng nhập của Frappe, nơi Social Login Key Keycloak hiện nút đăng nhập; đăng nhập
 // xong Frappe đưa người dùng về lại đúng màn đang mở trong app (redirect-to). Trang ngoài, app không vẽ.
 export function ssoLogin(next = '/') {
@@ -76,7 +113,7 @@ export async function uploadAttachment(file) {
   form.append('file', file, file.name)
   form.append('is_private', '1')
   form.append('folder', 'Home/Attachments')
-  const uploaded = await request('/api/method/upload_file', { form })
+  const uploaded = await signedIn('/api/method/upload_file', { form })
   return { name: uploaded.file_name ?? file.name, url: uploaded.file_url }
 }
 

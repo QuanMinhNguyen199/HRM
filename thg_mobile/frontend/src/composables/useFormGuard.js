@@ -44,7 +44,9 @@ export function useFormGuard(key, state, { isDirty, manual = false, restoredMess
   }, { deep: true })
 
   // Giữ chính thao tác đang chờ (Back, push hoặc replace), không hủy rồi push lại trang đích.
-  onBeforeRouteLeave(() => {
+  // Về màn đăng nhập vì hết phiên: không hỏi, nháp vẫn giữ để đăng nhập lại rồi viết tiếp.
+  onBeforeRouteLeave((to) => {
+    if (to.name === 'login') return true
     if (allowLeave || !isDirty()) return true
     if (!confirmSheet.value) return false
     if (!pendingLeave) pendingLeave = new Promise((resolve) => { resolveLeave = resolve })
@@ -78,6 +80,16 @@ export function useFormGuard(key, state, { isDirty, manual = false, restoredMess
     settleLeave(true)
   }
   return { restored, confirmSheet, discard, keepEditing, done, restore }
+}
+
+// Nháp giữ lại sau khi hết phiên chỉ dành cho đúng người đó: tài khoản khác đăng nhập thì xóa.
+const OWNER = 'thg-drafts-owner'
+export function claimDrafts(userId) {
+  try {
+    const owner = sessionStorage.getItem(OWNER)
+    if (owner && owner !== userId) clearDrafts()
+    sessionStorage.setItem(OWNER, userId)
+  } catch {}
 }
 
 // Xóa mọi nháp form khi đăng xuất: máy dùng chung không để lộ nội dung người trước đang soạn.
