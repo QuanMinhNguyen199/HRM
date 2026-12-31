@@ -116,6 +116,9 @@ function shortLinkPlugin() {
   }
 }
 
+// Phiên bản hiện ở cuối màn Cá nhân, lấy từ package.json.
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+
 export default defineConfig(({ mode }) => {
   const frappe = mode === 'frappe'
   const pages = mode === 'pages'
@@ -132,6 +135,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __DATA_MODE__: JSON.stringify(frappe ? 'frappe' : 'mock'),
       __ROUTER_BASE__: JSON.stringify(routerBase),
+      __APP_VERSION__: JSON.stringify(version),
     },
     build: {
       target: 'esnext',

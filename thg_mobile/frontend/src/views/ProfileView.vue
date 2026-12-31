@@ -14,6 +14,7 @@ import { initials } from '@/lib/format.js'
 import { ROLE_LABEL } from '@/lib/permissions.js'
 
 const router = useRouter()
+const appVersion = __APP_VERSION__ // vite.config.js
 const me = computed(() => session.me)
 const installSheet = ref(null)
 const loggingOut = ref(false)
@@ -131,6 +132,8 @@ async function resetDemo() {
         </button>
       </div>
     </section>
+
+    <p class="meta num foot">Phiên bản {{ appVersion }}</p>
   </main>
 
   <BottomSheet ref="installSheet" title="Cài app vào màn hình chính">
